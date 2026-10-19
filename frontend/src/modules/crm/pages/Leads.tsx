@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Phone, Mail, MessageSquare, TrendingUp, Plus, Eye, Tag, UserPlus } from 'lucide-react';
+import { Phone, Mail, MessageSquare, TrendingUp, Plus, Eye, Tag, UserPlus, ListFilter, Sparkles, Target, CheckCircle2, Flame, CircleDot, Snowflake } from 'lucide-react';
 import { getLeads, updateCrmClient } from '../../../services/api';
 import { formatPhoneNumber } from '../../../utils/phone';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -11,6 +11,7 @@ import { PageLoader } from '../../../components/layout/PageLoader';
 import { ResponsiveList, ResponsiveColumn } from '../../../components/ui/ResponsiveList';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { Dropdown } from '../../../components/ui/Dropdown';
+import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { Badge } from '../../../components/ui/Badge';
 import { TagChip } from '../../../components/ui/TagChip';
@@ -102,7 +103,7 @@ export const Leads = () => {
 
   const getStatusVariant = (status: string) => {
     switch (status) {
-      case 'new': return 'primary';
+      case 'new': return 'info';
       case 'contacted': return 'warning';
       case 'qualified': return 'success';
       case 'converted': return 'success';
@@ -279,21 +280,21 @@ export const Leads = () => {
                 value={statusFilter}
                 onChange={setStatusFilter}
                 options={[
-                  { value: 'all', label: 'Todos los Estados' },
-                  { value: 'new', label: 'Nuevos' },
-                  { value: 'contacted', label: 'Contactados' },
-                  { value: 'qualified', label: 'Calificados' },
-                  { value: 'converted', label: 'Convertidos' },
+                  { value: 'all', label: 'Todos los Estados', icon: ListFilter },
+                  { value: 'new', label: 'Nuevos', icon: Sparkles },
+                  { value: 'contacted', label: 'Contactados', icon: Phone },
+                  { value: 'qualified', label: 'Calificados', icon: Target },
+                  { value: 'converted', label: 'Convertidos', icon: CheckCircle2 },
                 ]}
               />
               <Dropdown
                 value={priorityFilter}
                 onChange={setPriorityFilter}
                 options={[
-                  { value: 'all', label: 'Todas las prioridades' },
-                  { value: 'high', label: 'Prioridad Alta' },
-                  { value: 'medium', label: 'Prioridad Media' },
-                  { value: 'low', label: 'Prioridad Baja' },
+                  { value: 'all', label: 'Todas las prioridades', icon: ListFilter },
+                  { value: 'high', label: 'Prioridad Alta', icon: Flame },
+                  { value: 'medium', label: 'Prioridad Media', icon: CircleDot },
+                  { value: 'low', label: 'Prioridad Baja', icon: Snowflake },
                 ]}
               />
               <ViewToggle value={viewMode} onChange={setViewMode} />
@@ -307,8 +308,14 @@ export const Leads = () => {
               onRowClick={(lead) => setSelectedLead(lead)}
               getId={(lead) => lead.id}
               actions={(lead) => [
-                { icon: <Eye className="w-4 h-4" />, label: 'Ver Detalle', onClick: () => setSelectedLead(lead), tooltip: 'Ver Detalle' },
-                { icon: <MessageSquare className="w-4 h-4" />, label: 'Enviar Mensaje', onClick: () => { }, tooltip: 'Enviar Mensaje' },
+                {
+                  element: (
+                    <KebabMenu actions={[
+                      { label: 'Ver Detalle', icon: <Eye className="w-3.5 h-3.5" />, onClick: () => setSelectedLead(lead) },
+                      { label: 'Enviar Mensaje', icon: <MessageSquare className="w-3.5 h-3.5" />, onClick: () => { } },
+                    ]} />
+                  )
+                }
               ]}
               pagination={{
                 currentPage,

@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { MoreVertical } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
@@ -16,34 +17,59 @@ interface KebabMenuProps {
   align?: 'left' | 'right';
 }
 
+const MENU_WIDTH = 176;
+
 export const KebabMenu = ({ actions, className, align = 'right' }: KebabMenuProps) => {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState({ top: 0, left: 0 });
+
+  const updatePos = useCallback(() => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    let left = align === 'right' ? rect.right - MENU_WIDTH : rect.left;
+    left = Math.max(8, Math.min(left, window.innerWidth - MENU_WIDTH - 8));
+    setPos({ top: rect.bottom + 6, left });
+  }, [align]);
+
+  useEffect(() => {
+    if (!open) return;
+    updatePos();
+    window.addEventListener('scroll', updatePos, true);
+    window.addEventListener('resize', updatePos);
+    return () => {
+      window.removeEventListener('scroll', updatePos, true);
+      window.removeEventListener('resize', updatePos);
+    };
+  }, [open, updatePos]);
 
   useEffect(() => {
     if (!open) return;
     const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (
+        triggerRef.current && !triggerRef.current.contains(e.target as Node) &&
+        !(e.target instanceof Element && e.target.closest('[data-kebab-panel]'))
+      ) setOpen(false);
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, [open]);
 
   return (
-    <div ref={ref} className={cn('relative', className)}>
+    <div className={cn('relative inline-flex', className)}>
       <button
-        onClick={(e) => { e.stopPropagation(); setOpen((p) => !p); }}
+        ref={triggerRef}
+        onClick={(e) => { e.stopPropagation(); updatePos(); setOpen((p) => !p); }}
         className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-all"
       >
         <MoreVertical className="w-4 h-4" />
       </button>
 
-      {open && (
+      {open && createPortal(
         <div
-          className={cn(
-            'absolute top-full z-50 mt-1 w-44 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xl py-1 animate-in fade-in slide-in-from-top-1 duration-150',
-            align === 'right' ? 'right-0' : 'left-0'
-          )}
+          data-kebab-panel
+          style={{ position: 'fixed', top: pos.top, left: pos.left, width: MENU_WIDTH, zIndex: 9999 }}
+          className="rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xl shadow-black/20 py-1 animate-in fade-in slide-in-from-top-1 duration-150"
           onClick={(e) => e.stopPropagation()}
         >
           {actions.map((action, i) => (
@@ -66,7 +92,8 @@ export const KebabMenu = ({ actions, className, align = 'right' }: KebabMenuProp
               {action.label}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

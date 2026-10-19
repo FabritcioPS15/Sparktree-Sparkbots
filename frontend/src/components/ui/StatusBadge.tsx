@@ -15,6 +15,7 @@ const statusLabels: Record<string, string> = {
   error: 'Error', success: 'Éxito', warning: 'Advertencia', info: 'Info',
   connected: 'Conectado', connecting: 'Conectando', disconnected: 'Desconectado',
   draft: 'Borrador', accepted: 'Aceptado', rejected: 'Rechazado', expired: 'Vencido',
+  completed: 'Completado',
 };
 
 const defaultVariants: Record<string, string> = {
@@ -24,6 +25,7 @@ const defaultVariants: Record<string, string> = {
   error: 'danger', success: 'success', warning: 'warning', info: 'info',
   connected: 'success', connecting: 'warning', disconnected: 'danger',
   draft: 'default', accepted: 'success', rejected: 'danger', expired: 'warning',
+  completed: 'success',
 };
 
 export const StatusBadge = ({ status, variant, size = 'sm', dot = true }: StatusBadgeProps) => {

@@ -11,7 +11,7 @@ interface QRCodeDisplayProps {
 
 export const QRCodeDisplay: React.FC<QRCodeDisplayProps> = ({ qrValue, status, onRefresh }) => {
   return (
-    <div className="flex flex-col items-center justify-center p-8 bg-white dark:bg-dark-card rounded-[3rem] border border-gray-100 dark:border-gray-800/50 shadow-2xl relative overflow-hidden group">
+    <div className="flex flex-col items-center justify-center p-8 bg-white dark:bg-slate-800/60 rounded-[3rem] border border-gray-100 dark:border-slate-700/60 shadow-2xl relative overflow-hidden group">
       {/* Decorative Background Elements */}
       <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-primary-500 to-transparent opacity-50" />
       <div className="absolute -right-20 -top-20 w-40 h-40 bg-primary-500/10 blur-[80px] rounded-full group-hover:bg-primary-500/20 transition-all duration-700" />

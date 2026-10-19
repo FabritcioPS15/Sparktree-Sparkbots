@@ -7,6 +7,7 @@ import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } fr
 import { useConnections } from '../../../contexts/ConnectionsContext';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { cn } from '../../../utils/cn';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageBody } from '../../../components/layout/PageBody';
@@ -100,7 +101,7 @@ export const Connections = () => {
             const connection = connections.find(c => c.platform_type === platform.id);
 
             return (
-              <div key={platform.id} className="group bg-white dark:bg-dark-card/60 backdrop-blur-sm rounded-2xl p-5 border border-slate-200 dark:border-slate-800/50 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 relative overflow-hidden">
+              <div key={platform.id} className="group bg-white dark:bg-slate-800/60 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 dark:border-slate-700/60 shadow-sm hover:border-accent-500/40 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 relative overflow-hidden">
                 <div className={`absolute inset-0 bg-gradient-to-br ${platform.color} opacity-0 group-hover:opacity-[0.03] transition-opacity duration-500`} />
                 <div className="absolute -right-6 -top-6 w-20 h-20 bg-white/5 rounded-full blur-2xl group-hover:scale-150 transition-transform duration-500" />
 
@@ -111,8 +112,8 @@ export const Connections = () => {
                   {connection && getStatusIcon(connection.status)}
                 </div>
 
-                <h3 className="text-lg font-black text-slate-900 dark:text-white mb-0.5 relative z-10">{platform.name}</h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mb-3 relative z-10">{platform.description}</p>
+                <h3 className={`${LIST_PRIMARY} mb-0.5 relative z-10`}>{platform.name}</h3>
+                <p className={`${LIST_SECONDARY} mb-3 relative z-10`}>{platform.description}</p>
 
                 {connection ? (
                   <div className="mb-3 p-3 bg-slate-50 dark:bg-slate-800/30 rounded-xl border border-slate-200 dark:border-slate-700/50 relative z-10">
@@ -120,7 +121,7 @@ export const Connections = () => {
                       <span className="text-sm font-bold text-slate-900 dark:text-white truncate">{connection.display_name}</span>
                       <span className={cn(
                         'text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-md shrink-0',
-                        connection.status === 'connected' ? 'bg-accent-500/10 text-accent-500' :
+                        connection.status === 'connected' ? 'bg-emerald-500/10 text-emerald-500' :
                           connection.status === 'connecting' ? 'bg-amber-500/10 text-amber-500' :
                             connection.status === 'error' ? 'bg-red-500/10 text-red-500' : 'bg-slate-500/10 text-slate-500'
                       )}>{getStatusText(connection.status)}</span>

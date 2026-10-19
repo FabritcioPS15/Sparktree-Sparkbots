@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { MessageSquare, UserCheck, Cpu, Eye, Trash2, UserPlus, User, MoreVertical, UserX } from 'lucide-react';
+import { MessageSquare, UserCheck, Cpu, Eye, Trash2, UserPlus, User, MoreVertical, UserX, ListFilter, MessageCircle, Camera, Music2, Send } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
@@ -20,6 +20,7 @@ import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { Modal } from '../../../components/ui/Modal';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { TableCard } from '../../../components/ui/TableCard';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useNotifications } from '../../../contexts/NotificationContext';
 
 type SortField = 'phoneNumber' | 'firstInteraction' | 'lastInteraction' | 'totalMessages' | 'attendedBy' | 'usageTime';
@@ -419,6 +420,23 @@ export const Clients = () => {
     }
   };
 
+  const isWhatsAppChannel = (channel: string) => channel === 'whatsapp' || channel === 'whatsapp_cloud';
+
+  const getClientUsername = (user: any) => {
+    const attrs = user.custom_attributes || {};
+    return (
+      attrs.telegram_username ||
+      attrs.instagram_username ||
+      attrs.tiktok_username ||
+      attrs.messenger_username ||
+      attrs.username ||
+      attrs.user_name ||
+      attrs.handle ||
+      attrs.social_username ||
+      ''
+    );
+  };
+
   // formatPhoneNumber imported from utils/phone
 
   if (loading) return <PageLoader sectionName="Directorio" />;
@@ -446,7 +464,7 @@ export const Clients = () => {
             <div>
               <div className="flex items-center gap-2">
                 {prefix && <span className="font-bold text-accent-500 text-sm">{prefix}</span>}
-                <span className="font-bold text-slate-900 dark:text-white text-base">{displayNumber}</span>
+                <span className={LIST_PRIMARY}>{displayNumber}</span>
               </div>
               <span className="text-xs text-accent-500 flex items-center gap-1 mt-1 font-medium">
                 <MessageSquare className="w-3 h-3" /> Ir al chat
@@ -473,7 +491,7 @@ export const Clients = () => {
               <span>Bot</span>
             </div>
           )}
-          <span className="text-sm text-slate-600 dark:text-slate-300 font-medium">{user.bot_state || 'main_menu'}</span>
+          <span className={`${LIST_SECONDARY} font-medium`}>{user.bot_state || 'main_menu'}</span>
         </div>
       )
     },
@@ -508,7 +526,7 @@ export const Clients = () => {
             </div>
             <div className="flex flex-col">
               <span className="text-sm font-semibold text-slate-800 dark:text-slate-200 leading-tight truncate max-w-[130px]">{agentName}</span>
-              {agent?.email && <span className="text-[10px] text-slate-400 truncate max-w-[130px]">{agent.email}</span>}
+              {agent?.email && <span className={`${LIST_SECONDARY} truncate max-w-[130px]`}>{agent.email}</span>}
             </div>
           </div>
         ) : (
@@ -521,15 +539,30 @@ export const Clients = () => {
     },
     {
       key: 'serviceNumber',
-      header: 'Línea',
+      header: 'Usuario',
       mobilePriority: 'high',
       render: (_: any, user: any) => {
-        const lineNumber = user.whatsapp_line_number || user.phone_number;
-        const { prefix, number } = formatPhoneNumber(lineNumber);
+        const channel = detectChannel(user);
+
+        if (isWhatsAppChannel(channel)) {
+          const rawPhone = user.phone_number || user.custom_attributes?.real_phone_number || '';
+          const { prefix, number } = formatPhoneNumber(rawPhone);
+          return (
+            <div className="flex items-center justify-end gap-2 text-slate-600 dark:text-slate-300 text-sm">
+              {prefix && <span className="font-bold text-accent-500 text-sm">{prefix}</span>}
+              <span className="font-medium">{number || rawPhone || 'Sin número'}</span>
+            </div>
+          );
+        }
+
+        const username = getClientUsername(user);
+        const display = username
+          ? `@${String(username).replace(/^@/, '')}`
+          : (user.profile_name || 'Sin usuario');
+
         return (
           <div className="flex items-center justify-end gap-2 text-slate-600 dark:text-slate-300 text-sm">
-            {prefix && <span className="font-bold text-accent-500 text-sm">{prefix}</span>}
-            <span className="font-medium">{number || 'Sin línea'}</span>
+            <span className="font-medium truncate max-w-[160px]">{display}</span>
           </div>
         );
       }
@@ -539,7 +572,7 @@ export const Clients = () => {
       header: 'Última interacción',
       mobilePriority: 'medium',
       render: (_: any, user: any) => (
-        <span className="text-sm text-slate-500 dark:text-slate-400 font-medium">{formatDate(user.last_active_at)}</span>
+        <span className={`${LIST_SECONDARY} font-medium`}>{formatDate(user.last_active_at)}</span>
       )
     }
   ];
@@ -587,21 +620,21 @@ export const Clients = () => {
                 value={filterState}
                 onChange={(v) => { setFilterState(v); setCurrentPage(1); }}
                 options={[
-                  { value: 'all', label: 'Todos los Estados' },
-                  { value: 'human', label: 'Humano (Handoff)' },
-                  { value: 'bot', label: 'Bot (Automático)' },
+                  { value: 'all', label: 'Todos los Estados', icon: ListFilter },
+                  { value: 'human', label: 'Humano (Handoff)', icon: User },
+                  { value: 'bot', label: 'Bot (Automático)', icon: Cpu },
                 ]}
               />
               <Dropdown
                 value={filterChannel}
                 onChange={(v) => { setFilterChannel(v); setCurrentPage(1); }}
                 options={[
-                  { value: 'all', label: 'Todos los Canales' },
-                  { value: 'whatsapp', label: 'WhatsApp' },
-                  { value: 'instagram', label: 'Instagram' },
-                  { value: 'tiktok', label: 'TikTok' },
-                  { value: 'telegram', label: 'Telegram' },
-                  { value: 'messenger', label: 'Messenger' },
+                  { value: 'all', label: 'Todos los Canales', icon: ListFilter },
+                  { value: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
+                  { value: 'instagram', label: 'Instagram', icon: Camera },
+                  { value: 'tiktok', label: 'TikTok', icon: Music2 },
+                  { value: 'telegram', label: 'Telegram', icon: Send },
+                  { value: 'messenger', label: 'Messenger', icon: MessageSquare },
                 ]}
               />
               <ViewToggle value={viewMode} onChange={setViewMode} />
@@ -716,12 +749,12 @@ export const Clients = () => {
                               <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate max-w-[100px]">{agentName}</span>
                             </div>
                           ) : (
-                            <span className="text-[10px] text-slate-400 font-medium">Sin agente</span>
+                            <span className={`${LIST_SECONDARY} font-medium`}>Sin agente</span>
                           )}
                         </div>
 
                         {/* Last interaction */}
-                        <p className="text-[10px] text-slate-400 mt-2 pt-2 border-t border-slate-100 dark:border-slate-700/50">
+                        <p className={`${LIST_SECONDARY} mt-2 pt-2 border-t border-slate-100 dark:border-slate-700/50`}>
                           Última interacción: {formatDate(user.last_active_at)}
                         </p>
 

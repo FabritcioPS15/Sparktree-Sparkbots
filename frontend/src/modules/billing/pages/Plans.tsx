@@ -3,11 +3,14 @@ import { Check, CreditCard, AlertTriangle, Zap, Building2, Sparkles } from 'luci
 import { Loader } from '../../../components/ui/Loader';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageBody } from '../../../components/layout/PageBody';
+import { PageContainer } from '../../../components/layout/PageContainer';
+import { PageLoader } from '../../../components/layout/PageLoader';
 import { Modal } from '../../../components/ui/Modal';
 import { getPlans, getSubscription, createSubscription, cancelSubscription } from '../../../services/api';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { cn } from '../../../utils/cn';
+import { LIST_SECONDARY } from '../../../components/ui/listStyles';
 
 interface Plan {
   id: string;
@@ -138,15 +141,11 @@ export const Plans = () => {
   };
 
   if (loading) {
-    return (
-      <div className="h-full flex items-center justify-center">
-        <Loader size="md" />
-      </div>
-    );
+    return <PageLoader sectionName="Planes y Suscripciones" />;
   }
 
   return (
-    <div className="h-full animate-in fade-in duration-500 flex flex-col gap-1">
+    <PageContainer>
       <PageHeader
         title="Planes y"
         highlight="Suscripciones"
@@ -155,7 +154,7 @@ export const Plans = () => {
       />
 
       <PageBody scrollable={true}>
-        <div className="max-w-5xl mx-auto space-y-8">
+        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm p-6 space-y-8">
 
           {error && (
             <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-start gap-3">
@@ -213,7 +212,7 @@ export const Plans = () => {
                 <div
                   key={plan.id}
                   className={cn(
-                    'relative bg-white dark:bg-dark-card rounded-2xl border-2 shadow-sm transition-all duration-200 hover:shadow-xl hover:scale-[1.02] flex flex-col',
+                    'relative bg-white dark:bg-slate-800/60 rounded-2xl border-2 shadow-sm transition-all duration-200 hover:shadow-xl hover:scale-[1.02] flex flex-col',
                     isCurrent
                       ? 'border-accent-500 shadow-accent-500/10'
                       : planBorderColors[plan.name.toLowerCase()] || 'border-slate-200 dark:border-slate-700',
@@ -238,7 +237,7 @@ export const Plans = () => {
                       <span className="text-3xl font-black text-slate-900 dark:text-white">
                         ${plan.price}
                       </span>
-                      <span className="text-sm text-slate-500 ml-1">
+                      <span className={`${LIST_SECONDARY} ml-1`}>
                         /{plan.interval === 'monthly' ? 'mes' : 'año'}
                       </span>
                     </div>
@@ -343,6 +342,6 @@ export const Plans = () => {
           </p>
         </Modal>
       </PageBody>
-    </div>
+    </PageContainer>
   );
 };

@@ -4,7 +4,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { getConversations, getConversationMessages, deleteConversation, deleteUser, getCatalogs, getTeamUsers, assignAgentToConversation } from '../../../services/api';
 import api from '../../../services/api';
 import {
-  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette
+  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation
 } from 'lucide-react';
 import { TbMessages, TbMessageCirclePlus, TbPlugConnected } from "react-icons/tb";
 
@@ -189,7 +189,7 @@ const CUBE_PATTERN_DARK = buildCubePattern([34, 42, 49], [26, 33, 39], [19, 25, 
 const CHAT_THEMES: ChatTheme[] = [
   {
     id: 'hex',
-    label: 'HexÃ¡gonos',
+    label: 'Hexágonos',
     light: { bg: '#e7eaee', color: '#f8f9fb', build: buildHexPattern },
     dark: { bg: '#0b141a', color: '#17262d', build: buildHexPattern },
   },
@@ -213,7 +213,7 @@ const CHAT_THEMES: ChatTheme[] = [
   },
   {
     id: 'grid',
-    label: 'CuadrÃ­cula',
+    label: 'Cuadrícula',
     light: { bg: '50', color: '200', build: buildGridPattern },
     dark: { bg: '950', color: '800', build: buildGridPattern },
   },
@@ -232,7 +232,7 @@ const CHAT_THEMES: ChatTheme[] = [
   },
   {
     id: 'solid',
-    label: 'SÃ³lido',
+    label: 'Sólido',
     solid: true,
     light: { bg: '50' },
     dark: { bg: '950' },
@@ -315,6 +315,14 @@ export const Conversations = () => {
   const [selectedTemplateLang, setSelectedTemplateLang] = useState('es');
   const [submittingStart, setSubmittingStart] = useState(false);
 
+  // Enviar ubicación
+  const [showLocationModal, setShowLocationModal] = useState(false);
+  const [locationLat, setLocationLat] = useState('');
+  const [locationLng, setLocationLng] = useState('');
+  const [locationName, setLocationName] = useState('');
+  const [locationAddress, setLocationAddress] = useState('');
+  const [locating, setLocating] = useState(false);
+
   const selectedConnection = useMemo(
     () => whatsappConnections.find(c => c.id === selectedConnectionId),
     [whatsappConnections, selectedConnectionId]
@@ -390,7 +398,7 @@ export const Conversations = () => {
       setAllConversations(conversationsArray);
       return true;
     } catch (err) {
-      console.warn('Failed to load conversations (se reintentarÃ¡ con backoff)');
+      console.warn('Failed to load conversations (se reintentará con backoff)');
       return false;
     } finally {
       setLoading(false);
@@ -399,7 +407,7 @@ export const Conversations = () => {
 
   const handleStartConversationSubmit = async () => {
     if (!startPhone.trim()) {
-      addNotification({ type: 'error', title: 'TelÃ©fono requerido', message: 'Ingresa el nÃºmero de telÃ©fono.' });
+      addNotification({ type: 'error', title: 'Teléfono requerido', message: 'Ingresa el número de teléfono.' });
       return;
     }
 
@@ -425,7 +433,7 @@ export const Conversations = () => {
       };
 
       const res = await api.post('/conversations/start', payload);
-      addNotification({ type: 'success', title: 'ConversaciÃ³n iniciada', message: 'El mensaje ha sido enviado correctamente.' });
+      addNotification({ type: 'success', title: 'Conversación iniciada', message: 'El mensaje ha sido enviado correctamente.' });
       setShowStartModal(false);
 
       if (res.data?.conversation) {
@@ -464,13 +472,13 @@ export const Conversations = () => {
     cleanPhone = cleanPhone.replace(/@g\.us$/i, '');
     cleanPhone = cleanPhone.replace(/@whatsapp\.net$/i, '');
 
-    // Eliminar cualquier otro carÃ¡cter no numÃ©rico excepto el +
+    // Eliminar cualquier otro carácter no numérico excepto el +
     cleanPhone = cleanPhone.replace(/[^\d+]/g, '');
 
-    // Si el nÃºmero estÃ¡ vacÃ­o despuÃ©s de limpiar
+    // Si el número está vacío después de limpiar
     if (!cleanPhone) return { prefix: '', number: '' };
 
-    // CÃ³digos de paÃ­s comunes (ISO 3166-1)
+    // Códigos de país comunes (ISO 3166-1)
     const countryCodes = ['1', '7', '20', '27', '30', '31', '32', '33', '34', '36', '39', '40', '41', '43', '44', '45', '46', '47', '48', '49', '51', '52', '53', '54', '55', '56', '57', '58', '60', '61', '62', '63', '64', '65', '66', '81', '82', '84', '86', '88', '91', '92', '93', '94', '95', '98'];
 
     // Detectar si tiene prefijo internacional (+)
@@ -478,14 +486,14 @@ export const Conversations = () => {
       const match = cleanPhone.match(/^\+(\d{1,3})(.*)$/);
       if (match) {
         const potentialPrefix = match[1];
-        // Verificar si es un cÃ³digo de paÃ­s vÃ¡lido
+        // Verificar si es un código de país válido
         if (countryCodes.includes(potentialPrefix)) {
           return {
             prefix: '+' + potentialPrefix,
             number: match[2].trim()
           };
         }
-        // Si no es cÃ³digo de paÃ­s conocido, intentar con 2 dÃ­gitos
+        // Si no es código de país conocido, intentar con 2 dígitos
         if (potentialPrefix.length === 3) {
           const twoDigitPrefix = potentialPrefix.substring(0, 2);
           if (countryCodes.includes(twoDigitPrefix)) {
@@ -498,14 +506,14 @@ export const Conversations = () => {
       }
     }
 
-    // Intentar detectar prefijo sin + (ej: 51 para PerÃº, 1 para USA, etc.)
+    // Intentar detectar prefijo sin + (ej: 51 para Perú, 1 para USA, etc.)
     const digitsOnly = cleanPhone.replace(/\D/g, '');
     if (digitsOnly.length >= 10) {
-      // Intentar coincidir con cÃ³digos de paÃ­s conocidos
+      // Intentar coincidir con códigos de país conocidos
       for (const code of countryCodes.sort((a, b) => b.length - a.length)) {
         if (digitsOnly.startsWith(code)) {
           const remainingLength = digitsOnly.length - code.length;
-          // Verificar que el nÃºmero restante tenga longitud razonable (8-10 dÃ­gitos)
+          // Verificar que el número restante tenga longitud razonable (8-10 dígitos)
           if (remainingLength >= 8 && remainingLength <= 10) {
             return {
               prefix: '+' + code,
@@ -524,7 +532,7 @@ export const Conversations = () => {
   };
 
   const getRealPhoneNumber = (contact: any) => {
-    // Intentar obtener el nÃºmero real de mÃºltiples campos posibles
+    // Intentar obtener el número real de múltiples campos posibles
     let realPhone = contact.phoneNumber;
 
     // Si phoneNumber parece un ID (muy largo), buscar en otros campos
@@ -532,12 +540,12 @@ export const Conversations = () => {
       realPhone = contact.phone || contact.contactPhone || contact.mobile || contact.cell || contact.whatsappNumber || contact.waNumber;
     }
 
-    // Si aÃºn no hay nÃºmero vÃ¡lido, usar el ID como fallback
+    // Si aún no hay número válido, usar el ID como fallback
     if (!realPhone) {
       realPhone = contact.phoneNumber || contact.id;
     }
 
-    // Si parece un ID largo (LID de WhatsApp @lid) y no corresponde a un nÃºmero real, no mostrarlo
+    // Si parece un ID largo (LID de WhatsApp @lid) y no corresponde a un número real, no mostrarlo
     const digitsOnly = (realPhone || '').replace(/\D/g, '');
     const looksLikeLid = digitsOnly.length > 15 || (realPhone || '').length > 15;
     if (looksLikeLid) return '';
@@ -682,7 +690,7 @@ export const Conversations = () => {
     loadWhatsAppConnections();
   }, []);
 
-  // Cargar los agentes reales del equipo para la asignaciÃ³n de conversaciones
+  // Cargar los agentes reales del equipo para la asignación de conversaciones
   useEffect(() => {
     getTeamUsers()
       .then(agents => setSystemAgents(Array.isArray(agents) ? agents : []))
@@ -803,10 +811,10 @@ export const Conversations = () => {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
       // Grabar en el mejor formato de CAPTURA del navegador (webm/opus es el
-      // mÃ¡s fiable en Chrome; ogg/opus en Firefox). El backend convierte despuÃ©s
+      // más fiable en Chrome; ogg/opus en Firefox). El backend convierte después
       // a ogg/opus, que es el formato que WhatsApp entrega como nota de voz.
       // No forcemos audio/mp4 para grabar: en algunos navegadores captura audio
-      // casi vacÃ­o (header válido pero duraciÃ³n ~0s).
+      // casi vacío (header válido pero duración ~0s).
       const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/mp4;codecs=mp4a.40.2']
         .find(t => MediaRecorder.isTypeSupported(t));
       const mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
@@ -822,12 +830,12 @@ export const Conversations = () => {
         const audioBlob = new Blob(audioChunksRef.current, { type: mimeType || 'audio/webm' });
         if (!selectedConv) return;
 
-        // Evitar notas de voz vacÃ­as: WhatsApp descarta (failed) audios que
+        // Evitar notas de voz vacías: WhatsApp descarta (failed) audios que
         // duran menos de ~500ms. No enviar y avisar al usuario.
         const elapsedMs = Date.now() - recordingStartedAtRef.current;
         if (elapsedMs < 500) {
           audioChunksRef.current = [];
-          addNotification({ type: 'error', title: 'Audio demasiado corto', message: 'MantÃ©n la grabaciÃ³n al menos un segundo.' });
+          addNotification({ type: 'error', title: 'Audio demasiado corto', message: 'Mantén la grabación al menos un segundo.' });
           return;
         }
         if (audioBlob.size === 0) return;
@@ -843,7 +851,7 @@ export const Conversations = () => {
         setMessages(prev => [...prev, optimistic]);
 
         // Leer el audio como base64 (data URL) y enviarlo por JSON, igual que
-        // fotos/documentos. El backend lo sube a Graph API y lo envÃ­a por id.
+        // fotos/documentos. El backend lo sube a Graph API y lo envía por id.
         const reader = new FileReader();
         reader.onloadend = async () => {
           const dataUrl = reader.result as string;
@@ -876,7 +884,7 @@ export const Conversations = () => {
         setRecordingDuration(prev => prev + 1);
       }, 1000);
     } catch {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo acceder al micrÃ³fono.' });
+      addNotification({ type: 'error', title: 'Error', message: 'No se pudo acceder al micrófono.' });
     }
   };
 
@@ -925,7 +933,7 @@ export const Conversations = () => {
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
-  const EMOJIS = ['ðŸ˜€', 'ðŸ˜', 'ðŸ˜‚', 'ðŸ¤£', 'ðŸ˜ƒ', 'ðŸ˜„', 'ðŸ˜…', 'ðŸ˜†', 'ðŸ˜‰', 'ðŸ˜Š', 'ðŸ˜‹', 'ðŸ˜Ž', 'ðŸ˜', 'ðŸ¥°', 'ðŸ˜˜', 'ðŸ˜—', 'ðŸ˜™', 'ðŸ˜š', 'ðŸ™‚', 'ðŸ¤—', 'ðŸ¤©', 'ðŸ¤”', 'ðŸ¤¨', 'ðŸ˜', 'ðŸ˜‘', 'ðŸ˜¶', 'ðŸ™„', 'ðŸ˜', 'ðŸ˜£', 'ðŸ˜¥', 'ðŸ˜®', 'ðŸ¤', 'ðŸ˜¯', 'ðŸ˜ª', 'ðŸ˜«', 'ðŸ˜´', 'ðŸ˜Œ', 'ðŸ˜›', 'ðŸ˜œ', 'ðŸ˜', 'ðŸ¤¤', 'ðŸ˜’', 'ðŸ˜“', 'ðŸ˜”', 'ðŸ˜•', 'ðŸ™ƒ', 'ðŸ¤‘', 'ðŸ˜²', 'â˜¹ï¸', 'ðŸ™', 'ðŸ˜–', 'ðŸ˜ž', 'ðŸ˜Ÿ', 'ðŸ˜¤', 'ðŸ˜¢', 'ðŸ˜­', 'ðŸ˜¦', 'ðŸ˜§', 'ðŸ˜¨', 'ðŸ˜©', 'ðŸ¤¯', 'ðŸ˜¬', 'ðŸ˜°', 'ðŸ˜±', 'ðŸ¥µ', 'ðŸ¥¶', 'ðŸ˜³', 'ðŸ¤ª', 'ðŸ˜µ', 'ðŸ˜¡', 'ðŸ˜ ', 'ðŸ¤¬', 'ðŸ‘', 'ðŸ‘Ž', 'ðŸ‘Š', 'âœŠ', 'ðŸ¤›', 'ðŸ¤œ', 'ðŸ‘', 'ðŸ™Œ', 'ðŸ‘', 'ðŸ¤²', 'ðŸ¤', 'ðŸ™', 'âœŒï¸', 'ðŸ¤ž', 'ðŸ¤Ÿ', 'ðŸ¤˜', 'ðŸ‘Œ', 'ðŸ’ª', 'â¤ï¸', 'ðŸ§¡', 'ðŸ’›', 'ðŸ’š', 'ðŸ’™', 'ðŸ’œ', 'ðŸ–¤', 'ðŸ¤', 'ðŸ¤Ž', 'ðŸ’”', 'ðŸ”¥', 'â­', 'âœ¨', 'ðŸ’¯', 'ðŸŽ‰', 'ðŸŽŠ', 'ðŸ¥³', 'ðŸŽˆ', 'ðŸŽ', 'ðŸ’¡', 'ðŸ“Œ', 'ðŸ“', 'ðŸ’€', 'â˜ ï¸', 'ðŸ‘‹', 'ðŸ¤š', 'ðŸ–ï¸', 'âœ‹', 'ðŸ––', 'ðŸ–•', 'ðŸ¤™', 'ðŸ’…'];
+  const EMOJIS = ['ðŸ˜€', 'ðŸ˜', 'ðŸ˜‚', 'ðŸ¤£', 'ðŸ˜ƒ', 'ðŸ˜„', 'ðŸ˜…', 'ðŸ˜†', 'ðŸ˜‰', 'ðŸ˜Š', 'ðŸ˜‹', 'ðŸ˜Ž', 'ðŸ˜', 'ðŸ¥°', 'ðŸ˜˜', 'ðŸ˜—', 'ðŸ˜™', 'ðŸ˜š', 'ðŸ™‚', 'ðŸ¤—', 'ðŸ¤©', 'ðŸ¤”', 'ðŸ¤¨', 'ðŸ˜', 'ðŸ˜‘', 'ðŸ˜¶', 'ðŸ™„', 'ðŸ˜', 'ðŸ˜£', 'ðŸ˜¥', 'ðŸ˜®', 'ðŸ¤', 'ðŸ˜¯', 'ðŸ˜ª', 'ðŸ˜«', 'ðŸ˜´', 'ðŸ˜Œ', 'ðŸ˜›', 'ðŸ˜œ', 'ðŸ˜', 'ðŸ¤¤', 'ðŸ˜’', 'ðŸ˜“', 'ðŸ˜”', 'ðŸ˜•', 'ðŸ™ƒ', 'ðŸ¤‘', 'ðŸ˜²', '☹ï¸', 'ðŸ™', 'ðŸ˜–', 'ðŸ˜ž', 'ðŸ˜Ÿ', 'ðŸ˜¤', 'ðŸ˜¢', 'ðŸ˜­', 'ðŸ˜¦', 'ðŸ˜§', 'ðŸ˜¨', 'ðŸ˜©', 'ðŸ¤¯', 'ðŸ˜¬', 'ðŸ˜°', 'ðŸ˜±', 'ðŸ¥µ', 'ðŸ¥¶', 'ðŸ˜³', 'ðŸ¤ª', 'ðŸ˜µ', 'ðŸ˜¡', 'ðŸ˜ ', 'ðŸ¤¬', 'ðŸ‘', 'ðŸ‘Ž', 'ðŸ‘Š', '✊', 'ðŸ¤›', 'ðŸ¤œ', 'ðŸ‘', 'ðŸ™Œ', 'ðŸ‘', 'ðŸ¤²', 'ðŸ¤', 'ðŸ™', '✌ï¸', 'ðŸ¤ž', 'ðŸ¤Ÿ', 'ðŸ¤˜', 'ðŸ‘Œ', 'ðŸ’ª', '❤ï¸', 'ðŸ§¡', 'ðŸ’›', 'ðŸ’š', 'ðŸ’™', 'ðŸ’œ', 'ðŸ–¤', 'ðŸ¤', 'ðŸ¤Ž', 'ðŸ’”', 'ðŸ”¥', '⭐', '✨', 'ðŸ’¯', 'ðŸŽ‰', 'ðŸŽŠ', 'ðŸ¥³', 'ðŸŽˆ', 'ðŸŽ', 'ðŸ’¡', 'ðŸ“Œ', 'ðŸ“', 'ðŸ’€', '☠ï¸', 'ðŸ‘‹', 'ðŸ¤š', 'ðŸ–ï¸', '✋', 'ðŸ––', 'ðŸ–•', 'ðŸ¤™', 'ðŸ’…'];
 
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
@@ -1046,29 +1054,24 @@ export const Conversations = () => {
     setShowEmojiPicker(false);
   };
 
-  const MessageStatus = ({ status }: { status?: string }) => {
-    const statusColors: Record<string, string> = {
-      sending: 'text-white/50 dark:text-black/40',
-      sent: 'text-white/70 dark:text-black/60',
-      delivered: 'text-white/70 dark:text-black/60',
-      read: 'text-blue-200 dark:text-blue-400',
-      error: 'text-red-300 dark:text-red-400',
-    };
-    const color = statusColors[status || 'sent'] || statusColors.sent;
+  const MessageStatus = ({ status, tone = 'light' }: { status?: string; tone?: 'light' | 'dark' }) => {
+    const muted = tone === 'dark' ? 'text-white/80' : 'text-gray-400 dark:text-gray-500';
+    const read = tone === 'dark' ? 'text-sky-300' : 'text-blue-500 dark:text-blue-400';
+    const error = tone === 'dark' ? 'text-red-300' : 'text-red-500';
 
-    if (status === 'error') {
-      return <span className={`text-[9px] font-bold ${color}`}>Error</span>;
+    if (status === 'error' || status === 'failed') {
+      return <span className={`text-[9px] font-bold ${error}`}>Error</span>;
     }
     if (status === 'sending') {
-      return <span className={`text-[9px] font-bold ${color}`}>...</span>;
+      return <span className={`text-[9px] font-bold ${muted}`}>...</span>;
     }
     if (status === 'read') {
-      return <CheckCheck className={`w-4 h-4 ${color}`} />;
+      return <CheckCheck className={`w-4 h-4 ${read}`} />;
     }
     if (status === 'delivered') {
-      return <CheckCheck className={`w-4 h-4 ${color}`} />;
+      return <CheckCheck className={`w-4 h-4 ${muted}`} />;
     }
-    return <Check className={`w-3.5 h-3.5 ${color}`} />;
+    return <Check className={`w-3.5 h-3.5 ${muted}`} />;
   };
 
   const handleAttachFile = () => {
@@ -1097,8 +1100,8 @@ export const Conversations = () => {
 
     try {
       // Leer el archivo como base64 (data URL) y enviarlo por JSON.
-      // Cloud API no acepta base64 como URL, asÃ­ que el backend lo sube a
-      // Graph API para obtener un media_id y lo envÃ­a.
+      // Cloud API no acepta base64 como URL, así que el backend lo sube a
+      // Graph API para obtener un media_id y lo envía.
       const reader = new FileReader();
       reader.onloadend = async () => {
         const dataUrl = reader.result as string;
@@ -1138,7 +1141,7 @@ export const Conversations = () => {
     });
     setIsChatMenuOpen(false);
     setIsMenuOpen(false);
-    addNotification({ type: 'success', title: isMuted ? 'Silencio desactivado' : 'ConversaciÃ³n silenciada', message: '' });
+    addNotification({ type: 'success', title: isMuted ? 'Silencio desactivado' : 'Conversación silenciada', message: '' });
   };
 
   const [blockedContacts, setBlockedContacts] = useState<Set<string>>(new Set());
@@ -1197,7 +1200,19 @@ export const Conversations = () => {
       }
 
       if (parsed && typeof parsed === 'object') {
+        if (parsed.deleted) return 'Mensaje eliminado';
+
+        // La ubicación se muestra como tarjeta; solo devolvemos un caption
+        // explícito para no duplicar nombre/dirección como texto.
+        if (parsed.type === 'location' || parsed.location || parsed.locationMessage || parsed.liveLocationMessage) {
+          return parsed.caption || parsed.location?.caption || '';
+        }
+
         const body = parsed.caption ||
+          parsed.media?.caption ||
+          parsed.imageMessage?.caption ||
+          parsed.videoMessage?.caption ||
+          parsed.documentMessage?.caption ||
           parsed.body ||
           parsed.bodyText ||
           (typeof parsed.text === 'string' ? parsed.text : parsed.text?.body) ||
@@ -1262,9 +1277,17 @@ export const Conversations = () => {
           parsed.media;
 
         if (media?.url) {
+          const declaredType = media.type || parsed.type;
+          const type = media.mimetype?.startsWith('video') ? 'video'
+            : media.mimetype?.startsWith('image') ? 'image'
+              : media.mimetype?.startsWith('audio') ? 'audio'
+                : (declaredType === 'image' || declaredType === 'video' || declaredType === 'audio' || declaredType === 'document')
+                  ? declaredType
+                  : 'document';
+
           return {
             url: media.url,
-            type: media.mimetype?.startsWith('video') ? 'video' : media.mimetype?.startsWith('image') ? 'image' : media.mimetype?.startsWith('audio') ? 'audio' : 'document',
+            type,
             filename: media.fileName || media.filename
           };
         }
@@ -1304,13 +1327,102 @@ export const Conversations = () => {
     }
   };
 
-  const getConversationPreview = (content: any): { text: string; kind: 'text' | 'image' | 'video' | 'audio' | 'document' | 'empty' } => {
+  // Detecta el tipo de media aunque no haya URL (p.ej. mensajes viejos que se
+  // guardaron sin archivo). Así el preview puede mostrar "Foto" en vez de
+  // "Sin mensajes".
+  const getMediaKind = (content: any): 'image' | 'video' | 'audio' | 'document' | null => {
+    if (!content) return null;
+
+    let parsed = content;
+    if (typeof content === 'string') {
+      try {
+        parsed = JSON.parse(content);
+        if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+      } catch {
+        return null;
+      }
+    }
+
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const media = parsed.media || parsed.imageMessage || parsed.videoMessage || parsed.audioMessage || parsed.documentMessage;
+    if (!media) return null;
+
+    const explicitType = media.type || parsed.type;
+    if (explicitType === 'image' || explicitType === 'video' || explicitType === 'audio' || explicitType === 'document') {
+      return explicitType;
+    }
+
+    const mime = media.mimetype || media.mime_type || '';
+    if (typeof mime === 'string') {
+      if (mime.startsWith('image')) return 'image';
+      if (mime.startsWith('video')) return 'video';
+      if (mime.startsWith('audio')) return 'audio';
+    }
+
+    if (parsed.imageMessage) return 'image';
+    if (parsed.videoMessage) return 'video';
+    if (parsed.audioMessage) return 'audio';
+    if (parsed.documentMessage) return 'document';
+
+    return null;
+  };
+
+  const getMessageLocation = (content: any): { latitude: number; longitude: number; name?: string; address?: string; url?: string } | null => {
+    if (!content) return null;
+
+    let parsed = content;
+    if (typeof content === 'string') {
+      try {
+        parsed = JSON.parse(content);
+        if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+      } catch {
+        return null;
+      }
+    }
+
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const raw = parsed.location
+      || parsed.locationMessage
+      || parsed.liveLocationMessage
+      || parsed.raw?.location
+      || parsed.raw?.locationMessage
+      || parsed;
+    const latitude = Number(raw?.latitude ?? raw?.degreesLatitude ?? parsed.latitude);
+    const longitude = Number(raw?.longitude ?? raw?.degreesLongitude ?? parsed.longitude);
+
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+
+    return {
+      latitude,
+      longitude,
+      name: raw?.name || parsed.name || undefined,
+      address: raw?.address || parsed.address || undefined,
+      url: raw?.url || parsed.url || undefined,
+    };
+  };
+
+  const getConversationPreview = (content: any): { text: string; kind: 'text' | 'image' | 'video' | 'audio' | 'document' | 'location' | 'empty' } => {
     const media = getMessageMedia(content);
+    const labels: Record<string, string> = { image: 'Foto', video: 'Video', audio: 'Audio', document: 'Documento' };
     if (media) {
-      const labels: Record<string, string> = { image: 'Foto', video: 'Video', audio: 'Audio', document: 'Documento' };
       const caption = parseMessage(content);
       return { text: caption || labels[media.type] || 'Archivo', kind: media.type };
     }
+
+    const mediaKind = getMediaKind(content);
+    if (mediaKind) {
+      const caption = parseMessage(content);
+      return { text: caption || labels[mediaKind] || 'Archivo', kind: mediaKind };
+    }
+
+    const location = getMessageLocation(content);
+    if (location) {
+      const text = parseMessage(content) || location.name || location.address || 'Ubicación';
+      return { text, kind: 'location' };
+    }
+
     const text = parseMessage(content);
     if (text) return { text, kind: 'text' };
     return { text: '', kind: 'empty' };
@@ -1324,12 +1436,12 @@ export const Conversations = () => {
       if (parsed?.buttons && Array.isArray(parsed.buttons) && parsed.buttons.length > 0) {
         buttons = parsed.buttons.map((b: any, i: number) => ({
           id: b.id || `btn_${i}`,
-          text: b.text || b.title || `OpciÃ³n ${i + 1}`,
+          text: b.text || b.title || `Opción ${i + 1}`,
         }));
       }
-      // Mostrar la opciÃ³n automÃ¡tica "â†© Volver" cuando el bot la incluye
+      // Mostrar la opción automática "↩ Volver" cuando el bot la incluye
       if (parsed?.buttonMapping?.btn_back && !buttons.some((b) => b.id === 'btn_back')) {
-        buttons.push({ id: 'btn_back', text: 'â†© Volver' });
+        buttons.push({ id: 'btn_back', text: '↩ Volver' });
       }
       return buttons;
     } catch {
@@ -1352,8 +1464,8 @@ export const Conversations = () => {
     setMessageText('');
     setSending(true);
 
-    // Cuando el bot enviÃ³ opciones numeradas como texto (>3), el cliente
-    // responde con el nÃºmero de la opciÃ³n, no con el texto.
+    // Cuando el bot envió opciones numeradas como texto (>3), el cliente
+    // responde con el número de la opción, no con el texto.
     const replyText = button.number ?? button.text;
 
     const optimistic = {
@@ -1431,6 +1543,79 @@ export const Conversations = () => {
     }
   };
 
+  const handleUseMyLocation = () => {
+    if (!navigator.geolocation) {
+      addNotification({ type: 'error', title: 'Ubicación no disponible', message: 'Tu navegador no permite obtener la ubicación.' });
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLocationLat(position.coords.latitude.toFixed(6));
+        setLocationLng(position.coords.longitude.toFixed(6));
+        setLocating(false);
+      },
+      (error) => {
+        setLocating(false);
+        addNotification({ type: 'error', title: 'No se pudo obtener la ubicación', message: error.message });
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const handleSendLocation = async () => {
+    if (!selectedConv || sending) return;
+
+    const latitude = Number(locationLat);
+    const longitude = Number(locationLng);
+    if (
+      !Number.isFinite(latitude) || !Number.isFinite(longitude)
+      || latitude < -90 || latitude > 90
+      || longitude < -180 || longitude > 180
+    ) {
+      addNotification({ type: 'error', title: 'Ubicación inválida', message: 'Ingresa una latitud (-90 a 90) y longitud (-180 a 180) válidas.' });
+      return;
+    }
+
+    const locationPayload = {
+      latitude,
+      longitude,
+      name: locationName.trim() || undefined,
+      address: locationAddress.trim() || undefined,
+    };
+
+    setSending(true);
+    setShowLocationModal(false);
+
+    const optimistic = {
+      _id: `tmp-${Date.now()}`,
+      direction: 'outbound',
+      content: JSON.stringify({ type: 'location', location: locationPayload }),
+      createdAt: new Date().toISOString(),
+      type: 'location',
+      status: 'sending',
+    };
+    setMessages(prev => [...prev, optimistic]);
+
+    try {
+      const response = await api.post(`/conversations/${selectedConv._id}/send`, {
+        location: locationPayload,
+        whatsapp_connection_id: selectedConnectionId || undefined,
+      });
+      setMessages(prev => prev.map(m => m._id === optimistic._id ? response.data : m));
+      setLocationLat('');
+      setLocationLng('');
+      setLocationName('');
+      setLocationAddress('');
+    } catch (err: any) {
+      setMessages(prev => prev.filter(m => m._id !== optimistic._id));
+      const errMsg = err.response?.data?.error || 'Error al enviar la ubicación. Verifica la conexión.';
+      addNotification({ type: 'error', title: 'Error', message: errMsg });
+    } finally {
+      setSending(false);
+    }
+  };
+
   const handleDeleteConversation = async (e: React.MouseEvent, conversationId: string, contactId?: string) => {
     e.stopPropagation();
     try {
@@ -1442,7 +1627,7 @@ export const Conversations = () => {
       if (selectedConv?._id === conversationId) setSelectedConv(null);
     } catch (err) {
       console.error('Failed to delete', err);
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar. IntÃ©ntalo de nuevo.' });
+      addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar. Inténtalo de nuevo.' });
     }
   };
 
@@ -1492,8 +1677,8 @@ export const Conversations = () => {
         selectedConv.contactId.botState = null;
         selectedConv.contactId.custom_attributes = { ...(selectedConv.contactId.custom_attributes || {}), flow_history: [] };
       }
-      addNotification({ type: 'success', title: 'Bot reactivado', message: 'El bot volverÃ¡ a responder a este contacto.' });
-      // Actualizar de inmediato el listado y el header (el bot queda "atendiendo" â†’ amarillo)
+      addNotification({ type: 'success', title: 'Bot reactivado', message: 'El bot volverá a responder a este contacto.' });
+      // Actualizar de inmediato el listado y el header (el bot queda "atendiendo" → amarillo)
       setAllConversations(prev => prev.map(c =>
         c._id === selectedConv._id
           ? { ...c, botState: 'main_menu', contactId: { ...(c.contactId || {}), bot_state: null, botState: null } }
@@ -1525,9 +1710,9 @@ export const Conversations = () => {
         c._id === selectedConv._id ? { ...c, assignedTo: agentId, assignedAgent } : c
       ));
       setSelectedConv((prev: any) => prev ? { ...prev, assignedTo: agentId, assignedAgent } : prev);
-      addNotification({ type: 'success', title: 'ConversaciÃ³n asignada', message: `Asignada a ${getAgentName(selectedAgent)}.` });
+      addNotification({ type: 'success', title: 'Conversación asignada', message: `Asignada a ${getAgentName(selectedAgent)}.` });
     } catch (err) {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo asignar la conversaciÃ³n.' });
+      addNotification({ type: 'error', title: 'Error', message: 'No se pudo asignar la conversación.' });
     } finally {
       setAssignLoading(false);
     }
@@ -1543,9 +1728,9 @@ export const Conversations = () => {
         c._id === selectedConv._id ? { ...c, assignedTo: null, assignedAgent: null } : c
       ));
       setSelectedConv((prev: any) => prev ? { ...prev, assignedTo: null, assignedAgent: null } : prev);
-      addNotification({ type: 'success', title: 'ConversaciÃ³n sin asignar', message: 'NingÃºn agente asignado.' });
+      addNotification({ type: 'success', title: 'Conversación sin asignar', message: 'Ningún agente asignado.' });
     } catch (err) {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo quitar la asignaciÃ³n.' });
+      addNotification({ type: 'error', title: 'Error', message: 'No se pudo quitar la asignación.' });
     } finally {
       setAssignLoading(false);
     }
@@ -1564,7 +1749,7 @@ export const Conversations = () => {
     } else if (diffDays === 1 || (diffDays === 0 && date.getDate() !== now.getDate())) {
       return `Ayer ${timeStr}`;
     } else if (diffDays < 7) {
-      const days = ['Dom', 'Lun', 'Mar', 'MiÃ©', 'Jue', 'Vie', 'SÃ¡b'];
+      const days = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
       return `${days[date.getDay()]} ${timeStr}`;
     } else {
       return `${date.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' })} ${timeStr}`;
@@ -1614,7 +1799,7 @@ export const Conversations = () => {
               <button
                 onClick={openNewConversationModal}
                 className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-400 text-[9px] font-black uppercase hover:bg-accent-50 hover:text-accent-400 transition-all group relative"
-                title="Nueva conversaciÃ³n"
+                title="Nueva conversación"
               >
                 <TbMessageCirclePlus className="w-5 h-5" />
               </button>
@@ -1645,7 +1830,7 @@ export const Conversations = () => {
                         </div>
                         <div>
                           <p className="text-[11px] font-black text-gray-900 dark:text-white leading-tight">Conexión de WhatsApp</p>
-                          <p className="text-[9px] text-gray-400 font-medium">LÃ­nea activa para responder</p>
+                          <p className="text-[9px] text-gray-400 font-medium">Línea activa para responder</p>
                         </div>
                       </div>
                       <button
@@ -1661,7 +1846,7 @@ export const Conversations = () => {
                     </div>
 
                     <div className="max-h-60 overflow-y-auto space-y-1 py-1 custom-scrollbar">
-                      {/* OpciÃ³n AutomÃ¡tica */}
+                      {/* Opción Automática */}
                       <button
                         type="button"
                         onClick={() => {
@@ -1681,8 +1866,8 @@ export const Conversations = () => {
                         <div className="flex items-center gap-2.5">
                           <div className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
                           <div>
-                            <p className="text-xs font-bold leading-tight">AutomÃ¡tico / Predeterminada</p>
-                            <p className="text-[10px] text-gray-400">Usa la primera lÃ­nea activa disponible</p>
+                            <p className="text-xs font-bold leading-tight">Automático / Predeterminada</p>
+                            <p className="text-[10px] text-gray-400">Usa la primera línea activa disponible</p>
                           </div>
                         </div>
                         {!selectedConnectionId && <Check className="w-3.5 h-3.5 text-accent-500 shrink-0" />}
@@ -1690,7 +1875,7 @@ export const Conversations = () => {
 
                       {whatsappConnections.length === 0 ? (
                         <div className="p-3 text-center">
-                          <p className="text-xs text-gray-400 mb-2">No hay lÃ­neas de WhatsApp conectadas</p>
+                          <p className="text-xs text-gray-400 mb-2">No hay líneas de WhatsApp conectadas</p>
                           <button
                             type="button"
                             onClick={() => {
@@ -1715,8 +1900,8 @@ export const Conversations = () => {
                                 setIsWaConnectionMenuOpen(false);
                                 addNotification({
                                   type: 'success',
-                                  title: 'LÃ­nea de WhatsApp seleccionada',
-                                  message: `LÃ­nea activa: ${conn.displayName || conn.phoneNumber || 'WhatsApp'}`
+                                  title: 'Línea de WhatsApp seleccionada',
+                                  message: `Línea activa: ${conn.displayName || conn.phoneNumber || 'WhatsApp'}`
                                 });
                               }}
                               className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-all ${isSelected
@@ -1732,7 +1917,7 @@ export const Conversations = () => {
                                 <div className="truncate">
                                   <div className="flex items-center gap-1.5">
                                     <p className="text-xs font-bold leading-tight truncate">
-                                      {conn.displayName || 'LÃ­nea WhatsApp'}
+                                      {conn.displayName || 'Línea WhatsApp'}
                                     </p>
                                     <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/10 text-gray-500 dark:text-gray-400 uppercase font-bold shrink-0">
                                       {conn.type === 'cloud' ? 'Cloud' : 'QR'}
@@ -1776,7 +1961,7 @@ export const Conversations = () => {
                     </div>
                     {[
                       { id: 'all', label: 'Todos', icon: MessageCircle },
-                      { id: 'unread', label: 'No leÃ­dos', icon: Star },
+                      { id: 'unread', label: 'No leídos', icon: Star },
                       { id: 'groups', label: 'Grupos', icon: Users }
                     ].map(f => (
                       <button
@@ -1846,7 +2031,7 @@ export const Conversations = () => {
             </div>
             <input
               type="text"
-              placeholder="Buscar conversaciÃ³n..."
+              placeholder="Buscar conversación..."
               className="w-full h-10 pl-10 pr-4 bg-gray-50/50 dark:bg-white/5 border border-gray-200 dark:border-white/10 focus:border-accent-500/50 focus:bg-white focus:ring-4 focus:ring-accent-500/10 rounded-xl outline-none text-[13px] text-gray-900 dark:text-white placeholder:text-gray-400 transition-all font-bold shadow-sm"
               value={searchTerm}
               onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
@@ -1901,7 +2086,7 @@ export const Conversations = () => {
                         {contact.name || (() => {
                           const realPhone = getRealPhoneNumber(contact);
                           const { prefix, number } = formatPhoneNumber(realPhone);
-                          return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin nÃºmero guardado';
+                          return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin número guardado';
                         })()}
                       </span>
                       <div className={`w-4 h-4 rounded flex items-center justify-center text-white shrink-0 ${channelBadge.color}`} title={channelBadge.label}>
@@ -1932,6 +2117,7 @@ export const Conversations = () => {
                       {preview.kind === 'video' && <Video className="w-3 h-3 shrink-0" />}
                       {preview.kind === 'audio' && <Mic className="w-3 h-3 shrink-0" />}
                       {preview.kind === 'document' && <FileText className="w-3 h-3 shrink-0" />}
+                      {preview.kind === 'location' && <MapPin className="w-3 h-3 shrink-0" />}
                       <span className="truncate">{preview.text || 'Sin mensajes'}</span>
                     </p>
 
@@ -1960,7 +2146,7 @@ export const Conversations = () => {
         {totalPages > 1 && (
           <div className="p-4 border-t border-gray-50 dark:border-white/5 flex items-center justify-between">
             <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-              PÃ¡g {currentPage} / {totalPages}
+              Pág {currentPage} / {totalPages}
             </div>
             <div className="flex items-center gap-1.5">
               <button
@@ -1984,7 +2170,7 @@ export const Conversations = () => {
 
       {/* --- MAIN PANE --- */}
       <div className={`flex-1 flex flex-col min-h-0 overflow-hidden h-full relative ${showMobileChat ? 'flex' : 'hidden md:flex'} ${selectedConv ? '' : 'bg-white dark:bg-dark-bg'}`} style={selectedConv ? { backgroundColor: chatThemeMode.bg } : undefined}>
-        {/* Chat Background Pattern (solo dentro de una conversaciÃ³n) */}
+        {/* Chat Background Pattern (solo dentro de una conversación) */}
         {selectedConv && chatThemeMode.image && (
           <div
             className="absolute inset-0 z-0 pointer-events-none"
@@ -2017,7 +2203,7 @@ export const Conversations = () => {
                     {selectedConv.contactId?.name || (() => {
                       const realPhone = getRealPhoneNumber(selectedConv.contactId);
                       const { prefix, number } = formatPhoneNumber(realPhone);
-                      return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin nÃºmero guardado';
+                      return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin número guardado';
                     })()}
                   </h3>
                 </div>
@@ -2109,14 +2295,14 @@ export const Conversations = () => {
                           {selectedConv.contactId?.name || (() => {
                             const realPhone = getRealPhoneNumber(selectedConv.contactId);
                             const { prefix, number } = formatPhoneNumber(realPhone);
-                            return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin nÃºmero guardado';
+                            return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin número guardado';
                           })()}
                         </h3>
                       </div>
                       <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide leading-none mt-1.5 block">{(() => {
                         const realPhone = getRealPhoneNumber(selectedConv.contactId);
                         const { prefix, number } = formatPhoneNumber(realPhone);
-                        return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin nÃºmero guardado';
+                        return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin número guardado';
                       })()}</span>
                     </div>
                   </div>
@@ -2166,7 +2352,7 @@ export const Conversations = () => {
                                     onClick={handleUnassignAgent}
                                     className="w-full text-left px-4 py-2.5 text-xs font-bold text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
                                   >
-                                    Quitar asignaciÃ³n
+                                    Quitar asignación
                                   </button>
                                 </>
                               )}
@@ -2271,6 +2457,7 @@ export const Conversations = () => {
                 const isMe = m.direction === 'outbound';
                 const body = parseMessage(m.content);
                 const media = getMessageMedia(m.content);
+                const mediaKind = getMediaKind(m.content) || (['image', 'video', 'audio', 'document'].includes(m.type) ? m.type : null);
                 const isCurrentSearch = chatSearchResults[chatSearchIndex]?.i === msgIdx;
                 const searchKey = chatSearchTerm || '';
 
@@ -2301,6 +2488,11 @@ export const Conversations = () => {
                 };
 
                 const isImageOnly = media && media.type === 'image' && !body;
+                const location = getMessageLocation(m.content);
+                const isLocationOnly = !!location && !body;
+                const mapUrl = location
+                  ? (location.url || `https://www.google.com/maps?q=${location.latitude},${location.longitude}`)
+                  : '';
 
                 return (
                   <div key={`${m._id}-${searchKey}`} ref={el => { chatSearchRefs.current[msgIdx] = el; }}
@@ -2312,10 +2504,35 @@ export const Conversations = () => {
                         </div>
                       )}
                       <div className={`relative rounded-[1.25rem] shadow-sm transition-all duration-200 overflow-hidden ${isMe
-                        ? 'bg-gradient-to-br from-accent-500 to-accent-600 text-white rounded-br-[4px] shadow-accent-500/10 border border-accent-400/20'
-                        : 'bg-white dark:bg-[#202020] text-gray-900 dark:text-gray-100 rounded-bl-[4px] border border-gray-100/50 dark:border-white/5'
-                        } ${isImageOnly ? 'p-1' : media && (media.type === 'image' || media.type === 'video') ? 'p-1.5 pb-2.5' : 'px-4 py-2.5'}`}>
-                        {media ? (
+                        ? 'bg-white dark:bg-[#202020] text-gray-900 dark:text-gray-100 rounded-br-[4px] border border-gray-100/50 dark:border-white/5'
+                        : 'bg-gradient-to-br from-accent-500 to-accent-600 text-white rounded-bl-[4px] shadow-accent-500/10 border border-accent-400/20'
+                        } ${isImageOnly ? 'p-1' : isLocationOnly ? 'p-2' : media && (media.type === 'image' || media.type === 'video') ? 'p-1.5 pb-2.5' : 'px-4 py-2.5'}`}>
+                        {location ? (
+                          <a
+                            href={mapUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`block rounded-xl overflow-hidden transition-all ${isMe
+                              ? 'bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-white/10 text-gray-900 dark:text-gray-100'
+                              : 'bg-white/15 hover:bg-white/25 text-white'
+                              }`}
+                          >
+                            <div className="flex items-center gap-3 p-2.5 min-w-[220px] sm:min-w-[250px]">
+                              <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${isMe ? 'bg-emerald-500/15 text-emerald-600' : 'bg-white/20 text-white'}`}>
+                                <MapPin className="w-5 h-5" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-bold truncate">{location.name || 'Ubicación compartida'}</p>
+                                {location.address && (
+                                  <p className="text-[10px] opacity-75 truncate">{location.address}</p>
+                                )}
+                                <p className={`text-[10px] font-bold mt-0.5 ${isMe ? 'text-emerald-600 dark:text-emerald-400' : 'text-white'}`}>
+                                  Ver en el mapa · {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
+                                </p>
+                              </div>
+                            </div>
+                          </a>
+                        ) : media ? (
                           <div className="rounded-[1rem] overflow-hidden">
                             {media.type === 'image' ? (
                               <div className="relative group/media max-w-[320px] sm:max-w-[360px]">
@@ -2330,7 +2547,7 @@ export const Conversations = () => {
                                 {isImageOnly && (
                                   <div className="absolute bottom-2 right-2 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-white text-[9px] font-black uppercase tracking-widest shadow-md">
                                     <span>{formatTime(m.createdAt)}</span>
-                                    {isMe && <MessageStatus status={m.status} />}
+                                    {isMe && <MessageStatus status={m.status} tone="dark" />}
                                   </div>
                                 )}
                               </div>
@@ -2340,7 +2557,7 @@ export const Conversations = () => {
                               </div>
                             ) : media.type === 'audio' ? (
                               <div className="flex items-center gap-3 p-1 min-w-[220px] sm:min-w-[260px]">
-                                <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${isMe ? 'bg-white/20 text-white' : 'bg-accent-500/15 text-accent-500'}`}>
+                                <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${isMe ? 'bg-accent-500/15 text-accent-500' : 'bg-white/20 text-white'}`}>
                                   <Mic className="w-4 h-4" />
                                 </div>
                                 <audio src={media.url} controls className="flex-1 h-8" />
@@ -2352,11 +2569,11 @@ export const Conversations = () => {
                                 rel="noopener noreferrer"
                                 download={media.filename}
                                 className={`flex items-center gap-3 p-2.5 rounded-xl transition-all ${isMe
-                                  ? 'bg-white/15 hover:bg-white/25 text-white'
-                                  : 'bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-white/10 text-gray-900 dark:text-gray-100'
+                                  ? 'bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-white/10 text-gray-900 dark:text-gray-100'
+                                  : 'bg-white/15 hover:bg-white/25 text-white'
                                   }`}
                               >
-                                <div className="w-10 h-10 rounded-lg bg-red-500/15 text-red-500 flex items-center justify-center shrink-0">
+                                <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${isMe ? 'bg-red-500/15 text-red-500' : 'bg-white/20 text-white'}`}>
                                   <FileText className="w-5 h-5" />
                                 </div>
                                 <div className="min-w-0 flex-1">
@@ -2365,6 +2582,20 @@ export const Conversations = () => {
                                 </div>
                               </a>
                             )}
+                          </div>
+                        ) : mediaKind ? (
+                          <div className={`flex items-center gap-3 p-2.5 rounded-xl ${isMe ? 'bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300' : 'bg-white/15 text-white'}`}>
+                            <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${isMe ? 'bg-black/5 dark:bg-white/10' : 'bg-white/20'}`}>
+                              {mediaKind === 'image' ? <Camera className="w-4 h-4" /> :
+                                mediaKind === 'video' ? <Video className="w-4 h-4" /> :
+                                  mediaKind === 'audio' ? <Mic className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold truncate">
+                                {mediaKind === 'image' ? 'Imagen' : mediaKind === 'video' ? 'Video' : mediaKind === 'audio' ? 'Audio' : 'Documento'}
+                              </p>
+                              <span className="text-[10px] opacity-75">Archivo no disponible</span>
+                            </div>
                           </div>
                         ) : null}
 
@@ -2380,7 +2611,7 @@ export const Conversations = () => {
                         {!isImageOnly && (
                           <div
                             className={`flex justify-end items-center gap-1.5 ${body || media ? 'mt-1.5' : ''
-                              } ${media ? 'px-1' : ''} ${isMe ? 'text-white/70 dark:text-black/60' : 'text-gray-400 dark:text-gray-500'
+                              } ${media ? 'px-1' : ''} ${isMe ? 'text-gray-400 dark:text-gray-500' : 'text-white/70'
                               }`}
                           >
                             <span className="text-[9px] font-black uppercase tracking-widest">
@@ -2452,11 +2683,11 @@ export const Conversations = () => {
                   </div>
                   <div className="max-h-[300px] overflow-y-auto custom-scrollbar p-2 space-y-2">
                     {loadingCatalogs ? (
-                      <div className="text-center py-6 text-xs font-bold text-gray-500">Cargando catÃ¡logos...</div>
+                      <div className="text-center py-6 text-xs font-bold text-gray-500">Cargando catálogos...</div>
                     ) : catalogs.length === 0 ? (
                       <div className="text-center py-6">
                         <Package className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                        <p className="text-xs font-bold text-gray-500">No hay catÃ¡logos disponibles.</p>
+                        <p className="text-xs font-bold text-gray-500">No hay catálogos disponibles.</p>
                       </div>
                     ) : (
                       catalogs.map(catalog => (
@@ -2483,7 +2714,7 @@ export const Conversations = () => {
                               </button>
                             ))}
                             {(!catalog.items || catalog.items.length === 0) && (
-                              <p className="text-[10px] font-bold text-gray-400 px-2">CatÃ¡logo vacÃ­o</p>
+                              <p className="text-[10px] font-bold text-gray-400 px-2">Catálogo vacío</p>
                             )}
                           </div>
                         </div>
@@ -2527,14 +2758,14 @@ export const Conversations = () => {
                     <button onClick={toggleCatalog} className={`p-1.5 md:p-2 transition-all relative group/catalog ${isCatalogOpen ? 'text-accent-500 bg-accent-500/10 rounded-lg' : 'text-gray-400 hover:text-accent-500'}`}>
                       <Store className="w-4 h-4 md:w-5 md:h-5" />
                       <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-[10px] rounded-lg opacity-0 group-hover/catalog:opacity-100 transition-opacity whitespace-nowrap pointer-events-none hidden md:block">
-                        CatÃ¡logo
+                        Catálogo
                       </div>
                     </button>
                     <div className="relative">
                       <button onClick={() => setIsQuickRepliesOpen(o => !o)} className={`p-1.5 md:p-2 transition-all relative group/quick ${isQuickRepliesOpen ? 'text-accent-500 bg-accent-500/10 rounded-lg' : 'text-gray-400 hover:text-accent-500'}`}>
                         <Zap className="w-4 h-4 md:w-5 md:h-5" />
                         <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-[10px] rounded-lg opacity-0 group-hover/quick:opacity-100 transition-opacity whitespace-nowrap pointer-events-none hidden md:block">
-                          Mensajes rÃ¡pidos
+                          Mensajes rápidos
                         </div>
                       </button>
                       {isQuickRepliesOpen && (
@@ -2542,12 +2773,12 @@ export const Conversations = () => {
                           <div className="fixed inset-0 z-40" onClick={() => setIsQuickRepliesOpen(false)} />
                           <div className="absolute bottom-full right-0 mb-2 w-72 md:w-80 bg-white dark:bg-dark-card border border-gray-100 dark:border-white/5 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                             <div className="p-3 border-b border-gray-100 dark:border-white/5 flex items-center justify-between">
-                              <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Mensajes rÃ¡pidos</span>
+                              <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Mensajes rápidos</span>
                               <span className="text-[9px] font-bold text-gray-300 dark:text-gray-600">{quickReplies.length}</span>
                             </div>
                             <div className="max-h-56 overflow-y-auto p-2 space-y-1 custom-scrollbar">
                               {quickReplies.length === 0 && (
-                                <p className="text-[10px] font-bold text-gray-400 px-2 py-3 text-center">Sin mensajes rÃ¡pidos</p>
+                                <p className="text-[10px] font-bold text-gray-400 px-2 py-3 text-center">Sin mensajes rápidos</p>
                               )}
                               {quickReplies.map((reply, i) => (
                                 <div key={`${reply}-${i}`} className="group/qr flex items-center gap-1 rounded-xl hover:bg-gray-50 dark:hover:bg-white/5 transition-all">
@@ -2591,7 +2822,7 @@ export const Conversations = () => {
                                 value={newQuickReply}
                                 onChange={(e) => setNewQuickReply(e.target.value)}
                                 onKeyDown={(e) => { if (e.key === 'Enter') addQuickReply(); }}
-                                placeholder="Nuevo mensaje rÃ¡pido..."
+                                placeholder="Nuevo mensaje rápido..."
                                 className="flex-1 min-w-0 bg-gray-50 dark:bg-white/5 rounded-xl px-2.5 py-1.5 text-[12px] font-bold text-gray-900 dark:text-white placeholder:text-gray-400 outline-none focus:ring-2 focus:ring-accent-500/20"
                               />
                               <button onClick={addQuickReply} disabled={!newQuickReply.trim()} title="Agregar" className={`p-1.5 rounded-lg transition-all ${newQuickReply.trim() ? 'text-white bg-accent-500 hover:brightness-110' : 'text-gray-300 dark:text-gray-600'}`}>
@@ -2602,6 +2833,9 @@ export const Conversations = () => {
                         </>
                       )}
                     </div>
+                    <button onClick={() => setShowLocationModal(true)} title="Enviar ubicación" className="p-1.5 md:p-2 text-gray-400 hover:text-accent-500 transition-all">
+                      <MapPin className="w-4 h-4 md:w-5 md:h-5" />
+                    </button>
                     <button onClick={handleAttachFile} className="p-1.5 md:p-2 text-gray-400 hover:text-accent-500 transition-all">
                       <Paperclip className="w-4 h-4 md:w-5 md:h-5" />
                     </button>
@@ -2661,7 +2895,7 @@ export const Conversations = () => {
             </div>
             <h2 className="text-2xl font-black text-gray-900 dark:text-white tracking-tight">SparkBot Messaging</h2>
             <p className="max-w-md text-gray-500 dark:text-gray-400 text-sm font-medium leading-relaxed mt-3 mb-8 px-6">
-              Selecciona una conversaciÃ³n de la lista para comenzar a chatear, o inicia una nueva conversaciÃ³n.
+              Selecciona una conversación de la lista para comenzar a chatear, o inicia una nueva conversación.
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-3 mb-8">
@@ -2670,7 +2904,7 @@ export const Conversations = () => {
                 className="flex items-center gap-2 px-5 h-10 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-sm font-bold rounded-xl hover:opacity-90 transition-all shadow-md"
               >
                 <Plus className="w-4 h-4" />
-                Nueva ConversaciÃ³n
+                Nueva Conversación
               </button>
 
               {(whatsappConnections.filter(c => c.status === 'connected' || c.status === 'active').length > 0) ? (
@@ -2723,11 +2957,11 @@ export const Conversations = () => {
         `}</style>
       </div>
 
-      {/* Modal Nueva ConversaciÃ³n */}
+      {/* Modal Nueva Conversación */}
       <Modal
         open={showStartModal}
         onClose={() => setShowStartModal(false)}
-        title="Iniciar Nueva ConversaciÃ³n"
+        title="Iniciar Nueva Conversación"
         icon={<Plus className="w-5 h-5 text-accent-500" />}
         size="md"
       >
@@ -2767,9 +3001,9 @@ export const Conversations = () => {
             </div>
           </div>
 
-          {/* TelÃ©fono */}
+          {/* Teléfono */}
           <div>
-            <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">NÃºmero de TelÃ©fono</label>
+            <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Número de Teléfono</label>
             <input
               type="text"
               placeholder="ej. +51 987654321 o 987654321"
@@ -2782,7 +3016,7 @@ export const Conversations = () => {
           {/* If Baileys: Select Baileys Connection if multiple */}
           {startProvider === 'baileys' && whatsappConnections.filter(c => c.type === 'baileys').length > 1 && (
             <div>
-              <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">LÃ­nea WhatsApp (Baileys)</label>
+              <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Línea WhatsApp (Baileys)</label>
               <select
                 value={startBaileysConnId || selectedConnectionId}
                 onChange={e => setStartBaileysConnId(e.target.value)}
@@ -2790,7 +3024,7 @@ export const Conversations = () => {
               >
                 {whatsappConnections.filter(c => c.type === 'baileys').map(c => (
                   <option key={c.id} value={c.id}>
-                    {c.displayName} {c.phoneNumber ? `(${c.phoneNumber})` : ''} - {c.status === 'connected' ? 'ðŸŸ¢ Conectado' : 'âšª Desconectado'}
+                    {c.displayName} {c.phoneNumber ? `(${c.phoneNumber})` : ''} - {c.status === 'connected' ? 'ðŸŸ¢ Conectado' : '⚪ Desconectado'}
                   </option>
                 ))}
               </select>
@@ -2816,7 +3050,7 @@ export const Conversations = () => {
             <>
               {cloudConnections.length === 0 ? (
                 <div className="p-4 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 rounded-xl text-xs text-amber-800 dark:text-amber-200">
-                  No hay conexiones de WhatsApp Cloud API configuradas. Ve a <strong>GestiÃ³n de WhatsApp</strong> para configurar las credenciales de Meta.
+                  No hay conexiones de WhatsApp Cloud API configuradas. Ve a <strong>Gestión de WhatsApp</strong> para configurar las credenciales de Meta.
                 </div>
               ) : (
                 <>
@@ -2856,7 +3090,7 @@ export const Conversations = () => {
                       >
                         {metaTemplates.map(tmpl => (
                           <option key={tmpl.id || tmpl.name} value={tmpl.name}>
-                            {tmpl.name} ({tmpl.language || 'es'}) â€” {tmpl.category}
+                            {tmpl.name} ({tmpl.language || 'es'}) — {tmpl.category}
                           </option>
                         ))}
                       </select>
@@ -2882,7 +3116,7 @@ export const Conversations = () => {
               disabled={submittingStart || (startProvider === 'whatsapp_cloud' && cloudConnections.length === 0)}
               className="flex-1 py-3 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-xs font-bold rounded-xl hover:from-accent-600 hover:to-accent-700 transition-all shadow-md disabled:opacity-50"
             >
-              {submittingStart ? 'Enviando...' : 'Iniciar ConversaciÃ³n'}
+              {submittingStart ? 'Enviando...' : 'Iniciar Conversación'}
             </button>
           </div>
         </div>
@@ -2893,7 +3127,7 @@ export const Conversations = () => {
         open={isChatThemeOpen}
         onClose={() => setIsChatThemeOpen(false)}
         title="Fondo del chat"
-        subtitle="Elige el fondo que se verÃ¡ en tus conversaciones"
+        subtitle="Elige el fondo que se verá en tus conversaciones"
         icon={<Palette className="w-5 h-5 text-accent-500" />}
         size="sm"
       >
@@ -2923,7 +3157,7 @@ export const Conversations = () => {
           <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-700 p-3">
             <div>
               <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">Color del fondo</p>
-              <p className="text-xs text-slate-400">Elige un color para el fondo sÃ³lido</p>
+              <p className="text-xs text-slate-400">Elige un color para el fondo sólido</p>
             </div>
             <input
               type="color"
@@ -2956,7 +3190,7 @@ export const Conversations = () => {
             </div>
             {!chatTheme.multiTone && chatThemeColors.color !== undefined && (
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Color del patrÃ³n</span>
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Color del patrón</span>
                 <input
                   type="color"
                   value={chatThemeColors.color || '#000000'}
@@ -2969,11 +3203,98 @@ export const Conversations = () => {
         )}
 
         <p className="mt-4 text-[11px] text-slate-400 dark:text-slate-500">
-          Por defecto algunos fondos siguen el color de acento; puedes fijar tus propios colores aquÃ­.
+          Por defecto algunos fondos siguen el color de acento; puedes fijar tus propios colores aquí.
         </p>
       </Modal>
 
-      {/* Lightbox Modal para previsualizar imÃ¡genes */}
+      {/* Modal Enviar ubicación */}
+      <Modal
+        open={showLocationModal}
+        onClose={() => setShowLocationModal(false)}
+        title="Enviar ubicación"
+        subtitle="Comparte un punto en el mapa con este contacto"
+        icon={<MapPin className="w-5 h-5 text-accent-500" />}
+        size="md"
+      >
+        <div className="space-y-4">
+          <button
+            type="button"
+            onClick={handleUseMyLocation}
+            disabled={locating}
+            className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-500/20 transition-all disabled:opacity-60"
+          >
+            {locating ? <Loader size="xs" /> : <Navigation className="w-4 h-4" />}
+            {locating ? 'Obteniendo ubicación...' : 'Usar mi ubicación actual'}
+          </button>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Latitud</label>
+              <input
+                type="number"
+                step="any"
+                value={locationLat}
+                onChange={(e) => setLocationLat(e.target.value)}
+                placeholder="-12.046374"
+                className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Longitud</label>
+              <input
+                type="number"
+                step="any"
+                value={locationLng}
+                onChange={(e) => setLocationLng(e.target.value)}
+                placeholder="-77.042793"
+                className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Nombre (opcional)</label>
+            <input
+              type="text"
+              value={locationName}
+              onChange={(e) => setLocationName(e.target.value)}
+              placeholder="Ej. Nuestra tienda"
+              className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Dirección (opcional)</label>
+            <input
+              type="text"
+              value={locationAddress}
+              onChange={(e) => setLocationAddress(e.target.value)}
+              placeholder="Ej. Av. Principal 123, Lima"
+              className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white"
+            />
+          </div>
+
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setShowLocationModal(false)}
+              className="flex-1 py-3 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleSendLocation}
+              disabled={sending || !locationLat.trim() || !locationLng.trim()}
+              className="flex-1 py-3 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-xs font-bold rounded-xl hover:from-accent-600 hover:to-accent-700 transition-all shadow-md disabled:opacity-50"
+            >
+              {sending ? 'Enviando...' : 'Enviar ubicación'}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Lightbox Modal para previsualizar imágenes */}
       {previewImage && (
         <div
           className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"

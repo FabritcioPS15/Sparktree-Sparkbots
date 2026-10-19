@@ -1,5 +1,6 @@
-﻿import { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Kanban, Plus, DollarSign, Edit, Trash2, Building2, Goal } from 'lucide-react';
+import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import dayjs from 'dayjs';
 import { getCrmPipeline, createCrmDeal, updateCrmDeal, deleteCrmDeal, getCrmClients } from '../../../services/api';
@@ -84,7 +85,7 @@ export const Pipeline = () => {
   };
 
   const handleDelete = async (id: string) => {
-    if (confirm('Â¿EstÃ¡s seguro de eliminar este deal?')) {
+    if (confirm('¿Estás seguro de eliminar este deal?')) {
       try {
         await deleteCrmDeal(id);
         fetchData();
@@ -161,20 +162,10 @@ export const Pipeline = () => {
                   >
                     <div className="flex items-start justify-between mb-2">
                       <h4 className="font-medium text-gray-900 dark:text-white text-sm">{deal.name}</h4>
-                      <div className="flex gap-1">
-                        <button
-                          onClick={() => handleEdit(deal)}
-                          className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded"
-                        >
-                          <Edit className="w-3 h-3 text-gray-500" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(deal.id)}
-                          className="p-1 hover:bg-red-100 dark:hover:bg-red-900/20 rounded"
-                        >
-                          <Trash2 className="w-3 h-3 text-red-500" />
-                        </button>
-                      </div>
+                      <KebabMenu actions={[
+                        { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => handleEdit(deal) },
+                        { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal.id), variant: 'danger' },
+                      ]} />
                     </div>
 
                     {deal.crm_clients && (

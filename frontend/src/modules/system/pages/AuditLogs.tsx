@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Activity, RefreshCw } from 'lucide-react';
+import { Activity, RefreshCw, ListFilter, PlusCircle, Pencil, Trash2, LogIn, UserPlus, UserMinus, ArrowRightLeft, Bot, Download, MoreHorizontal } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
@@ -10,6 +10,7 @@ import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { TableCard } from '../../../components/ui/TableCard';
 import { GridCard } from '../../../components/ui/GridCard';
 import { Badge } from '../../../components/ui/Badge';
+import { LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { getAuditLogs } from '../../../services/api';
 
 interface AuditLog {
@@ -46,6 +47,19 @@ const ACTION_LABELS: Record<string, string> = {
   REACTIVATE_BOT: 'Bot',
   EXPORT: 'Exportar',
   OTHER: 'Otro',
+};
+
+const ACTION_ICONS: Record<string, any> = {
+  CREATE: PlusCircle,
+  UPDATE: Pencil,
+  DELETE: Trash2,
+  LOGIN: LogIn,
+  ASSIGN: UserPlus,
+  UNASSIGN: UserMinus,
+  TRANSFER: ArrowRightLeft,
+  REACTIVATE_BOT: Bot,
+  EXPORT: Download,
+  OTHER: MoreHorizontal,
 };
 
 const formatTimestamp = (ts: string) => {
@@ -133,8 +147,8 @@ export const AuditLogs = () => {
                 value={filterAction}
                 onChange={(v) => { setFilterAction(v); setCurrentPage(1); }}
                 options={[
-                  { value: 'all', label: 'Todas las Acciones' },
-                  ...Object.entries(ACTION_LABELS).map(([value, label]) => ({ value, label })),
+                  { value: 'all', label: 'Todas las Acciones', icon: ListFilter },
+                  ...Object.entries(ACTION_LABELS).map(([value, label]) => ({ value, label, icon: ACTION_ICONS[value] })),
                 ]}
               />
               <ViewToggle value={viewMode} onChange={setViewMode} />
@@ -170,8 +184,8 @@ export const AuditLogs = () => {
                   }
                   actions={
                     <>
-                      <span className="font-medium truncate max-w-[120px] text-[10px] text-slate-400">{log.user}</span>
-                      <span className="text-[10px] text-slate-400">{log.timestamp}</span>
+                      <span className={`font-medium truncate max-w-[120px] ${LIST_SECONDARY}`}>{log.user}</span>
+                      <span className={LIST_SECONDARY}>{log.timestamp}</span>
                     </>
                   }
                 />

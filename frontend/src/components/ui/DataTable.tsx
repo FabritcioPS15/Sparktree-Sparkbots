@@ -2,6 +2,7 @@ import React from 'react';
 import { cn } from '../../utils/cn';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Loader } from './Loader';
+import { LIST_HEADER, LIST_CELL } from './listStyles';
 
 export interface Column<T> {
   key: keyof T | string;
@@ -59,7 +60,8 @@ export function DataTable<T extends Record<string, any>>({
                 <th
                   key={String(column.key)}
                   className={cn(
-                    'text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider px-4 py-3',
+                    'text-left px-4 py-3',
+                    LIST_HEADER,
                     column.className
                   )}
                 >
@@ -82,7 +84,7 @@ export function DataTable<T extends Record<string, any>>({
                 {columns.map((column) => (
                   <td
                     key={String(column.key)}
-                    className={cn('px-4 py-3 text-sm text-slate-700 dark:text-slate-300', column.className)}
+                    className={cn('px-4 py-3', LIST_CELL, column.className)}
                   >
                     {column.render ? column.render(row[column.key as keyof T], row) : String(row[column.key as keyof T] ?? '')}
                   </td>

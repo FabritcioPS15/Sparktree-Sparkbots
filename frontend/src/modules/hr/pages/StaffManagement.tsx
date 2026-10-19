@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { UserPlus, Mail, Building, Crown, Clock, User, Lock, Info, Trash2, Settings as SettingsIcon } from 'lucide-react';
+import { UserPlus, Mail, Building, Crown, Clock, User, Lock, Info, Trash2, Settings as SettingsIcon, ListFilter, ShieldCheck, UserCog, Headphones } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
@@ -63,7 +63,7 @@ export const StaffManagement = () => {
   const getOrganizationName = (orgId: string | null) => {
     if (!orgId) return 'Global';
     const org = orgs.find(o => o.id === orgId);
-    return org?.name || 'Sin organizaciÃ³n';
+    return org?.name || 'Sin organización';
   };
 
   useEffect(() => {
@@ -248,19 +248,19 @@ export const StaffManagement = () => {
       />
 
       <PageBody>
-        <div className="bg-white dark:bg-dark-card rounded-xl border border-slate-100 dark:border-slate-800/50 shadow-sm overflow-hidden p-6">
+        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
           <div className="flex items-center gap-3 mb-4">
             <SearchBar value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar usuarios por nombre o email..." className="flex-1" />
             <Dropdown
               value={roleFilter}
               onChange={(v) => setRoleFilter(v)}
               options={[
-                { value: 'all', label: 'Todos los roles' },
-                { value: 'super_admin', label: 'Super Admin' },
-                { value: 'admin', label: 'Administrador' },
-                { value: 'empresa', label: 'Empresa' },
-                { value: 'staff', label: 'Staff' },
-                { value: 'agent', label: 'Agente' },
+                { value: 'all', label: 'Todos los roles', icon: ListFilter },
+                { value: 'super_admin', label: 'Super Admin', icon: Crown },
+                { value: 'admin', label: 'Administrador', icon: ShieldCheck },
+                { value: 'empresa', label: 'Empresa', icon: Building },
+                { value: 'staff', label: 'Staff', icon: UserCog },
+                { value: 'agent', label: 'Agente', icon: Headphones },
               ]}
             />
             <ViewToggle value={viewMode} onChange={setViewMode} />

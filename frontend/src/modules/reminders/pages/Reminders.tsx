@@ -3,13 +3,14 @@ import {
   Send, Play, Pause, Trash2, Eye, Plus, Bell, RefreshCw, AlertTriangle,
   Clock, RotateCcw, Calendar, Download, CheckCircle, X, Users, LayoutGrid,
   MessageSquare, Search, MoreVertical, FileSpreadsheet, CheckCircle2,
-  XCircle, AlertCircle, Sparkles
+  XCircle, AlertCircle, Sparkles, ListFilter, FileText, CalendarClock, Zap
 } from 'lucide-react';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageBody } from '../../../components/layout/PageBody';
 import { DataTable } from '../../../components/ui/DataTable';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { Loader } from '../../../components/ui/Loader';
 import { PageLoader } from '../../../components/layout/PageLoader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
@@ -371,23 +372,34 @@ export const Reminders = () => {
               <Bell className="w-4 h-4 text-accent-500" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-bold text-slate-900 dark:text-white truncate leading-tight">{v}</p>
+              <p className={`${LIST_PRIMARY} truncate leading-tight`}>{v}</p>
               <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="text-[10px] text-slate-400">
+                <span className={LIST_SECONDARY}>
                   {new Date(row.created_at).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
                 </span>
-                <span className="text-slate-300 dark:text-slate-600">·</span>
-                <StatusBadge status={row.status} variant={statusVariant(row.status)} />
-                {row.schedule_type && (
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-accent-500/10 text-accent-600 dark:text-accent-400">
-                    {scheduleTypeMeta[row.schedule_type]?.label || row.schedule_type}
-                  </span>
-                )}
               </div>
             </div>
           </div>
         </div>
       ),
+    },
+    {
+      key: 'status',
+      header: 'Estado',
+      render: (_v: unknown, row: Reminder) => (
+        <StatusBadge status={row.status} variant={statusVariant(row.status)} />
+      ),
+    },
+    {
+      key: 'schedule_type',
+      header: 'Tipo',
+      render: (_v: unknown, row: Reminder) => {
+        const type = row.schedule_type;
+        if (type === 'now') return <span className="text-xs text-slate-600 dark:text-slate-200">Inmediato</span>;
+        if (type === 'once') return <span className="text-xs text-slate-600 dark:text-slate-200">Programado</span>;
+        if (type === 'recurring') return <span className="text-xs text-slate-600 dark:text-slate-200">Programado</span>;
+        return <span className="text-xs text-slate-400 dark:text-slate-400">-</span>;
+      },
     },
     {
       key: 'progress',
@@ -398,7 +410,7 @@ export const Reminders = () => {
         const allFailed = row.failed > 0 && row.sent === 0;
         return (
           <div className="w-40">
-            <div className="flex justify-between text-[10px] font-bold mb-1">
+                        <div className="flex justify-between text-xs font-bold mb-1">
               <span className="text-slate-500 dark:text-slate-400">
                 {row.sent + row.failed}/{row.total}
               </span>
@@ -418,7 +430,7 @@ export const Reminders = () => {
                 style={{ width: `${pct}%` }}
               />
             </div>
-            <div className="flex items-center gap-2 mt-0.5 text-[9px]">
+            <div className="flex items-center gap-2 mt-0.5 text-xs">
               {row.sent > 0 && <span className="text-emerald-500 font-bold">{row.sent} entregados</span>}
               {row.failed > 0 && <span className="text-red-400 font-bold">{row.failed} fallaron</span>}
             </div>
@@ -487,7 +499,7 @@ export const Reminders = () => {
         }
       />
       <PageBody>
-        <div className="bg-white dark:bg-dark-card rounded-xl border border-slate-100 dark:border-slate-800/50 shadow-sm overflow-hidden p-6">
+        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
           {/* ── Barra de filtros unificada ── */}
           <div className="flex flex-col sm:flex-row gap-3 mb-5">
             <SearchBar
@@ -500,23 +512,23 @@ export const Reminders = () => {
                 value={filterStatus}
                 onChange={setFilterStatus}
                 options={[
-                  { value: 'all', label: 'Todos los Estados' },
-                  { value: 'draft', label: 'Borrador' },
-                  { value: 'scheduled', label: 'Programado' },
-                  { value: 'sending', label: 'Enviando' },
-                  { value: 'paused', label: 'Pausado' },
-                  { value: 'completed', label: 'Completado' },
-                  { value: 'cancelled', label: 'Cancelado' },
+                  { value: 'all', label: 'Todos los Estados', icon: ListFilter },
+                  { value: 'draft', label: 'Borrador', icon: FileText },
+                  { value: 'scheduled', label: 'Programado', icon: CalendarClock },
+                  { value: 'sending', label: 'Enviando', icon: Send },
+                  { value: 'paused', label: 'Pausado', icon: Pause },
+                  { value: 'completed', label: 'Completado', icon: CheckCircle2 },
+                  { value: 'cancelled', label: 'Cancelado', icon: XCircle },
                 ]}
               />
               <Dropdown
                 value={filterSchedule}
                 onChange={setFilterSchedule}
                 options={[
-                  { value: 'all', label: 'Todos los Tipos' },
-                  { value: 'now', label: 'Inmediato' },
-                  { value: 'once', label: 'Una vez' },
-                  { value: 'recurring', label: 'Recurrente' },
+                  { value: 'all', label: 'Todos los Tipos', icon: ListFilter },
+                  { value: 'now', label: 'Inmediato', icon: Zap },
+                  { value: 'once', label: 'Una vez', icon: Calendar },
+                  { value: 'recurring', label: 'Recurrente', icon: RefreshCw },
                 ]}
               />
               <ViewToggle value={viewMode} onChange={setViewMode} />
@@ -593,12 +605,12 @@ export const Reminders = () => {
                             <Bell className="w-5 h-5 text-accent-500" />
                           </div>
                           <div className="min-w-0">
-                            <p className="font-bold text-slate-900 dark:text-white text-sm leading-tight truncate max-w-[150px]">
+                            <p className={`${LIST_PRIMARY} leading-tight truncate max-w-[150px]`}>
                               {reminder.name}
                             </p>
                             <div className="flex items-center gap-1 mt-0.5">
                               <ScheduleIcon className="w-3 h-3 text-slate-400" />
-                              <span className="text-[10px] text-slate-400">
+                              <span className={LIST_SECONDARY}>
                                 {scheduleTypeMeta[reminder.schedule_type]?.label || reminder.schedule_type}
                               </span>
                             </div>
@@ -609,7 +621,7 @@ export const Reminders = () => {
 
                       {/* Progress */}
                       <div className="mb-3">
-                        <div className="flex justify-between text-[10px] font-bold mb-1">
+            <div className="flex justify-between text-xs font-bold mb-1">
                           <span className="text-slate-500">
                             {reminder.sent + reminder.failed}/{reminder.total} envíos
                           </span>
@@ -618,13 +630,13 @@ export const Reminders = () => {
                         <div className="h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-all ${reminder.failed > 0 && reminder.sent === 0
-                                ? 'bg-red-500'
-                                : 'bg-gradient-to-r from-accent-500 to-accent-600'
+                              ? 'bg-red-500'
+                              : 'bg-gradient-to-r from-accent-500 to-accent-600'
                               }`}
                             style={{ width: `${pct}%` }}
                           />
                         </div>
-                        <div className="flex items-center gap-2 mt-1 text-[9px]">
+                        <div className="flex items-center gap-2 mt-1 text-xs">
                           {reminder.sent > 0 && <span className="text-emerald-500 font-bold">{reminder.sent} entregados</span>}
                           {reminder.failed > 0 && <span className="text-red-400 font-bold">{reminder.failed} fallaron</span>}
                         </div>
@@ -677,7 +689,7 @@ export const Reminders = () => {
                             <span>Excel</span>
                           </button>
                         </div>
-                        <p className="text-[10px] text-slate-400">
+                        <p className={LIST_SECONDARY}>
                           {new Date(reminder.created_at).toLocaleDateString()}
                         </p>
                       </div>
@@ -729,15 +741,15 @@ export const Reminders = () => {
                         {detail.name}
                       </h2>
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${detail.status === 'completed' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' :
-                          detail.status === 'sending' ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20' :
-                            detail.status === 'paused' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' :
-                              detail.status === 'failed' ? 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20' :
-                                'bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                        detail.status === 'sending' ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20' :
+                          detail.status === 'paused' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' :
+                            detail.status === 'failed' ? 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20' :
+                              'bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                         }`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${detail.status === 'completed' ? 'bg-emerald-500' :
-                            detail.status === 'sending' ? 'bg-blue-500 animate-pulse' :
-                              detail.status === 'paused' ? 'bg-amber-500' :
-                                detail.status === 'failed' ? 'bg-red-500' : 'bg-slate-400'
+                          detail.status === 'sending' ? 'bg-blue-500 animate-pulse' :
+                            detail.status === 'paused' ? 'bg-amber-500' :
+                              detail.status === 'failed' ? 'bg-red-500' : 'bg-slate-400'
                           }`} />
                         {reminderStatusMeta[detail.status]?.label || detail.status}
                       </span>
@@ -792,15 +804,14 @@ export const Reminders = () => {
                 <div className="mt-3">
                   <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all duration-500 ease-out ${
-                        detail.status === 'sending'
+                      className={`h-full rounded-full transition-all duration-500 ease-out ${detail.status === 'sending'
                           ? 'bg-gradient-to-r from-blue-500 via-indigo-400 to-accent-500'
                           : detailProgress === 100 && detail.failed === 0
-                          ? 'bg-emerald-400'
-                          : detail.failed > 0 && detail.sent === 0
-                          ? 'bg-red-400'
-                          : 'bg-accent-400'
-                      }`}
+                            ? 'bg-emerald-400'
+                            : detail.failed > 0 && detail.sent === 0
+                              ? 'bg-red-400'
+                              : 'bg-accent-400'
+                        }`}
                       style={{ width: `${detailProgress}%` }}
                     />
                   </div>
@@ -821,8 +832,8 @@ export const Reminders = () => {
                     key={tab.id}
                     onClick={() => setDetailTab(tab.id as any)}
                     className={`flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold border-b-2 -mb-px transition-colors ${active
-                        ? 'border-accent-500 text-accent-600 dark:text-accent-400'
-                        : 'border-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                      ? 'border-accent-500 text-accent-600 dark:text-accent-400'
+                      : 'border-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
                       }`}
                   >
                     <Icon className="w-3.5 h-3.5" /> {tab.label}
@@ -908,8 +919,8 @@ export const Reminders = () => {
                             key={filter.id}
                             onClick={() => setContactStatusFilter(filter.id as any)}
                             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${contactStatusFilter === filter.id
-                                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                                : `text-slate-500 dark:text-slate-400 hover:text-slate-700 ${filter.color || ''}`
+                              ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+                              : `text-slate-500 dark:text-slate-400 hover:text-slate-700 ${filter.color || ''}`
                               }`}
                           >
                             {filter.label}
@@ -967,8 +978,8 @@ export const Reminders = () => {
                           >
                             <div className="flex items-start gap-2.5 min-w-0">
                               <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${isSent ? 'bg-emerald-500/10 text-emerald-500' :
-                                  isFailed ? 'bg-red-500/10 text-red-500' :
-                                    'bg-amber-500/10 text-amber-500'
+                                isFailed ? 'bg-red-500/10 text-red-500' :
+                                  'bg-amber-500/10 text-amber-500'
                                 }`}>
                                 {isSent ? <CheckCircle2 className="w-4 h-4" /> :
                                   isFailed ? <XCircle className="w-4 h-4" /> :
@@ -1004,8 +1015,8 @@ export const Reminders = () => {
 
                             {/* Badge estado */}
                             <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold justify-self-start ${isSent ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400' :
-                                isFailed ? 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-400' :
-                                  'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
+                              isFailed ? 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-400' :
+                                'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
                               }`}>
                               <span className={`w-1.5 h-1.5 rounded-full ${isSent ? 'bg-emerald-500' : isFailed ? 'bg-red-500' : 'bg-amber-500'
                                 }`} />

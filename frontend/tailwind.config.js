@@ -98,8 +98,8 @@ export default {
         },
         dark: {
           bg: '#252525',
-          card: '#242424',
-          border: '#333333',
+          card: '#1a1a1a',
+          border: '#3a3a3a',
         },
       },
     },

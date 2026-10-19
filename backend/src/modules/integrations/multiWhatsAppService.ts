@@ -2,6 +2,8 @@ import makeWASocket, {
   DisconnectReason,
   useMultiFileAuthState,
   fetchLatestBaileysVersion,
+  downloadMediaMessage,
+  extractMessageContent,
   proto
 } from '@whiskeysockets/baileys';
 import { Boom } from '@hapi/boom';
@@ -12,6 +14,8 @@ import { supabase } from '../../core/config/supabase';
 import { handleIncomingMessage } from '../bots/engine/flow-core';
 import { sessionPersistenceService } from './sessionPersistenceService';
 import { messageQueueService } from '../../shared/services/messageQueueService';
+import { uploadChatMedia } from '../../shared/utils/chatMediaStorage';
+import { normalizeMessageType } from '../../shared/utils/messageType';
 import { io } from '../../api';
 
 interface WhatsAppConnection {
@@ -303,6 +307,35 @@ export class MultiWhatsAppService {
         }
       });
 
+      // Confirmaciones de entrega/lectura de mensajes enviados (✓✓).
+      // Baileys las emite por separado; sin esto el mensaje se quedaba en ✓.
+      connection.socket.ev.on('messages.update', async (updates: any[]) => {
+        for (const item of updates || []) {
+          const status = Number(item?.update?.status);
+          if (item?.key?.id && Number.isFinite(status)) {
+            await this.persistMessageStatus(connection, item.key.id, status);
+          }
+        }
+      });
+
+      connection.socket.ev.on('message-receipt.update', async (receipts: any[]) => {
+        for (const item of receipts || []) {
+          const receipt = item?.receipt;
+          const messageId = item?.key?.id;
+          if (!messageId || !receipt) continue;
+
+          const status = (receipt.readTimestamp || receipt.playedTimestamp)
+            ? proto.WebMessageInfo.Status.READ
+            : receipt.receiptTimestamp
+              ? proto.WebMessageInfo.Status.DELIVERY_ACK
+              : null;
+
+          if (status !== null) {
+            await this.persistMessageStatus(connection, messageId, status);
+          }
+        }
+      });
+
       connection.socket.ev.on('messages.upsert', async (m: { messages: proto.IWebMessageInfo[], type: string }) => {
         if (m.type === 'notify') {
           for (const msg of m.messages) {
@@ -310,20 +343,29 @@ export class MultiWhatsAppService {
             const fromMe = msg.key?.fromMe;
             console.log(`[DEBUG_JID] Incoming message from: ${jid} (fromMe: ${fromMe})`);
 
-            if (msg.key && !fromMe && msg.message) {
+            if (msg.key && msg.message) {
               // Ignore WhatsApp status updates and other broadcast JIDs
               if (jid === 'status@broadcast' || jid?.includes('@broadcast')) {
                 console.log(`[MultiWhatsApp] Ignoring broadcast/status message from: ${jid}`);
                 continue;
               }
 
-              // If group, log but continue (this will allow groups to be processed)
-              const isGroup = jid?.includes('@g.us');
-              if (isGroup) {
-                console.log(`[MultiWhatsApp] Group message detected from: ${jid}`);
+              // Mensaje eliminado ("eliminar para todos"): marcamos el original
+              // en la BD en lugar de ignorarlo para que el chat y el preview no
+              // queden vacíos.
+              if (await this.handleRevokedMessage(msg, connection)) {
+                continue;
               }
 
-              await this.processIncomingMessage(msg, connection);
+              if (!fromMe) {
+                // If group, log but continue (this will allow groups to be processed)
+                const isGroup = jid?.includes('@g.us');
+                if (isGroup) {
+                  console.log(`[MultiWhatsApp] Group message detected from: ${jid}`);
+                }
+
+                await this.processIncomingMessage(msg, connection);
+              }
             }
           }
         }
@@ -352,6 +394,12 @@ export class MultiWhatsAppService {
       if (!formattedMessage) {
         console.log('[MultiWhatsApp] Skipping technical/ignored message');
         return;
+      }
+
+      // Descargar el archivo entrante y guardarlo en Storage para poder
+      // mostrarlo en el chat (Baileys no entrega una URL pública).
+      if (formattedMessage.type === 'media') {
+        await this.attachInboundMedia(formattedMessage, msg, connection);
       }
 
       // Save to history
@@ -484,30 +532,174 @@ export class MultiWhatsAppService {
     return { creds, keys };
   }
 
+  /**
+   * Detecta un "eliminar para todos" de WhatsApp y marca el mensaje original.
+   * Devuelve true cuando el evento era una revocación (para no procesarlo como
+   * mensaje normal).
+   */
+  private async handleRevokedMessage(msg: proto.IWebMessageInfo, connection: WhatsAppConnection): Promise<boolean> {
+    const content = extractMessageContent(msg.message) || msg.message;
+    const protocol = content?.protocolMessage;
+    if (!protocol || protocol.type !== proto.Message.ProtocolMessage.Type.REVOKE) {
+      return false;
+    }
+
+    const deletedId = protocol.key?.id;
+    if (!deletedId) return true;
+
+    try {
+      const { error } = await supabase
+        .from('messages')
+        .update({ content: JSON.stringify({ deleted: true }) })
+        .eq('organization_id', connection.organizationId)
+        .eq('whatsapp_message_id', deletedId);
+
+      if (error) {
+        console.warn('[MultiWhatsApp] Could not mark message as deleted:', error.message);
+      }
+    } catch (error: any) {
+      console.warn('[MultiWhatsApp] Error marking revoked message:', error?.message || error);
+    }
+
+    return true;
+  }
+
+  /**
+   * Persiste el estado (sent/delivered/read) de un mensaje saliente a partir
+   * de los acuses de Baileys. Evita retroceder estados (p.ej. read → delivered).
+   */
+  private async persistMessageStatus(
+    connection: WhatsAppConnection,
+    messageId: string,
+    status: number
+  ): Promise<void> {
+    let dbStatus: string | null = null;
+    let allowedFrom: string[] | null = null;
+
+    if (status === proto.WebMessageInfo.Status.SERVER_ACK) {
+      dbStatus = 'sent';
+      allowedFrom = ['sending', 'pending'];
+    } else if (status === proto.WebMessageInfo.Status.DELIVERY_ACK) {
+      dbStatus = 'delivered';
+      allowedFrom = ['sending', 'pending', 'sent'];
+    } else if (status === proto.WebMessageInfo.Status.READ || status === proto.WebMessageInfo.Status.PLAYED) {
+      dbStatus = 'read';
+    } else if (status === proto.WebMessageInfo.Status.ERROR) {
+      dbStatus = 'failed';
+    }
+
+    if (!dbStatus) return;
+
+    let query = supabase
+      .from('messages')
+      .update({ status: dbStatus })
+      .eq('organization_id', connection.organizationId)
+      .eq('whatsapp_message_id', messageId)
+      .eq('direction', 'outbound');
+
+    if (allowedFrom) {
+      query = query.in('status', allowedFrom);
+    }
+
+    const { error } = await query;
+    if (error) {
+      console.warn('[MultiWhatsApp] Could not update message status:', error.message);
+    }
+  }
+
+  /**
+   * Descarga el media entrante de Baileys y lo sube a Supabase Storage. Sin
+   * esto el contenido solo guardaba el tipo (image/video/etc.) sin URL y el
+   * chat mostraba una burbuja vacía.
+   */
+  private async attachInboundMedia(formatted: any, msg: proto.IWebMessageInfo, connection: WhatsAppConnection): Promise<void> {
+    const content = extractMessageContent(msg.message) || msg.message;
+    const rawMedia: any =
+      content?.imageMessage ||
+      content?.videoMessage ||
+      content?.audioMessage ||
+      content?.documentMessage;
+
+    if (!rawMedia) return;
+
+    const mediaType = formatted.media?.type || 'document';
+    const defaultMime: Record<string, string> = {
+      image: 'image/jpeg',
+      video: 'video/mp4',
+      audio: 'audio/ogg',
+      document: 'application/octet-stream',
+    };
+    const contentType = rawMedia.mimetype || defaultMime[mediaType] || 'application/octet-stream';
+    const filename = rawMedia.fileName || rawMedia.filename;
+
+    try {
+      const ctx = connection.socket?.updateMediaMessage
+        ? {
+            logger: this.logger as any,
+            reuploadRequest: connection.socket.updateMediaMessage.bind(connection.socket),
+          }
+        : undefined;
+
+      const buffer = await downloadMediaMessage(msg as any, 'buffer', {}, ctx as any);
+      const url = await uploadChatMedia({
+        organizationId: connection.organizationId,
+        buffer,
+        contentType,
+        filename,
+        prefix: 'inbound',
+      });
+
+      formatted.media = {
+        ...formatted.media,
+        url: url || formatted.media?.url,
+        mimetype: contentType,
+        filename,
+      };
+    } catch (error: any) {
+      console.warn('[MultiWhatsApp] Could not download incoming media:', error?.message || error);
+    }
+  }
+
   private formatMessage(msg: proto.IWebMessageInfo, senderPhone: string): any {
     if (!msg.message) return null;
 
+    // Soporta mensajes "ver una vez", efímeros y de vista única.
+    const content = extractMessageContent(msg.message) || msg.message;
+
     // Detect technical/control messages that should be ignored in the UI
     const isControlMessage = !!(
-      msg.message?.protocolMessage ||
-      msg.message?.senderKeyDistributionMessage ||
-      msg.message?.stickerMessage || // Optional: ignore stickers if not handled
-      msg.message?.reactionMessage
+      content?.protocolMessage ||
+      content?.senderKeyDistributionMessage ||
+      content?.stickerMessage || // Optional: ignore stickers if not handled
+      content?.reactionMessage
     );
 
     if (isControlMessage) return null;
 
-    const text = msg.message?.conversation ||
-      msg.message?.extendedTextMessage?.text ||
-      msg.message?.imageMessage?.caption ||
-      msg.message?.videoMessage?.caption ||
-      msg.message?.documentMessage?.caption;
+    const locationContent: any = content?.locationMessage || content?.liveLocationMessage;
 
-    const buttonReply = msg.message?.buttonsResponseMessage ||
-      msg.message?.templateButtonReplyMessage ||
-      msg.message?.interactiveResponseMessage;
+    const mediaContent =
+      content?.imageMessage ||
+      content?.videoMessage ||
+      content?.audioMessage ||
+      content?.documentMessage;
 
-    const listReply = msg.message?.listResponseMessage;
+    const mediaType = content?.imageMessage ? 'image' :
+      content?.videoMessage ? 'video' :
+        content?.audioMessage ? 'audio' :
+          content?.documentMessage ? 'document' : '';
+
+    const text = content?.conversation ||
+      content?.extendedTextMessage?.text ||
+      content?.imageMessage?.caption ||
+      content?.videoMessage?.caption ||
+      content?.documentMessage?.caption;
+
+    const buttonReply = content?.buttonsResponseMessage ||
+      content?.templateButtonReplyMessage ||
+      content?.interactiveResponseMessage;
+
+    const listReply = content?.listResponseMessage;
 
     let formattedMessage: any = {
       id: msg.key?.id || '',
@@ -516,14 +708,33 @@ export class MultiWhatsAppService {
       type: 'text'
     };
 
-    if (text) {
-      const cleanText = text.trim();
-      const numberMatch = cleanText.match(/^(\d+)$/);
+    if (locationContent) {
+      formattedMessage.type = 'location';
+      formattedMessage.location = {
+        latitude: Number(locationContent.degreesLatitude),
+        longitude: Number(locationContent.degreesLongitude),
+        name: locationContent.name || locationContent.caption || undefined,
+        address: locationContent.address || undefined,
+        url: locationContent.url || undefined,
+      };
 
-      formattedMessage.text = { body: text };
-      if (numberMatch) {
-        formattedMessage.isNumericButtonResponse = true;
-        formattedMessage.buttonNumber = numberMatch[1];
+      const locationCaption = locationContent.caption || locationContent.name || locationContent.address;
+      if (locationCaption) {
+        formattedMessage.text = { body: locationCaption };
+      }
+    } else if (mediaContent) {
+      // El media debe evaluarse ANTES del texto: una imagen con caption también
+      // trae texto y antes se guardaba como mensaje de texto sin la imagen.
+      formattedMessage.type = 'media';
+      formattedMessage.media = {
+        type: mediaType,
+        mimetype: (mediaContent as any).mimetype,
+        filename: (mediaContent as any).fileName || (mediaContent as any).filename,
+        caption: text || '',
+      };
+
+      if (text) {
+        formattedMessage.text = { body: text };
       }
     } else if (buttonReply) {
       const selectedId = (buttonReply as any).selectedButtonId || (buttonReply as any).selectedId;
@@ -547,13 +758,15 @@ export class MultiWhatsAppService {
           title: (listReply as any).title || (listReply as any).selectedDisplayText
         }
       };
-    } else if (msg.message?.imageMessage || msg.message?.videoMessage || msg.message?.audioMessage || msg.message?.documentMessage) {
-      formattedMessage.type = 'media';
-      formattedMessage.media = {
-        type: msg.message?.imageMessage ? 'image' :
-          msg.message?.videoMessage ? 'video' :
-            msg.message?.audioMessage ? 'audio' : 'document'
-      };
+    } else if (text) {
+      const cleanText = text.trim();
+      const numberMatch = cleanText.match(/^(\d+)$/);
+
+      formattedMessage.text = { body: text };
+      if (numberMatch) {
+        formattedMessage.isNumericButtonResponse = true;
+        formattedMessage.buttonNumber = numberMatch[1];
+      }
     } else {
       // If we reach here and it's not a known type, it's likely a technical message we don't want
       return null;
@@ -575,6 +788,13 @@ export class MultiWhatsAppService {
     const isSenderPhoneActuallyLid = isLid && senderPhone === lidPrefix;
     const usablePhone = isSenderPhoneActuallyLid ? '' : senderPhone;
 
+    // Si no hay número real (contactos con LID), phone_number igual debe ser
+    // único por organización porque la tabla tiene UNIQUE(organization_id,
+    // phone_number) y además es NOT NULL. Guardar '' hacía que el segundo
+    // contacto LID fallara al crearse y se perdiera su primer mensaje (y su
+    // conversación). Usamos el JID como identificador interno único.
+    const fallbackPhone = usablePhone || (isLid ? `lid:${lidPrefix}` : `jid:${messageJid || Date.now()}`);
+
     // Obtener el contacto existente, primero por el JID de WhatsApp (LID) y luego por teléfono.
     // Así los contactos con LID se reutilizan sin duplicarse y preservan un número real previo.
     let existingContact: any | null = null;
@@ -587,7 +807,7 @@ export class MultiWhatsAppService {
         .maybeSingle();
       existingContact = byJid || null;
     }
-    if (!existingContact) {
+    if (!existingContact && usablePhone) {
       const { data: byPhone } = await supabase
         .from('contacts')
         .select('*')
@@ -609,8 +829,8 @@ export class MultiWhatsAppService {
 
     if (existingContact) {
       // Preservar el número real si el contacto ya lo tenía (el LID no debe sobrescribirlo).
-      const finalPhone = usablePhone || existingContact.phone_number || '';
-      const { data: updated } = await supabase
+      const finalPhone = usablePhone || existingContact.phone_number || fallbackPhone;
+      const { data: updated, error: updateError } = await supabase
         .from('contacts')
         .update({
           profile_name: profileName || existingContact.profile_name,
@@ -621,20 +841,30 @@ export class MultiWhatsAppService {
         .eq('id', existingContact.id)
         .select()
         .single();
+      if (updateError) {
+        console.warn('[MultiWhatsApp] Could not update contact:', updateError.message);
+      }
       contact = updated || existingContact;
     } else {
-      const { data: created } = await supabase
+      const { data: created, error: insertError } = await supabase
         .from('contacts')
         .insert({
           organization_id: connection.organizationId,
-          phone_number: usablePhone,
+          phone_number: fallbackPhone,
           profile_name: profileName,
           last_active_at: new Date().toISOString(),
           custom_attributes: newAttrs
         })
         .select()
         .single();
+      if (insertError) {
+        console.error('[MultiWhatsApp] Could not create contact:', insertError.message);
+      }
       contact = created;
+    }
+
+    if (!contact) {
+      throw new Error('Could not resolve contact for incoming message');
     }
 
     let { data: conversations } = await supabase
@@ -649,7 +879,7 @@ export class MultiWhatsAppService {
     let conversation = conversations && conversations.length > 0 ? conversations[0] : null;
 
     if (!conversation) {
-      const { data: newConversation } = await supabase
+      const { data: newConversation, error: conversationError } = await supabase
         .from('conversations')
         .insert({
           organization_id: connection.organizationId,
@@ -658,18 +888,34 @@ export class MultiWhatsAppService {
         })
         .select()
         .single();
+      if (conversationError) {
+        console.error('[MultiWhatsApp] Could not create conversation:', conversationError.message);
+      }
       conversation = newConversation;
     }
 
-    await supabase.from('messages').insert({
+    if (!conversation) {
+      throw new Error('Could not resolve conversation for incoming message');
+    }
+
+    // El CHECK de messages.type solo acepta text/image/audio/video/document/
+    // location/contact. 'media' e 'interactive' hacían fallar el INSERT y el
+    // primer mensaje del cliente nunca aparecía.
+    const dbType = normalizeMessageType(message.type, message.media?.type);
+
+    const { error: messageError } = await supabase.from('messages').insert({
       organization_id: connection.organizationId,
       conversation_id: conversation.id,
       contact_id: contact.id,
       direction: 'inbound',
-      type: message.type,
+      type: dbType,
       content: JSON.stringify(message),
       whatsapp_message_id: message.id
     });
+
+    if (messageError) {
+      console.error('[MultiWhatsApp] Could not save incoming message:', messageError.message);
+    }
 
     await supabase
       .from('conversations')
@@ -684,6 +930,17 @@ export class MultiWhatsAppService {
       sendTextMessage: async (to: string, body: string, options?: { jid?: string }) => {
         const jid = options?.jid || (to.includes('@') ? to : `${to}@s.whatsapp.net`);
         return await connection.socket?.sendMessage(jid, { text: body });
+      },
+      sendLocationMessage: async (to: string, location: { latitude: number; longitude: number; name?: string; address?: string }, options?: { jid?: string }) => {
+        const jid = options?.jid || (to.includes('@') ? to : `${to}@s.whatsapp.net`);
+        return await connection.socket?.sendMessage(jid, {
+          location: {
+            degreesLatitude: Number(location.latitude),
+            degreesLongitude: Number(location.longitude),
+            name: location.name || undefined,
+            address: location.address || undefined,
+          },
+        });
       },
       sendButtonMessage: async (to: string, bodyText: string, buttons: any[], options?: { jid?: string; showBackButton?: boolean; backButtonLabel?: string; listButtonLabel?: string }) => {
         const jid = options?.jid || (to.includes('@') ? to : `${to}@s.whatsapp.net`);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Edit, Trash2, ShieldCheck, Copy } from 'lucide-react';
+import { Plus, Edit, Trash2, ShieldCheck, Copy, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
@@ -12,6 +12,7 @@ import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { TableCard } from '../../../components/ui/TableCard';
 import { GridCard } from '../../../components/ui/GridCard';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
+import { LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { Modal } from '../../../components/ui/Modal';
@@ -91,9 +92,9 @@ export const RolesPermissions = () => {
                 value={filterStatus}
                 onChange={(v) => { setFilterStatus(v); setCurrentPage(1); }}
                 options={[
-                  { value: 'all', label: 'Todos los estados' },
-                  { value: 'active', label: 'Activo' },
-                  { value: 'inactive', label: 'Inactivo' },
+                  { value: 'all', label: 'Todos los estados', icon: ListFilter },
+                  { value: 'active', label: 'Activo', icon: CheckCircle2 },
+                  { value: 'inactive', label: 'Inactivo', icon: XCircle },
                 ]}
               />
               <ViewToggle value={viewMode} onChange={setViewMode} />
@@ -111,7 +112,7 @@ export const RolesPermissions = () => {
                   status={<StatusBadge status={role.status} />}
                   actions={
                     <>
-                      <span className="text-[10px] text-slate-400 font-black uppercase tracking-wider">{role.users} usuarios</span>
+                      <span className={`${LIST_SECONDARY} font-bold`}>{role.users} usuarios</span>
                       <KebabMenu actions={[
                         { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: (e) => e.stopPropagation() },
                         { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(role.id), variant: 'danger' },

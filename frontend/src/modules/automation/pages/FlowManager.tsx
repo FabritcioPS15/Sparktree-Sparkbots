@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Bot, Plus, Edit, Trash2, Copy, Sparkles, UserCheck, Tag, X, Activity, DollarSign, LifeBuoy, Megaphone, Compass, HelpCircle, Key, MessageSquare, LayoutGrid } from 'lucide-react';
+import { Bot, Plus, Edit, Trash2, Copy, Sparkles, UserCheck, Tag, X, Activity, DollarSign, LifeBuoy, Megaphone, Compass, HelpCircle, Key, MessageSquare, LayoutGrid, ListFilter } from 'lucide-react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { FlowBuilderContent } from '../components/FlowBuilderContent';
 import { flowService, FlowBot } from '../../../services/flowService';
@@ -18,6 +18,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useNotifications } from '../../../contexts/NotificationContext';
 
 const CATEGORY_ICONS: Record<string, any> = {
@@ -54,7 +55,7 @@ export const FlowManager = () => {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
   const [newFlowData, setNewFlowData] = useState({
@@ -214,7 +215,7 @@ export const FlowManager = () => {
       render: (_: any, flow: FlowBot) => (
         <div className="flex items-center gap-1.5">
           <Key className="w-3.5 h-3.5 text-slate-400" />
-          <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+          <span className={`${LIST_SECONDARY} font-medium`}>
             {flow.triggers?.length || 0} {flow.triggers?.length === 1 ? 'disparador' : 'disparadores'}
           </span>
         </div>
@@ -233,7 +234,7 @@ export const FlowManager = () => {
               <span className={`px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider border ${flow.matchingStrategy === 'flexible' ? 'bg-amber-50 text-amber-600 border-amber-100' : 'bg-accent-50 text-accent-600 border-accent-100'}`}>
                 {flow.matchingStrategy === 'flexible' ? 'Inteligente' : 'Estricto'}
               </span>
-              <span className="text-[10px] font-bold text-slate-400">{flow.nodes?.length || 0} Nodos</span>
+              <span className={`${LIST_SECONDARY} font-bold`}>{flow.nodes?.length || 0} Nodos</span>
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -306,17 +307,17 @@ export const FlowManager = () => {
       <PageBody scrollable={true}>
 
 
-        <div className="bg-white dark:bg-dark-card rounded-xl border border-slate-100 dark:border-slate-800/50 shadow-sm overflow-hidden p-6">
+        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
           <div className="flex items-center gap-3 mb-4">
             <SearchBar value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar flujos..." className="flex-1" />
             <Dropdown
               value={filterCategory}
               onChange={(v) => setFilterCategory(v)}
               options={[
-                { value: 'all', label: 'Categorías (Todas)' },
-                { value: 'sales', label: 'Ventas' },
-                { value: 'support', label: 'Soporte' },
-                { value: 'marketing', label: 'Marketing' },
+                { value: 'all', label: 'Categorías (Todas)', icon: ListFilter },
+                { value: 'sales', label: 'Ventas', icon: DollarSign },
+                { value: 'support', label: 'Soporte', icon: LifeBuoy },
+                { value: 'marketing', label: 'Marketing', icon: Megaphone },
               ]}
             />
             <ViewToggle value={viewMode} onChange={setViewMode} />
@@ -332,7 +333,7 @@ export const FlowManager = () => {
                     setTempDescription(flow.description || '');
                     setIsEditingDescription(false);
                   }}
-                  className="group/card relative cursor-pointer bg-white dark:bg-dark-card rounded-xl p-5 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-all duration-200 flex flex-col min-h-[200px]"
+                  className="group/card relative cursor-pointer bg-white dark:bg-slate-800/60 rounded-xl p-5 border border-slate-200/80 dark:border-slate-700/60 hover:border-slate-300 dark:hover:border-slate-500 transition-all duration-200 flex flex-col min-h-[200px]"
                 >
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex items-center gap-3 min-w-0">
@@ -340,8 +341,8 @@ export const FlowManager = () => {
                         <Bot className="w-4 h-4 text-slate-500 dark:text-slate-400" />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate" title={flow.name}>{flow.name}</h3>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
+                        <h3 className={`${LIST_PRIMARY} truncate`} title={flow.name}>{flow.name}</h3>
+                        <span className={LIST_SECONDARY}>
                           {CATEGORY_LABELS[flow.category] || 'Otro'}
                         </span>
                       </div>
@@ -355,7 +356,7 @@ export const FlowManager = () => {
                     {flow.description || 'Sin descripción.'}
                   </p>
 
-                  <div className="flex items-center gap-4 text-[11px] text-slate-400 dark:text-slate-500 mb-4">
+                  <div className={`flex items-center gap-4 ${LIST_SECONDARY} mb-4`}>
                     <span className="flex items-center gap-1.5">
                       <MessageSquare className="w-3 h-3" />
                       {flow.metrics?.conversations || 0} usos
@@ -379,7 +380,7 @@ export const FlowManager = () => {
                   </div>
 
                   <div className="mt-auto pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between" onClick={(e) => e.stopPropagation()}>
-                    <span className="text-[10px] text-slate-300 dark:text-slate-600 font-medium group-hover/card:opacity-0 transition-opacity">
+                    <span className={`${LIST_SECONDARY} font-medium group-hover/card:opacity-0 transition-opacity`}>
                       {new Date(flow.updated_at || flow.created_at || flow.lastModified || '').toLocaleDateString('es-PE', { day: '2-digit', month: 'short' })}
                     </span>
                     <div className="flex items-center gap-1.5 opacity-0 group-hover/card:opacity-100 transition-opacity duration-200">

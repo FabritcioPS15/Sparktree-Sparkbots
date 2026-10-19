@@ -111,7 +111,7 @@ export const MainChart: React.FC<MainChartProps> = ({
               onClick={() => onRangeChange(range)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
                 selectedRange === range
-                  ? 'bg-white dark:bg-[#242424] text-slate-900 dark:text-white shadow-sm'
+                  ? 'bg-white dark:bg-[#1a1a1a] text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
               }`}
             >

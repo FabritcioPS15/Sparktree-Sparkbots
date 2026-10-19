@@ -12,6 +12,8 @@ import path from 'path';
 import { BasePlatformService, PlatformConnection, PlatformMessage, PlatformServiceAdapter } from './basePlatformService';
 import { supabase } from '../../../core/config/supabase';
 import { handleIncomingMessage } from '../../bots/engine/flow-core';
+import { uploadChatMedia } from '../../../shared/utils/chatMediaStorage';
+import { normalizeMessageType } from '../../../shared/utils/messageType';
 
 // Convierte audio del navegador (webm/mp4) al único formato de nota de voz que
 // WhatsApp entrega: `audio/ogg` con codec Opus. Retorna el buffer .ogg o null si
@@ -139,10 +141,16 @@ config: {
       const message = this.formatPlatformMessage(rawMessage);
       if (!message) return;
 
+      // Descargar el media desde Meta y subirlo a Storage: el webhook de
+      // WhatsApp Cloud API envía un media ID, no una URL pública.
+      if (message.type === 'media') {
+        await this.attachCloudMedia(message, rawMessage, connection);
+      }
+
       const senderPhone = message.from;
       
       // Save to database
-      const { data: contact } = await supabase
+      const { data: contact, error: contactError } = await supabase
         .from('contacts')
         .upsert({
           organization_id: connection.organizationId,
@@ -153,10 +161,13 @@ config: {
             platform: 'whatsapp_cloud',
             connection_id: connection.id,
           },
-        })
+        }, { onConflict: 'organization_id,phone_number' })
         .select()
         .single();
 
+      if (contactError) {
+        console.error('[WhatsApp Cloud] Could not upsert contact:', contactError.message);
+      }
       if (!contact) return;
 
       // Get or create conversation
@@ -166,7 +177,7 @@ config: {
         .eq('organization_id', connection.organizationId)
         .eq('contact_id', contact.id)
         .eq('platform_connection_id', connection.id)
-        .single();
+        .maybeSingle();
 
       if (!conversation) {
         const { data: newConv } = await supabase
@@ -185,22 +196,22 @@ config: {
         conversation = newConv;
       }
 
+      if (!conversation) {
+        console.error('[WhatsApp Cloud] Could not resolve conversation for incoming message');
+        return;
+      }
+
       // Save message (normalize type to satisfy messages.type CHECK constraint)
-      let messageType = message.type || 'text';
+      let messageType = normalizeMessageType(message.type, message.media?.type);
       let messageContent: string = message.text || (typeof message.text === 'string' ? message.text : JSON.stringify(message));
 
       if (message.type === 'interactive') {
         const replyText = message.interactive?.button_reply?.title || message.interactive?.quick_reply?.text;
         messageType = 'text';
         messageContent = replyText || 'Opción seleccionada';
-      } else if (message.type === 'media') {
-        messageType = message.media?.type || 'image';
-      } else if (message.type === 'image') messageType = 'image';
-      else if (message.type === 'video') messageType = 'video';
-      else if (message.type === 'document') messageType = 'document';
-      else if (message.type === 'audio') messageType = 'audio';
+      }
 
-      await supabase.from('messages').insert({
+      const { error: messageError } = await supabase.from('messages').insert({
         organization_id: connection.organizationId,
         conversation_id: conversation.id,
         contact_id: contact.id,
@@ -209,6 +220,10 @@ config: {
         content: messageContent,
         whatsapp_message_id: message.id,
       });
+
+      if (messageError) {
+        console.error('[WhatsApp Cloud] Could not save incoming message:', messageError.message);
+      }
 
       // Update conversation timestamp
       await supabase
@@ -282,6 +297,33 @@ config: {
             to: phoneNumber,
             type: 'text',
             text: textPayload,
+          },
+        });
+
+        return response.data;
+      },
+
+      sendLocationMessage: async (to: string, location: { latitude: number; longitude: number; name?: string; address?: string }) => {
+        const phoneNumber = to.includes('@') ? to.split('@')[0] : to;
+        const url = `https://graph.facebook.com/v21.0/${config.phoneNumberId}/messages`;
+
+        const response = await axios({
+          method: 'POST',
+          url,
+          headers: {
+            'Authorization': `Bearer ${config.accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          data: {
+            messaging_product: 'whatsapp',
+            to: phoneNumber,
+            type: 'location',
+            location: {
+              latitude: Number(location.latitude),
+              longitude: Number(location.longitude),
+              name: location.name || undefined,
+              address: location.address || undefined,
+            },
           },
         });
 
@@ -787,6 +829,7 @@ config: {
     name: string;
     category: string;
     language: string;
+    parameter_format?: 'named' | 'positional';
     components: any[];
   }): Promise<any> {
     const connection = this.connections.get(connectionId);
@@ -794,11 +837,21 @@ config: {
 
     const wabaId = await this.getWabaId(connection);
 
-    console.log(`[WhatsApp Cloud] Creating template "${templateData.name}" for WABA ${wabaId}`);
+    const usesNamedParams = templateData.components.some((c: any) =>
+      Array.isArray(c?.example?.body_text_named_params) ||
+      Array.isArray(c?.example?.header_text_named_params) ||
+      /\{\{\s*[A-Za-z_]/.test(String(c?.text || ''))
+    );
+    const payload = {
+      ...templateData,
+      ...(usesNamedParams && !templateData.parameter_format ? { parameter_format: 'named' } : {}),
+    };
+
+    console.log(`[WhatsApp Cloud] Creating template "${templateData.name}" for WABA ${wabaId} (${payload.parameter_format || 'positional'})`);
 
     const response = await axios.post(
       `https://graph.facebook.com/v21.0/${wabaId}/message_templates`,
-      templateData,
+      payload,
       { headers: { Authorization: `Bearer ${connection.config.accessToken}`, 'Content-Type': 'application/json' } }
     );
 
@@ -1009,6 +1062,62 @@ config: {
     }
   }
 
+  /**
+   * Descarga el archivo de un mensaje entrante de Cloud API usando el media ID
+   * del webhook y lo sube a Supabase Storage, dejando una URL visible en el
+   * chat. Si falla, el mensaje se guarda igual (sin URL).
+   */
+  private async attachCloudMedia(message: PlatformMessage, rawMessage: any, connection: PlatformConnection): Promise<void> {
+    const mediaType = message.media?.type;
+    if (!mediaType) return;
+
+    const mediaObject = rawMessage?.[mediaType];
+    const mediaId = mediaObject?.id;
+    const accessToken = connection.config?.accessToken;
+    if (!mediaId || !accessToken) return;
+
+    try {
+      const metaResponse = await axios.get(`https://graph.facebook.com/v21.0/${mediaId}`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        timeout: 15000,
+      });
+
+      const downloadUrl = metaResponse.data?.url;
+      if (!downloadUrl) return;
+
+      const contentType = metaResponse.data?.mime_type || mediaObject?.mime_type ||
+        (mediaType === 'image' ? 'image/jpeg' :
+          mediaType === 'video' ? 'video/mp4' :
+            mediaType === 'audio' ? 'audio/ogg' : 'application/octet-stream');
+
+      const binaryResponse = await axios.get(downloadUrl, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        responseType: 'arraybuffer',
+        timeout: 30000,
+        maxContentLength: 25 * 1024 * 1024,
+      });
+
+      const buffer = Buffer.from(binaryResponse.data);
+      const publicUrl = await uploadChatMedia({
+        organizationId: connection.organizationId,
+        buffer,
+        contentType,
+        filename: mediaObject?.filename,
+        prefix: 'inbound',
+      });
+
+      message.media = {
+        ...message.media,
+        type: mediaType,
+        url: publicUrl || message.media?.url,
+        mimetype: contentType,
+        filename: mediaObject?.filename,
+      };
+    } catch (error: any) {
+      console.warn('[WhatsApp Cloud] Could not download incoming media:', error?.response?.data?.error?.message || error?.message || error);
+    }
+  }
+
   private formatPlatformMessage(rawMessage: any): PlatformMessage | null {
     if (!rawMessage) return null;
 
@@ -1042,6 +1151,21 @@ config: {
         type: 'document',
         url: rawMessage.document?.url,
         caption: rawMessage.document?.caption,
+      };
+    } else if (rawMessage.type === 'audio') {
+      message.type = 'media';
+      message.media = {
+        type: 'audio',
+        url: rawMessage.audio?.url,
+      };
+    } else if (rawMessage.type === 'location') {
+      message.type = 'location';
+      message.location = {
+        latitude: Number(rawMessage.location?.latitude),
+        longitude: Number(rawMessage.location?.longitude),
+        name: rawMessage.location?.name,
+        address: rawMessage.location?.address,
+        url: rawMessage.location?.url,
       };
     } else if (rawMessage.type === 'interactive') {
       message.type = 'interactive';

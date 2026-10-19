@@ -11,7 +11,7 @@ interface ConnectionLayoutProps {
 }
 
 export const ConnectionLayout = ({ children, sidebar }: ConnectionLayoutProps) => (
-  <div className="flex-1 bg-white dark:bg-dark-card/50 backdrop-blur-md rounded-2xl border border-gray-100 dark:border-gray-800/50 shadow-lg flex flex-col min-h-0">
+    <div className="flex-1 bg-white dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border border-gray-100 dark:border-slate-700/60 shadow-lg flex flex-col min-h-0">
     <div className="flex-1 p-5 lg:p-6 overflow-y-auto custom-scrollbar">
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-5 h-full">
         <div className="xl:col-span-3 space-y-4">{children}</div>
@@ -164,7 +164,7 @@ export const EcosystemStatus = ({ platform }: EcosystemStatusProps) => {
             <div className="flex-1 min-w-0">
               <p className="text-xs font-black text-slate-900 dark:text-white truncate">{label}</p>
             </div>
-            <span className="px-2 py-0.5 bg-accent-500 text-black text-[8px] font-black uppercase tracking-wider rounded-md">Activo</span>
+            <span className="px-2 py-0.5 bg-emerald-500 text-white text-[8px] font-black uppercase tracking-wider rounded-md">Activo</span>
           </div>
         ))}
         {activeBotTypes.length === 0 && (

@@ -30,6 +30,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useNotifications } from '../../../contexts/NotificationContext';
 
 interface WhatsAppConnection {
@@ -306,7 +307,7 @@ export const WhatsAppManager = () => {
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'connected':
-        return 'bg-accent-500/10 text-accent-600 dark:text-accent-400 border-accent-500/20';
+        return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20';
       case 'connecting':
         return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
       case 'error':
@@ -389,16 +390,16 @@ export const WhatsAppManager = () => {
         {activeTab === 'baileys' && (
           <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {connections.map((connection) => (
-              <div key={connection.id} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+              <div key={connection.id} className="bg-white dark:bg-slate-800/60 rounded-xl border border-gray-200 dark:border-slate-700/60 overflow-hidden">
                 <div className="p-6">
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-3">
                       {getStatusIcon(connection.status)}
                       <div>
-                        <h3 className="font-semibold text-gray-900 dark:text-white">
+                        <h3 className={LIST_PRIMARY}>
                           {connection.display_name}
                         </h3>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
+                        <p className={LIST_SECONDARY}>
                           {connection.phone_number || 'Not connected'}
                         </p>
                       </div>
@@ -454,7 +455,7 @@ export const WhatsAppManager = () => {
               <div className="space-y-3">
                 <h3 className="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Conexiones activas</h3>
                 {cloudConnections.map(conn => (
-                  <div key={conn.id} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 flex items-center justify-between">
+                  <div key={conn.id} className="bg-white dark:bg-slate-800/60 rounded-xl border border-gray-200 dark:border-slate-700/60 p-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <div className={`w-2.5 h-2.5 rounded-full ${conn.status === 'connected' ? 'bg-accent-500' : 'bg-gray-400'
                         }`} />
@@ -569,7 +570,7 @@ export const WhatsAppManager = () => {
             </div>
 
             {/* Cloud API Credentials Form */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+            <div className="bg-white dark:bg-slate-800/60 rounded-xl border border-gray-200 dark:border-slate-700/60 p-6">
               <div className="flex items-center gap-2 mb-5">
                 <Key className="w-5 h-5 text-accent-500" />
                 <h3 className="font-semibold text-gray-900 dark:text-white">Nueva Conexión Cloud API</h3>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, Copy } from 'lucide-react';
+import { Plus, Edit, Trash2, Copy, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
 import { PageLoader } from '../../../components/layout/PageLoader';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
@@ -125,7 +125,7 @@ export const Catalogs = () => {
       key: 'status',
       header: 'Estado',
       render: (value: string) => (
-        <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${value === 'active' ? 'bg-accent-500/10 text-accent-600 dark:text-accent-400' : 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'}`}>
+        <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${value === 'active' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-500/20'}`}>
           {value === 'active' ? 'Activo' : 'Borrador'}
         </span>
       )
@@ -172,9 +172,9 @@ export const Catalogs = () => {
                 value={filterStatus}
                 onChange={setFilterStatus}
                 options={[
-                  { value: 'all', label: 'Todos los Estados' },
-                  { value: 'active', label: 'Activo' },
-                  { value: 'inactive', label: 'Inactivo' },
+                  { value: 'all', label: 'Todos los Estados', icon: ListFilter },
+                  { value: 'active', label: 'Activo', icon: CheckCircle2 },
+                  { value: 'inactive', label: 'Inactivo', icon: XCircle },
                 ]}
               />
               <ViewToggle value={viewMode} onChange={setViewMode} />

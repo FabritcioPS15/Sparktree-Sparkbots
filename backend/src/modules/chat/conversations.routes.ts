@@ -33,9 +33,6 @@ router.get('/', async (req, res) => {
     }
 
     const convIds = conversations.map((c: any) => c.id);
-    // Solo importan los mensajes recientes para hallar el último y el no-leídos;
-    // la ventana de 7 días acota el volumen descargado (estos queries se paralelizan)
-    const since7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
     // 2+3+3.5. Paralelizar la carga de agentes y de mensajes (último + no-leídos)
     const [agentsResult, messagesResult] = await Promise.all([
@@ -59,33 +56,69 @@ router.get('/', async (req, res) => {
         return agentMap;
       })(),
 
-      // 3+3.5. Una sola query devuelve, en orden descendente por fecha, los mensajes
-      // recientes de las conversaciones (acotada a 7 días). Del primer mensaje de cada
-      // conversación se obtiene el contenido del último; el no-leídos se cuentan aquí mismo.
+      // 3+3.5. Query global de mensajes recientes para obtener el último de cada
+      // conversación. Sin ventana de 7 días: antes las conversaciones antiguas
+      // mostraban "Sin mensajes". Si una conversación no entra en el límite
+      // global, se consulta su último mensaje individualmente.
       (async () => {
         const { data: msgs, error: msgsErr } = await supabase
           .from('messages')
-          .select('conversation_id, content, status, direction')
+          .select('conversation_id, content')
           .in('conversation_id', convIds)
-          .gte('created_at', since7d)
           .order('created_at', { ascending: false })
           .limit(2000);
-        if (msgsErr) {
-          console.warn('[Conversations API] Failed to fetch last messages:', msgsErr);
-          return { lastMsgMap: new Map<string, string>(), unreadMap: new Map<string, number>() };
-        }
+
         const lastMsgMap = new Map<string, string>();
         const unreadMap = new Map<string, number>();
-        if (msgs) {
+
+        if (msgsErr) {
+          console.warn('[Conversations API] Failed to fetch last messages:', msgsErr);
+        } else if (msgs) {
           for (const msg of msgs) {
             if (!lastMsgMap.has(msg.conversation_id)) {
               lastMsgMap.set(msg.conversation_id, msg.content);
             }
-            if (msg.direction === 'inbound' && msg.status !== 'read') {
-              unreadMap.set(msg.conversation_id, (unreadMap.get(msg.conversation_id) || 0) + 1);
+          }
+        }
+
+        const missingConvIds = convIds.filter((id: string) => !lastMsgMap.has(id));
+        if (missingConvIds.length > 0) {
+          const fallbackResults = await Promise.all(
+            missingConvIds.map(async (convId: string) => {
+              const { data } = await supabase
+                .from('messages')
+                .select('content')
+                .eq('conversation_id', convId)
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+              return { convId, content: data?.content };
+            })
+          );
+
+          for (const result of fallbackResults) {
+            if (result.content !== undefined && result.content !== null) {
+              lastMsgMap.set(result.convId, result.content);
             }
           }
         }
+
+        // Los no-leídos se cuentan aparte para que el límite de la query de
+        // últimos mensajes no altere el badge.
+        const { data: unreadMsgs } = await supabase
+          .from('messages')
+          .select('conversation_id')
+          .in('conversation_id', convIds)
+          .eq('direction', 'inbound')
+          .neq('status', 'read')
+          .limit(10000);
+
+        if (unreadMsgs) {
+          for (const msg of unreadMsgs) {
+            unreadMap.set(msg.conversation_id, (unreadMap.get(msg.conversation_id) || 0) + 1);
+          }
+        }
+
         return { lastMsgMap, unreadMap };
       })(),
     ]);
@@ -97,7 +130,8 @@ router.get('/', async (req, res) => {
     const formattedConversations = conversations.map((conv: any) => {
       const storedPhone = conv.contacts?.phone_number || '';
       const phoneDigits = storedPhone.replace(/\D/g, '');
-      const isLidPhone = storedPhone.length > 15 || phoneDigits.length > 15;
+      const isSyntheticPhone = storedPhone.startsWith('lid:') || storedPhone.startsWith('jid:');
+      const isLidPhone = isSyntheticPhone || storedPhone.endsWith('@lid') || storedPhone.length > 15 || phoneDigits.length > 15;
       const displayPhone = isLidPhone ? '' : storedPhone;
 
       return {
@@ -106,10 +140,10 @@ router.get('/', async (req, res) => {
         contactId: {
           id: conv.contact_id,
           _id: conv.contact_id,
-          phoneNumber: displayPhone || storedPhone || 'Desconocido',
+          phoneNumber: displayPhone || 'Desconocido',
           name: (conv.contacts?.profile_name && conv.contacts.profile_name !== 'Sin nombre')
             ? conv.contacts.profile_name
-            : (displayPhone || storedPhone || 'Sin nombre'),
+            : (displayPhone || 'Sin nombre'),
           profilePicture: conv.contacts?.profile_picture || null,
           isGroup: conv.contacts?.custom_attributes?.is_group ||
                    conv.contacts?.phone_number?.includes('-') ||
@@ -239,10 +273,17 @@ router.post('/:id/reactivate-bot', async (req, res) => {
 router.post('/:id/send', async (req, res) => {
   try {
     const { id } = req.params;
-    const { text, mediaUrl, mediaType, caption } = req.body;
+    const { text, mediaUrl, mediaType, caption, location } = req.body;
+    const locationLatitude = Number(location?.latitude);
+    const locationLongitude = Number(location?.longitude);
+    const hasLocation = !!location
+      && Number.isFinite(locationLatitude)
+      && Number.isFinite(locationLongitude)
+      && locationLatitude >= -90 && locationLatitude <= 90
+      && locationLongitude >= -180 && locationLongitude <= 180;
 
-    if (!text && !mediaUrl) {
-      return res.status(400).json({ error: 'El mensaje o el archivo no pueden estar vacíos' });
+    if (!text && !mediaUrl && !hasLocation) {
+      return res.status(400).json({ error: 'El mensaje, el archivo o la ubicación no pueden estar vacíos' });
     }
 
     const orgId = (req as any).organizationId;
@@ -322,7 +363,17 @@ router.post('/:id/send', async (req, res) => {
       }
       const adapter = whatsappCloudService.createServiceAdapter(cloudConn);
 
-      if (mediaUrl) {
+      if (hasLocation) {
+        if (!adapter.sendLocationMessage) {
+          return res.status(400).json({ error: 'El proveedor no permite enviar ubicaciones.' });
+        }
+        sendResult = await adapter.sendLocationMessage(correctedPhone, {
+          latitude: Number(location.latitude),
+          longitude: Number(location.longitude),
+          name: location.name,
+          address: location.address,
+        });
+      } else if (mediaUrl) {
         const isBase64 = typeof mediaUrl === 'string' && mediaUrl.startsWith('data:');
         if (isBase64 && adapter.sendMediaBuffer) {
           sendResult = await adapter.sendMediaBuffer(correctedPhone, mediaUrl, {
@@ -353,7 +404,17 @@ router.post('/:id/send', async (req, res) => {
 
       const adapter = (multiWhatsAppService as any).createWaServiceAdapter(activeConn);
 
-      if (mediaUrl) {
+      if (hasLocation) {
+        if (!adapter.sendLocationMessage) {
+          return res.status(400).json({ error: 'El proveedor no permite enviar ubicaciones.' });
+        }
+        sendResult = await adapter.sendLocationMessage(correctedPhone, {
+          latitude: Number(location.latitude),
+          longitude: Number(location.longitude),
+          name: location.name,
+          address: location.address,
+        }, { jid: contactJid });
+      } else if (mediaUrl) {
         sendResult = await adapter.sendMediaMessage(correctedPhone, mediaUrl, {
           jid: contactJid,
           type: mediaType || 'image',
@@ -382,9 +443,19 @@ router.post('/:id/send', async (req, res) => {
         conversation_id: id,
         contact_id: conversation.contact_id,
         direction: 'outbound',
-        type: mediaUrl ? (mediaType || 'image') : 'text',
+        type: hasLocation ? 'location' : mediaUrl ? (mediaType || 'image') : 'text',
         whatsapp_message_id: msgId,
-        content: mediaUrl
+        content: hasLocation
+          ? JSON.stringify({
+              type: 'location',
+              location: {
+                latitude: Number(location.latitude),
+                longitude: Number(location.longitude),
+                name: location.name || undefined,
+                address: location.address || undefined,
+              },
+            })
+          : mediaUrl
           ? JSON.stringify({
               url: mediaUrl,
               type: mediaType || 'image',
@@ -424,9 +495,19 @@ router.post('/:id/send', async (req, res) => {
     res.json({
       _id: savedMessage?.id,
       direction: 'outbound',
-      content: mediaUrl ? { url: mediaUrl, caption: text } : (text || '').trim(),
+      content: hasLocation
+        ? {
+            type: 'location',
+            location: {
+              latitude: Number(location.latitude),
+              longitude: Number(location.longitude),
+              name: location.name || undefined,
+              address: location.address || undefined,
+            },
+          }
+        : mediaUrl ? { url: mediaUrl, caption: text } : (text || '').trim(),
       createdAt: savedMessage?.created_at,
-      type: mediaUrl ? (mediaType || 'image') : 'text',
+      type: hasLocation ? 'location' : mediaUrl ? (mediaType || 'image') : 'text',
       status: 'sent'
     });
   } catch (error: any) {

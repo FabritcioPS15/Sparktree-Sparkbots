@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, Clock } from 'lucide-react';
+import { Plus, Trash2, Clock, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -8,6 +8,7 @@ import { PageBody } from '../../../components/layout/PageBody';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { Modal } from '../../../components/ui/Modal';
 import { KebabMenu } from '../../../components/ui/KebabMenu';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { getBusinessHours, createBusinessHour, deleteBusinessHour } from '../../../services/api';
@@ -117,16 +118,16 @@ export const BusinessHours = () => {
         {loading && (
           <div className="mb-4 text-xs text-slate-400 flex items-center gap-2"><Loader size="xs" /> Cargando horarios...</div>
         )}
-        <div className="bg-white dark:bg-dark-card rounded-xl border border-slate-100 dark:border-slate-800/50 shadow-sm overflow-hidden p-6">
+        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
           <div className="flex items-center gap-3 mb-6">
             <SearchBar value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar por día..." className="flex-1" />
             <Dropdown
               value={filterAvail}
               onChange={(v) => setFilterAvail(v)}
               options={[
-                { value: 'all', label: 'Todos los días' },
-                { value: 'open', label: 'Con horario' },
-                { value: 'closed', label: 'Cerrado' },
+                { value: 'all', label: 'Todos los días', icon: ListFilter },
+                { value: 'open', label: 'Con horario', icon: CheckCircle2 },
+                { value: 'closed', label: 'Cerrado', icon: XCircle },
               ]}
             />
             <ViewToggle value={viewMode} onChange={setViewMode} />
@@ -135,18 +136,18 @@ export const BusinessHours = () => {
           {viewMode === 'grid' ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-3">
               {filtered.map((hour) => (
-                <div key={hour.id} className={`rounded-2xl p-4 border text-center transition-all ${hour.openTime === '-' ? 'border-red-200 dark:border-red-900/30 bg-red-50 dark:bg-red-900/10' : 'border-slate-100 dark:border-slate-800/50 bg-slate-50 dark:bg-black/30 hover:shadow-md'}`}>
+                <div key={hour.id} className={`rounded-2xl p-4 border text-center transition-all ${hour.openTime === '-' ? 'border-red-200 dark:border-red-900/30 bg-red-50 dark:bg-red-900/10' : 'border-slate-200/80 dark:border-slate-700/60 bg-white dark:bg-slate-800/60 hover:shadow-md'}`}>
                   <div className={`p-2 rounded-xl mx-auto w-fit mb-2 ${hour.openTime === '-' ? 'bg-red-100 dark:bg-red-900/20 text-red-400' : 'bg-emerald-100 dark:bg-emerald-900/20 text-emerald-500'}`}>
                     <Clock className="w-4 h-4" />
                   </div>
-                  <h3 className="font-black text-slate-900 dark:text-white text-xs mb-2">{hour.day}</h3>
+                  <h3 className={`${LIST_PRIMARY} mb-2`}>{hour.day}</h3>
                   {hour.openTime === '-' ? (
                     <span className="text-[10px] font-black text-red-400 uppercase tracking-wider">Cerrado</span>
                   ) : (
                     <>
-                      <p className="text-[10px] font-black text-slate-500">{hour.openTime}</p>
-                      <p className="text-[10px] text-slate-400">—</p>
-                      <p className="text-[10px] font-black text-slate-500">{hour.closeTime}</p>
+                      <p className="text-xs font-bold text-slate-500 dark:text-slate-400">{hour.openTime}</p>
+                      <p className={LIST_SECONDARY}>—</p>
+                      <p className="text-xs font-bold text-slate-500 dark:text-slate-400">{hour.closeTime}</p>
                     </>
                   )}
                 </div>
@@ -155,7 +156,7 @@ export const BusinessHours = () => {
           ) : (
             <div className="space-y-3">
               {filtered.map((hour) => (
-                <div key={hour.id} className="flex items-center justify-between p-4 border border-slate-100 dark:border-slate-800/50 rounded-xl hover:bg-slate-50 dark:hover:bg-white/5 transition-all">
+                <div key={hour.id} className="flex items-center justify-between p-4 border border-slate-200/80 dark:border-slate-700/60 rounded-xl hover:bg-slate-50 dark:hover:bg-white/5 transition-all">
                   <div className="flex items-center gap-4">
                     <div className={`p-2.5 rounded-xl ${hour.openTime === '-' ? 'bg-red-100 dark:bg-red-900/20 text-red-400' : 'bg-emerald-100 dark:bg-emerald-900/20 text-emerald-500'}`}>
                       <Clock className="w-4 h-4" />

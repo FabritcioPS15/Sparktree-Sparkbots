@@ -1780,6 +1780,7 @@ export const createConnectionTemplate = async (connectionId: string, data: {
   name: string;
   category: string;
   language: string;
+  parameter_format?: 'named' | 'positional';
   components: any[];
 }) => {
   try {

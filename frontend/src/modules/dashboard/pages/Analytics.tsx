@@ -5,7 +5,7 @@ import {
 } from 'recharts';
 import {
   TrendingUp, Users, MessageCircle, Activity, CheckCircle, BarChart3,
-  Clock, Target, ArrowUp, ArrowDown
+  Clock, Target, ArrowUp, ArrowDown, ListFilter, Camera, Music2, Send, MessageSquare
 } from 'lucide-react';
 import { getAnalytics } from '../../../services/api';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -119,7 +119,7 @@ export const Analytics = () => {
 
   if (error) {
     return (
-      <div className="h-[calc(100vh-8rem)] min-h-[600px] flex items-center justify-center bg-white/50 dark:bg-dark-card/50 backdrop-blur-xl rounded-[3rem] border border-gray-200 dark:border-gray-800/50">
+      <div className="h-[calc(100vh-8rem)] min-h-[600px] flex items-center justify-center bg-white/50 dark:bg-slate-900/95 backdrop-blur-xl rounded-[3rem] border border-gray-200 dark:border-slate-700/60">
         <div className="text-center flex flex-col items-center justify-center">
           <div className="w-16 h-16 bg-red-100 dark:bg-red-900/20 rounded-full flex items-center justify-center mb-4">
             <Activity className="w-8 h-8 text-red-500" />
@@ -168,12 +168,12 @@ export const Analytics = () => {
               value={selectedChannel}
               onChange={(v) => setSelectedChannel(v)}
               options={[
-                { value: 'all', label: 'Todos los Canales' },
-                { value: 'whatsapp', label: 'WhatsApp' },
-                { value: 'instagram', label: 'Instagram' },
-                { value: 'tiktok', label: 'TikTok' },
-                { value: 'telegram', label: 'Telegram' },
-                { value: 'messenger', label: 'Messenger' },
+                { value: 'all', label: 'Todos los Canales', icon: ListFilter },
+                { value: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
+                { value: 'instagram', label: 'Instagram', icon: Camera },
+                { value: 'tiktok', label: 'TikTok', icon: Music2 },
+                { value: 'telegram', label: 'Telegram', icon: Send },
+                { value: 'messenger', label: 'Messenger', icon: MessageSquare },
               ]}
             />
           </div>
@@ -185,7 +185,7 @@ export const Analytics = () => {
           {statCards.map((item, idx) => (
             <div
               key={idx}
-              className="relative bg-white dark:bg-dark-card rounded-2xl p-6 border border-gray-200 dark:border-gray-800 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 group overflow-hidden"
+              className="relative bg-white dark:bg-slate-800/60 rounded-2xl p-6 border border-gray-200 dark:border-slate-700/60 shadow-sm hover:border-accent-500/40 hover:shadow-lg hover:shadow-accent-500/5 hover:-translate-y-0.5 transition-all duration-300 group overflow-hidden"
             >
               <div className={`absolute inset-0 bg-gradient-to-br ${cardColors[item.color]?.gradient} opacity-0 group-hover:opacity-100 transition-opacity duration-500`} />
               <div className="absolute -right-6 -top-6 w-20 h-20 bg-white/5 dark:bg-white/5 rounded-full blur-2xl group-hover:scale-150 transition-transform duration-500" />
@@ -216,7 +216,7 @@ export const Analytics = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          <div className="bg-white dark:bg-dark-card rounded-2xl p-6 border border-gray-200 dark:border-gray-800 shadow-sm">
+          <div className="bg-white dark:bg-slate-900/95 rounded-2xl p-6 border border-gray-200 dark:border-slate-700/60 shadow-sm">
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-emerald-500/10 rounded-xl">
@@ -254,7 +254,7 @@ export const Analytics = () => {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-dark-card rounded-2xl p-6 border border-gray-200 dark:border-gray-800 shadow-sm">
+          <div className="bg-white dark:bg-slate-900/95 rounded-2xl p-6 border border-gray-200 dark:border-slate-700/60 shadow-sm">
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-blue-500/10 rounded-xl">
@@ -294,7 +294,7 @@ export const Analytics = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-          <div className="bg-white dark:bg-dark-card rounded-2xl p-6 border border-gray-200 dark:border-gray-800 shadow-sm">
+          <div className="bg-white dark:bg-slate-900/95 rounded-2xl p-6 border border-gray-200 dark:border-slate-700/60 shadow-sm">
             <div className="flex items-center justify-between mb-5">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-violet-500/10 rounded-xl">
@@ -325,7 +325,7 @@ export const Analytics = () => {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-dark-card rounded-2xl p-6 border border-gray-200 dark:border-gray-800 shadow-sm">
+          <div className="bg-white dark:bg-slate-900/95 rounded-2xl p-6 border border-gray-200 dark:border-slate-700/60 shadow-sm">
             <div className="flex items-center justify-between mb-5">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-amber-500/10 rounded-xl">
@@ -350,7 +350,7 @@ export const Analytics = () => {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-dark-card rounded-2xl p-6 border border-gray-200 dark:border-gray-800 shadow-sm">
+          <div className="bg-white dark:bg-slate-900/95 rounded-2xl p-6 border border-gray-200 dark:border-slate-700/60 shadow-sm">
             <div className="flex items-center justify-between mb-5">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-emerald-500/10 rounded-xl">
@@ -389,7 +389,7 @@ export const Analytics = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-          <div className="lg:col-span-3 bg-white dark:bg-dark-card rounded-2xl p-6 border border-gray-200 dark:border-gray-800 shadow-sm">
+          <div className="lg:col-span-3 bg-white dark:bg-slate-900/95 rounded-2xl p-6 border border-gray-200 dark:border-slate-700/60 shadow-sm">
             <div className="flex items-center justify-between mb-5">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-rose-500/10 rounded-xl">
@@ -421,7 +421,7 @@ export const Analytics = () => {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-dark-card rounded-2xl p-6 border border-gray-200 dark:border-gray-800 shadow-sm flex flex-col items-center justify-center">
+          <div className="bg-white dark:bg-slate-900/95 rounded-2xl p-6 border border-gray-200 dark:border-slate-700/60 shadow-sm flex flex-col items-center justify-center">
             <div className="p-3 bg-emerald-500/10 rounded-xl mb-4">
               <Target className="w-6 h-6 text-emerald-500" />
             </div>

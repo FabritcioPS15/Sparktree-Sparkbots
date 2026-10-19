@@ -29,10 +29,10 @@
     --radius: 16px;
     --table-cell-padding: 12px 16px;
     --font-family: 'Outfit', 'Plus Jakarta Sans', 'Inter', sans-serif;
-    --badge-success: var(--accent-500);
-    --badge-warning: var(--accent-400);
+    --badge-success: 16 185 129;
+    --badge-warning: 245 158 11;
     --badge-danger: 244 63 94;
-    --badge-info: var(--accent-400);
+    --badge-info: 14 165 233;
   }
 
   html, body, #root {
@@ -49,7 +49,7 @@
   }
 
   .dark .card-panel {
-    @apply bg-dark-card border-white/5;
+    @apply bg-dark-card border-white/10;
   }
 
   /* Density */
@@ -59,7 +59,7 @@
   /* Card style */
   [data-card-style="flat"] .card-panel { box-shadow: 0 1px 3px rgba(0,0,0,0.08); border-color: transparent; }
   [data-card-style="glass"] .card-panel { background-color: rgba(255,255,255,0.7); backdrop-filter: blur(12px); border-color: rgba(226,232,240,0.5); }
-  .dark [data-card-style="glass"] .card-panel { background-color: rgba(36,36,36,0.6); border-color: rgba(51,51,51,0.5); }
+  .dark [data-card-style="glass"] .card-panel { background-color: rgba(26,26,26,0.6); border-color: rgba(58,58,58,0.5); }
 
   /* Layout */
   [data-layout="boxed"] .layout-container { max-width: 1400px; margin-left: auto; margin-right: auto; }

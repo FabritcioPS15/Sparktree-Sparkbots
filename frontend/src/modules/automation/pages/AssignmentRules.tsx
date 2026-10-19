@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Edit, Trash2, GitBranch } from 'lucide-react';
+import { Plus, Edit, Trash2, GitBranch, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -69,7 +69,7 @@ export const AssignmentRules = () => {
         }
       />
       <PageBody>
-        <div className="bg-white dark:bg-dark-card rounded-xl border border-slate-100 dark:border-slate-800/50 shadow-sm overflow-hidden p-6">
+        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
           <div className="flex flex-col sm:flex-row gap-3 mb-4">
             <SearchBar value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }} placeholder="Buscar reglas..." />
             <div className="flex items-center gap-2 shrink-0">
@@ -77,9 +77,9 @@ export const AssignmentRules = () => {
                 value={filterStatus}
                 onChange={(v) => { setFilterStatus(v); setCurrentPage(1); }}
                 options={[
-                  { value: 'all', label: 'Todos los Estados' },
-                  { value: 'active', label: 'Activo' },
-                  { value: 'inactive', label: 'Inactivo' },
+                  { value: 'all', label: 'Todos los Estados', icon: ListFilter },
+                  { value: 'active', label: 'Activo', icon: CheckCircle2 },
+                  { value: 'inactive', label: 'Inactivo', icon: XCircle },
                 ]}
               />
               <ViewToggle value={viewMode} onChange={setViewMode} />
@@ -89,7 +89,7 @@ export const AssignmentRules = () => {
           {viewMode === 'grid' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {filtered.map((rule) => (
-                <div key={rule.id} className="group bg-slate-50 dark:bg-black/30 rounded-2xl p-5 border border-slate-100 dark:border-slate-800/50 hover:shadow-lg hover:-translate-y-1 transition-all duration-300">
+                <div key={rule.id} className="group bg-white dark:bg-slate-800/60 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/60 hover:border-accent-500/40 hover:shadow-lg hover:shadow-accent-500/5 transition-all">
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex items-center gap-2">
                       <div className="p-2.5 bg-accent-500/10 rounded-xl text-accent-500"><GitBranch className="w-5 h-5" /></div>

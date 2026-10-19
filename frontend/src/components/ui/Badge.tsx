@@ -11,18 +11,18 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 const variantStyles: Record<string, string> = {
-  default: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
-  primary: 'bg-accent-500/10 text-accent-600 dark:text-accent-400 border border-accent-500/20',
-  success: 'bg-[rgb(var(--badge-success)/0.12)] text-[rgb(var(--badge-success))] dark:text-[rgb(var(--badge-success))] border border-[rgb(var(--badge-success)/0.25)]',
-  warning: 'bg-[rgb(var(--badge-warning)/0.12)] text-[rgb(var(--badge-warning))] dark:text-[rgb(var(--badge-warning))] border border-[rgb(var(--badge-warning)/0.25)]',
-  danger: 'bg-[rgb(var(--badge-danger)/0.12)] text-[rgb(var(--badge-danger))] dark:text-[rgb(var(--badge-danger))] border border-[rgb(var(--badge-danger)/0.25)]',
-  info: 'bg-[rgb(var(--badge-info)/0.12)] text-[rgb(var(--badge-info))] dark:text-[rgb(var(--badge-info))] border border-[rgb(var(--badge-info)/0.25)]',
+  default: 'bg-slate-500/10 text-slate-600 dark:text-slate-300 ring-1 ring-inset ring-slate-500/25',
+  primary: 'bg-accent-500/10 text-accent-600 dark:text-accent-400 ring-1 ring-inset ring-accent-500/25',
+  success: 'bg-[rgb(var(--badge-success)/0.12)] text-[rgb(var(--badge-success))] ring-1 ring-inset ring-[rgb(var(--badge-success)/0.3)]',
+  warning: 'bg-[rgb(var(--badge-warning)/0.14)] text-[rgb(var(--badge-warning))] ring-1 ring-inset ring-[rgb(var(--badge-warning)/0.3)]',
+  danger: 'bg-[rgb(var(--badge-danger)/0.12)] text-[rgb(var(--badge-danger))] ring-1 ring-inset ring-[rgb(var(--badge-danger)/0.3)]',
+  info: 'bg-[rgb(var(--badge-info)/0.12)] text-[rgb(var(--badge-info))] ring-1 ring-inset ring-[rgb(var(--badge-info)/0.3)]',
 };
 
 const sizeStyles: Record<string, string> = {
-  xs: 'px-1.5 py-0.5 text-[8px]',
-  sm: 'px-2 py-0.5 text-[9px]',
-  md: 'px-2.5 py-1 text-[10px]',
+  xs: 'px-2 py-0.5 text-[9px]',
+  sm: 'px-2.5 py-0.5 text-[10px]',
+  md: 'px-3 py-1 text-[11px]',
 };
 
 const shapeStyles: Record<string, string> = {
@@ -37,7 +37,7 @@ export const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
       <span
         ref={ref}
         className={cn(
-          'inline-flex items-center justify-center gap-1 font-black uppercase tracking-widest leading-none',
+          'inline-flex items-center justify-center gap-1.5 font-bold uppercase tracking-wide leading-none whitespace-nowrap',
           sizeStyles[size],
           shapeStyles[shape],
           variantStyles[variant],

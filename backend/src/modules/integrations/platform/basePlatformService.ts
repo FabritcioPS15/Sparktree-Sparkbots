@@ -3,11 +3,20 @@ export interface PlatformMessage {
   id: string;
   from: string;
   text?: string;
-  type: 'text' | 'image' | 'audio' | 'video' | 'document' | 'interactive' | 'media';
+  type: 'text' | 'image' | 'audio' | 'video' | 'document' | 'interactive' | 'media' | 'location';
   media?: {
     type: 'image' | 'video' | 'audio' | 'document';
     url?: string;
     caption?: string;
+    mimetype?: string;
+    filename?: string;
+  };
+  location?: {
+    latitude: number;
+    longitude: number;
+    name?: string;
+    address?: string;
+    url?: string;
   };
   interactive?: {
     type: 'button_reply' | 'quick_reply';
@@ -39,6 +48,10 @@ export interface PlatformServiceAdapter {
   sendTextMessage: (to: string, body: string, options?: any) => Promise<any>;
   sendButtonMessage: (to: string, bodyText: string, buttons: any[], options?: any) => Promise<any>;
   sendMediaMessage: (to: string, url: string, options?: any) => Promise<any>;
+  sendLocationMessage?: (
+    to: string,
+    location: { latitude: number; longitude: number; name?: string; address?: string }
+  ) => Promise<any>;
   /** Sube y envía un media en base64 (data URL) vía Graph API multi-upload. */
   sendMediaBuffer?: (
     to: string,
@@ -102,6 +115,7 @@ export abstract class BasePlatformService {
       type: message.type,
       text: message.text ? { body: message.text } : undefined,
       media: message.media,
+      location: message.location,
       interactive: message.interactive,
       raw: message.raw
     };

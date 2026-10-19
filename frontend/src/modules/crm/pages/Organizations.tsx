@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Building2, Plus, Users, Crown, Clock, Edit2, Trash2, Info } from 'lucide-react';
+import { Building2, Plus, Users, Crown, Clock, Edit2, Trash2, Info, ListFilter, Rocket, Zap } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
@@ -14,6 +14,7 @@ import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 
 const MOCK_ORGS = [
   { id: '1', name: 'Acme Corp', plan: 'enterprise', userCount: 150, created_at: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString() },
@@ -197,7 +198,7 @@ export const Organizations = () => {
         />
 
         <PageBody>
-          <div className="bg-white dark:bg-dark-card rounded-xl border border-slate-100 dark:border-slate-800/50 shadow-sm overflow-hidden p-6">
+          <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
           {/* ── Barra de filtros unificada ── */}
             <div className="flex flex-col sm:flex-row gap-3 mb-4">
               <SearchBar
@@ -210,10 +211,10 @@ export const Organizations = () => {
                   value={planFilter}
                   onChange={setPlanFilter}
                   options={[
-                    { value: 'all', label: 'Todos los Planes' },
-                    { value: 'free', label: 'Starter' },
-                    { value: 'pro', label: 'Growth' },
-                    { value: 'enterprise', label: 'Global' },
+                    { value: 'all', label: 'Todos los Planes', icon: ListFilter },
+                    { value: 'free', label: 'Starter', icon: Rocket },
+                    { value: 'pro', label: 'Growth', icon: Zap },
+                    { value: 'enterprise', label: 'Global', icon: Crown },
                   ]}
                 />
                 <ViewToggle value={viewMode} onChange={setViewMode} />
@@ -253,8 +254,8 @@ export const Organizations = () => {
                                 <Building2 className="w-5 h-5 text-accent-500" />
                               </div>
                               <div>
-                                <p className="font-bold text-slate-900 dark:text-white text-sm capitalize leading-tight">{org.name.toLowerCase()}</p>
-                                <p className="text-[10px] text-slate-400">{new Date(org.created_at).toLocaleDateString()}</p>
+                                <p className={`${LIST_PRIMARY} capitalize leading-tight`}>{org.name.toLowerCase()}</p>
+                                <p className={LIST_SECONDARY}>{new Date(org.created_at).toLocaleDateString()}</p>
                               </div>
                             </div>
                             <Badge variant={cfg.variant} size="xs" shape="rounded" icon={<Crown className="w-2.5 h-2.5" />}>{cfg.label}</Badge>
@@ -303,7 +304,7 @@ export const Organizations = () => {
                       {editingOrg ? 'Editar Empresa' : 'Nueva Empresa'}
                     </h2>
                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">
-                      {editingOrg ? 'Modifica los datos de la organizaciÃ³n' : 'Registra una nueva empresa en el sistema'}
+                      {editingOrg ? 'Modifica los datos de la organización' : 'Registra una nueva empresa en el sistema'}
                     </p>
                   </div>
                 </div>
@@ -329,7 +330,7 @@ export const Organizations = () => {
                     <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest px-1">Tipo de Plan</label>
                     <div className="grid grid-cols-3 gap-2">
                       {[
-                        { value: 'free', label: 'Starter', desc: 'BÃ¡sico', color: 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700' },
+                        { value: 'free', label: 'Starter', desc: 'Básico', color: 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700' },
                         { value: 'pro', label: 'Growth', desc: 'Profesional', color: 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800' },
                         { value: 'enterprise', label: 'Global', desc: 'Empresarial', color: 'bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-800' }
                       ].map((plan) => (

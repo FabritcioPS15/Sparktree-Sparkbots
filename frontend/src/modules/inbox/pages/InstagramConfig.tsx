@@ -118,7 +118,7 @@ export const InstagramConfig = () => {
           {/* ── CONECTADO ── */}
           {isConnected && !showForm && (
             <div className="space-y-4">
-              <div className="bg-white dark:bg-dark-card rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+              <div className="bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 shadow-sm p-5">
                 <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 mb-4">
                   <div className="relative">
                     <div className="w-20 h-20 bg-gradient-to-br from-pink-500 to-purple-600 rounded-2xl flex items-center justify-center shadow-xl shadow-pink-500/20">
@@ -189,7 +189,7 @@ export const InstagramConfig = () => {
           {showForm && (
             <div className="space-y-4">
               {/* Requisitos */}
-              <div className="bg-white dark:bg-dark-card rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+              <div className="bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 shadow-sm p-5">
                 <div className="flex items-center gap-3 mb-5">
                   <div className="p-2 bg-gradient-to-br from-pink-500 to-purple-600 rounded-xl shadow-lg shadow-pink-500/20">
                     <Shield size={16} color="white" />
@@ -212,7 +212,7 @@ export const InstagramConfig = () => {
               </div>
 
               {/* Formulario */}
-              <div className="bg-white dark:bg-dark-card rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+              <div className="bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 shadow-sm p-5">
                 <div className="flex items-center gap-3 mb-4">
                   <div className="w-12 h-12 bg-gradient-to-br from-pink-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg">
                     <FaInstagram size={20} color="white" />

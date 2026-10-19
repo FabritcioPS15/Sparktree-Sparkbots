@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Copy, Trash2, Tag } from 'lucide-react';
+import { Plus, Copy, Trash2, Tag, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import dayjs from 'dayjs';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -18,6 +18,7 @@ import { CountBadge } from '../../../components/ui/CountBadge';
 import { getPromotions, createPromotion, deletePromotion } from '../../../services/api';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
+import { LIST_PRIMARY } from '../../../components/ui/listStyles';
 
 interface Promotion {
   id: string; code: string; discount: number; type: 'percentage' | 'fixed';
@@ -169,9 +170,9 @@ export const Promotions = () => {
                 value={filterStatus}
                 onChange={(v) => { setFilterStatus(v); setCurrentPage(1); }}
                 options={[
-                  { value: 'all', label: 'Todos los Estados' },
-                  { value: 'active', label: 'Activo' },
-                  { value: 'inactive', label: 'Inactivo' },
+                  { value: 'all', label: 'Todos los Estados', icon: ListFilter },
+                  { value: 'active', label: 'Activo', icon: CheckCircle2 },
+                  { value: 'inactive', label: 'Inactivo', icon: XCircle },
                 ]}
               />
               <ViewToggle value={viewMode} onChange={setViewMode} />
@@ -186,7 +187,7 @@ export const Promotions = () => {
                     <div className="p-2.5 bg-accent-500/10 rounded-xl text-accent-500"><Tag className="w-5 h-5" /></div>
                     <StatusBadge status={promo.status} />
                   </div>
-                  <h3 className="font-black text-slate-900 dark:text-white text-lg mb-1 tracking-widest font-mono">{promo.code}</h3>
+                  <h3 className={`${LIST_PRIMARY} mb-1 tracking-widest font-mono`}>{promo.code}</h3>
                   <p className="text-2xl font-black text-accent-500 mb-3">
                     {promo.discount}{promo.type === 'percentage' ? '%' : '$'} <span className="text-xs font-normal text-slate-400">descuento</span>
                   </p>

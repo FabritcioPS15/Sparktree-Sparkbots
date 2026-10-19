@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Send, Play, Pause, Trash2, Eye, Plus, Megaphone, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Send, Play, Pause, Trash2, Eye, Plus, Megaphone, RefreshCw, AlertTriangle, ListFilter, FileText, CheckCircle2, CheckCheck, XCircle } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
@@ -14,6 +14,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { CreateCampaignModal } from '../components/CreateCampaignModal';
 import {
@@ -171,8 +172,8 @@ export const Campaigns = () => {
   const columns = [
     { key: 'name', header: 'Campaña', render: (v: string, row: Campaign) => (
       <div className="min-w-0">
-        <p className="font-bold text-slate-900 dark:text-white truncate">{v}</p>
-        <p className="text-[10px] text-slate-400">{new Date(row.created_at).toLocaleString()}</p>
+        <p className={`${LIST_PRIMARY} truncate`}>{v}</p>
+        <p className={LIST_SECONDARY}>{new Date(row.created_at).toLocaleString()}</p>
       </div>
     )},
     { key: 'status', header: 'Estado', render: (v: string) => <StatusBadge status={v} variant={statusVariant(v)} /> },
@@ -180,14 +181,14 @@ export const Campaigns = () => {
       const pct = row.total > 0 ? Math.min(100, Math.round(((row.sent + row.failed) / row.total) * 100)) : 0;
       return (
         <div className="w-40">
-          <div className="flex justify-between text-[10px] font-bold mb-1">
+          <div className="flex justify-between text-xs font-bold mb-1">
             <span className="text-slate-500 dark:text-slate-400">{row.sent + row.failed}/{row.total}</span>
             <span className="text-accent-500">{pct}%</span>
           </div>
           <div className="h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
             <div className={`h-full rounded-full transition-all ${row.failed > 0 && row.sent === 0 ? 'bg-red-500' : 'bg-gradient-to-r from-accent-500 to-accent-600'}`} style={{ width: `${pct}%` }} />
           </div>
-          {row.failed > 0 && <p className="text-[9px] text-red-400 mt-0.5">{row.failed} fallaron</p>}
+          {row.failed > 0 && <p className="text-xs text-red-400 mt-0.5">{row.failed} fallaron</p>}
         </div>
       );
     }},
@@ -227,7 +228,7 @@ export const Campaigns = () => {
         }
       />
       <PageBody>
-        <div className="bg-white dark:bg-dark-card rounded-xl border border-slate-100 dark:border-slate-800/50 shadow-sm overflow-hidden p-6">
+        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
           {/* ── Barra de filtros unificada ── */}
           <div className="flex flex-col sm:flex-row gap-3 mb-5">
             <SearchBar
@@ -240,13 +241,13 @@ export const Campaigns = () => {
                 value={filterStatus}
                 onChange={setFilterStatus}
                 options={[
-                  { value: 'all', label: 'Todos los Estados' },
-                  { value: 'draft', label: 'Borrador' },
-                  { value: 'ready', label: 'Lista' },
-                  { value: 'sending', label: 'Enviando' },
-                  { value: 'paused', label: 'Pausada' },
-                  { value: 'completed', label: 'Completada' },
-                  { value: 'cancelled', label: 'Cancelada' },
+                  { value: 'all', label: 'Todos los Estados', icon: ListFilter },
+                  { value: 'draft', label: 'Borrador', icon: FileText },
+                  { value: 'ready', label: 'Lista', icon: CheckCircle2 },
+                  { value: 'sending', label: 'Enviando', icon: Send },
+                  { value: 'paused', label: 'Pausada', icon: Pause },
+                  { value: 'completed', label: 'Completada', icon: CheckCheck },
+                  { value: 'cancelled', label: 'Cancelada', icon: XCircle },
                 ]}
               />
               <ViewToggle value={viewMode} onChange={setViewMode} />
@@ -313,8 +314,8 @@ export const Campaigns = () => {
                             <Megaphone className="w-5 h-5 text-accent-500" />
                           </div>
                           <div className="min-w-0">
-                            <p className="font-bold text-slate-900 dark:text-white text-sm leading-tight truncate max-w-[150px]">{campaign.name}</p>
-                            <p className="text-[10px] text-slate-400">{new Date(campaign.created_at).toLocaleDateString()}</p>
+                            <p className={`${LIST_PRIMARY} leading-tight truncate max-w-[150px]`}>{campaign.name}</p>
+                            <p className={LIST_SECONDARY}>{new Date(campaign.created_at).toLocaleDateString()}</p>
                           </div>
                         </div>
                         <StatusBadge status={campaign.status} variant={statusVariant(campaign.status)} />
@@ -322,7 +323,7 @@ export const Campaigns = () => {
 
                       {/* Progress */}
                       <div className="mb-3">
-                        <div className="flex justify-between text-[10px] font-bold mb-1">
+                        <div className="flex justify-between text-xs font-bold mb-1">
                           <span className="text-slate-500">{campaign.sent + campaign.failed}/{campaign.total} envíos</span>
                           <span className="text-accent-500">{pct}%</span>
                         </div>
@@ -334,7 +335,7 @@ export const Campaigns = () => {
                             style={{ width: `${pct}%` }}
                           />
                         </div>
-                        {campaign.failed > 0 && <p className="text-[9px] text-red-400 mt-0.5">{campaign.failed} fallaron</p>}
+                        {campaign.failed > 0 && <p className="text-xs text-red-400 mt-0.5">{campaign.failed} fallaron</p>}
                       </div>
 
                       {/* Actions row */}

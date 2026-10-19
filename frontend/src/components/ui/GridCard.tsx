@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '../../utils/cn';
+import { LIST_PRIMARY, LIST_SECONDARY } from './listStyles';
 
 export interface GridCardProps {
   icon: React.ReactNode;
@@ -26,8 +27,8 @@ export const GridCard = ({ icon, title, subtitle, status, actions, children, cla
         <div className="p-2.5 bg-accent-500/10 rounded-xl text-accent-500">{icon}</div>
         {status}
       </div>
-      <h3 className="font-black text-slate-900 dark:text-white text-sm mb-1">{title}</h3>
-      {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">{subtitle}</p>}
+      <h3 className={`${LIST_PRIMARY} mb-1`}>{title}</h3>
+      {subtitle && <p className={`${LIST_SECONDARY} mb-3`}>{subtitle}</p>}
       {children && <div className="mb-3">{children}</div>}
       {actions && (
         <div className="flex items-center justify-between pt-2 border-t border-slate-200/50 dark:border-slate-700/30">

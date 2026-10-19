@@ -120,7 +120,7 @@ export const TelegramConfig = () => {
         {isConnected ? (
           /* --- CONNECTED STATE --- */
           <>
-            <div className="bg-white dark:bg-dark-card rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+            <div className="bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 shadow-sm p-5">
               <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 mb-4">
                 <div className="relative">
                   <div className="w-20 h-20 bg-gradient-to-br from-blue-500 to-blue-600 rounded-2xl flex items-center justify-center shadow-xl shadow-blue-500/20">
@@ -217,7 +217,7 @@ export const TelegramConfig = () => {
               </div>
             )}
             {/* Instructions block */}
-            <div className="bg-white dark:bg-dark-card rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div className="bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 shadow-sm overflow-hidden">
               <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3">
                 <div className="p-2 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-lg shadow-blue-500/20">
                   <FaTelegram size={18} color="white" />
@@ -259,7 +259,7 @@ export const TelegramConfig = () => {
             </div>
 
             {/* Form */}
-            <div className="bg-white dark:bg-dark-card rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+            <div className="bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 shadow-sm p-5">
               <div className="flex items-center gap-3 mb-5">
                 <div className="p-2 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-lg shadow-blue-500/20">
                   <Key size={16} color="white" />

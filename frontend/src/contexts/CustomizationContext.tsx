@@ -18,7 +18,7 @@ export const STATUS_GROUPS: { name: string; keys: typeof STATUS_KEYS[number][] }
 export const BADGE_VARIANTS = ['primary', 'success', 'warning', 'danger', 'info', 'default'] as const;
 
 export const LOCKED_STATUS_VARIANTS: Record<string, string> = {
-  active: 'primary',
+  active: 'success',
   inactive: 'default',
   error: 'danger',
   success: 'success',
@@ -27,6 +27,9 @@ export const LOCKED_STATUS_VARIANTS: Record<string, string> = {
   connected: 'success',
   connecting: 'warning',
   disconnected: 'danger',
+  available: 'success',
+  busy: 'warning',
+  offline: 'default',
 };
 
 export const isLockedStatus = (status: string): boolean => status in LOCKED_STATUS_VARIANTS;
@@ -172,7 +175,7 @@ const densityPaddingMap: Record<string, string> = {
 const defaultStatusColors: Record<string, string> = {
   pending: 'warning', paid: 'success', cancelled: 'danger', refunded: 'info', overdue: 'danger',
   sent: 'info', delivered: 'success', processing: 'warning', returned: 'danger',
-  active: 'primary', inactive: 'default', error: 'danger', success: 'success', warning: 'warning', info: 'info',
+  active: 'success', inactive: 'default', error: 'danger', success: 'success', warning: 'warning', info: 'info',
   connected: 'success', connecting: 'warning', disconnected: 'danger',
   draft: 'default', accepted: 'success', rejected: 'danger', expired: 'warning',
 };

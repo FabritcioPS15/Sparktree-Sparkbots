@@ -165,7 +165,7 @@ export const FacebookConfig = () => {
           {/* --- CONNECTED STATE --- */}
           {isConnected && (
             <div className="space-y-4">
-              <div className="bg-white dark:bg-dark-card rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+              <div className="bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 shadow-sm p-5">
                 <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 mb-4">
                   <div className="relative">
                     <div className="w-20 h-20 bg-gradient-to-br from-blue-500 to-blue-700 rounded-2xl flex items-center justify-center shadow-xl shadow-blue-500/20">
@@ -248,7 +248,7 @@ export const FacebookConfig = () => {
 
           {/* --- SELECTING PAGE --- */}
           {isSelecting && (
-            <div className="bg-white dark:bg-dark-card rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+            <div className="bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 shadow-sm p-5">
               <div className="flex items-center gap-3 mb-4">
                 <div className="p-2 bg-gradient-to-br from-blue-500 to-blue-700 rounded-xl shadow-lg">
                   <FaFacebookMessenger size={18} color="white" />
@@ -301,7 +301,7 @@ export const FacebookConfig = () => {
           {data.status === 'disconnected' && (
             <>
               {/* Prerequisites checklist */}
-              <div className="bg-white dark:bg-dark-card rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+              <div className="bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 shadow-sm p-5">
                 <div className="flex items-center gap-3 mb-5">
                   <div className="p-2 bg-gradient-to-br from-blue-500 to-blue-700 rounded-xl shadow-lg shadow-blue-500/20">
                     <Shield size={16} color="white" />
@@ -324,7 +324,7 @@ export const FacebookConfig = () => {
               </div>
 
               {/* Connect button */}
-              <div className="bg-white dark:bg-dark-card rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 text-center">
+              <div className="bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 shadow-sm p-5 text-center">
                 <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-blue-700 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-xl shadow-blue-500/20">
                   <FaFacebookMessenger size={28} color="white" />
                 </div>

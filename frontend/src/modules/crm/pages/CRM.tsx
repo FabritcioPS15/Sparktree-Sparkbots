@@ -233,7 +233,7 @@ export const CRM = () => {
                   </td>
                   <td className="px-4 py-3">
                     <span className={`px-2 py-1 text-xs font-bold rounded-full ${
-                       client.status === 'customer' ? 'bg-accent-500/10 text-accent-600 dark:text-accent-400' :
+                       client.status === 'customer' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' :
                       client.status === 'prospect' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-400' :
                       client.status === 'lead' ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400' :
                       'bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-400'

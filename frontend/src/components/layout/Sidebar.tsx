@@ -501,7 +501,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
       </nav>
 
       {/* ===== FOOTER / COLLAPSE ===== */}
-      <div className="border-t border-[#E5E7EB] dark:border-[#333333] px-2 py-2.5 space-y-1">
+      <div className="border-t border-[#E5E7EB] dark:border-[#3a3a3a] px-2 py-2.5 space-y-1">
         {(!collapsed || mobile) && user && (
           <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg mb-1">
             <div className="w-7 h-7 rounded-lg bg-accent-500/10 flex items-center justify-center text-accent-500 text-[10px] font-black shrink-0">
@@ -543,7 +543,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
       <aside
         className={`hidden md:flex md:flex-col relative transition-all duration-300 ease-in-out
           bg-white dark:bg-[#1a1a1a]
-          border-r border-[#E5E7EB] dark:border-[#333333]
+          border-r border-[#E5E7EB] dark:border-[#3a3a3a]
           ${collapsed ? 'w-[68px]' : 'w-[240px]'}
         `}
       >
@@ -560,7 +560,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
           <aside
             className="fixed left-0 top-0 bottom-0 z-50 md:hidden flex flex-col
               w-[280px] bg-white dark:bg-[#1a1a1a]
-              border-r border-[#E5E7EB] dark:border-[#333333]
+              border-r border-[#E5E7EB] dark:border-[#3a3a3a]
               animate-in slide-in-from-left duration-300"
           >
             {sidebarContent(true)}

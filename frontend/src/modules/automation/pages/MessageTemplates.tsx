@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Plus, Edit, Trash2, MessageSquare, FileText, BarChart3, Copy } from 'lucide-react';
+import { Plus, Edit, Trash2, MessageSquare, FileText, BarChart3, Copy, ListFilter, Megaphone, Bell, Smile, Repeat, Clock, Tag } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
@@ -14,6 +14,7 @@ import { useNotifications } from '../../../contexts/NotificationContext';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import {
   getMessageTemplates, getMessageTemplateStats, createMessageTemplate, updateMessageTemplate, deleteMessageTemplate,
 } from '../../../services/api';
@@ -154,8 +155,8 @@ export const MessageTemplates = () => {
     {
       key: 'name', header: 'Plantilla', render: (v: string, row: MessageTemplate) => (
         <div className="min-w-0">
-          <p className="font-bold text-slate-900 dark:text-white truncate">{v}</p>
-          <p className="text-[10px] text-slate-400 mt-0.5 line-clamp-1">{row.content.substring(0, 60)}...</p>
+          <p className={`${LIST_PRIMARY} truncate`}>{v}</p>
+          <p className={`${LIST_SECONDARY} mt-0.5 line-clamp-1`}>{row.content.substring(0, 60)}...</p>
         </div>
       ),
     },
@@ -175,7 +176,7 @@ export const MessageTemplates = () => {
               {varName.replace(/_/g, ' ')}
             </span>
           ))}
-          {v.length > 3 && <span className="text-[9px] text-slate-400">+{v.length - 3}</span>}
+          {v.length > 3 && <span className={LIST_SECONDARY}>+{v.length - 3}</span>}
         </div>
       ),
     },
@@ -213,7 +214,7 @@ export const MessageTemplates = () => {
         }
       />
       <PageBody>
-        <div className="bg-white dark:bg-dark-card rounded-xl border border-slate-100 dark:border-slate-800/50 shadow-sm overflow-hidden p-6">
+        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
           <div className="flex flex-col sm:flex-row gap-3 mb-4">
             <SearchBar value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); }} placeholder="Buscar plantillas..." />
             <div className="flex items-center gap-2 shrink-0">
@@ -221,14 +222,14 @@ export const MessageTemplates = () => {
                 value={filterCategory}
                 onChange={(v) => { setFilterCategory(v); }}
                 options={[
-                  { value: 'all', label: 'Todas las Categorías' },
-                  { value: 'transactional', label: 'Transaccional' },
-                  { value: 'marketing', label: 'Marketing' },
-                  { value: 'notification', label: 'Notificación' },
-                  { value: 'greeting', label: 'Saludo' },
-                  { value: 'followup', label: 'Seguimiento' },
-                  { value: 'reminder', label: 'Recordatorio' },
-                  { value: 'other', label: 'Otro' },
+                  { value: 'all', label: 'Todas las Categorías', icon: ListFilter },
+                  { value: 'transactional', label: 'Transaccional', icon: MessageSquare },
+                  { value: 'marketing', label: 'Marketing', icon: Megaphone },
+                  { value: 'notification', label: 'Notificación', icon: Bell },
+                  { value: 'greeting', label: 'Saludo', icon: Smile },
+                  { value: 'followup', label: 'Seguimiento', icon: Repeat },
+                  { value: 'reminder', label: 'Recordatorio', icon: Clock },
+                  { value: 'other', label: 'Otro', icon: Tag },
                 ]}
               />
               <ViewToggle value={viewMode} onChange={setViewMode} />
@@ -238,7 +239,7 @@ export const MessageTemplates = () => {
           {viewMode === 'grid' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {filtered.map((t) => (
-                <div key={t.id} className="group bg-slate-50 dark:bg-black/30 rounded-2xl p-5 border border-slate-100 dark:border-slate-800/50 hover:shadow-lg hover:-translate-y-1 transition-all duration-300">
+                <div key={t.id} className="group bg-white dark:bg-slate-800/60 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/60 hover:border-accent-500/40 hover:shadow-lg hover:shadow-accent-500/5 transition-all">
                   <div className="flex items-start justify-between mb-3">
                     <div className="p-2.5 bg-accent-500/10 rounded-xl text-accent-500"><FileText className="w-5 h-5" /></div>
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${CATEGORY_COLORS[t.category] || CATEGORY_COLORS.general}`}>{t.category}</span>
@@ -248,7 +249,7 @@ export const MessageTemplates = () => {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] font-black text-accent-500">{t.usage_count || 0} usos</span>
-                      <span className="text-[10px] text-slate-400">{new Date(t.created_at).toLocaleDateString()}</span>
+                      <span className={LIST_SECONDARY}>{new Date(t.created_at).toLocaleDateString()}</span>
                     </div>
                     <div className="flex gap-1">
                       <KebabMenu actions={[

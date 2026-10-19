@@ -201,7 +201,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
             {isSearchOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setIsSearchOpen(false)} />
-                <div className="fixed left-1/2 top-16 -translate-x-1/2 w-[calc(100%-2rem)] max-w-md bg-white dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#333333] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                <div className="fixed left-1/2 top-16 -translate-x-1/2 w-[calc(100%-2rem)] max-w-md bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
                   <input
                     type="text"
                     placeholder="Buscar módulos..."
@@ -218,7 +218,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                         }
                       }
                     }}
-                    className="w-full px-4 py-3 bg-transparent text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 outline-none border-b border-[#E5E7EB] dark:border-[#333333]"
+                    className="w-full px-4 py-3 bg-transparent text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 outline-none border-b border-[#E5E7EB] dark:border-[#3a3a3a]"
                   />
                   <div className="max-h-72 overflow-y-auto py-1.5">
                     {getSearchResults(searchQuery).length === 0 ? (
@@ -246,7 +246,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
           <div className="hidden md:block relative">
             <button
               onClick={() => { setIsSearchOpen(!isSearchOpen); setIsSocialOpen(false); setIsQuickActionsOpen(false); setIsProfileOpen(false); setIsHelpOpen(false); }}
-              className="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#333333] rounded-lg text-sm font-medium text-slate-400 hover:text-slate-600 dark:hover:text-accent-300 hover:border-slate-300 dark:hover:border-slate-700 transition-all w-56"
+              className="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-lg text-sm font-medium text-slate-400 hover:text-slate-600 dark:hover:text-accent-300 hover:border-slate-300 dark:hover:border-slate-700 transition-all w-56"
             >
               <Search className="w-3.5 h-3.5 shrink-0" />
               <span className="text-xs">Buscar...</span>
@@ -256,7 +256,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
             {isSearchOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setIsSearchOpen(false)} />
-                <div className="absolute left-0 top-full mt-2 w-80 bg-white dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#333333] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                <div className="absolute left-0 top-full mt-2 w-80 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
                   <input
                     type="text"
                     placeholder="Buscar módulos..."
@@ -273,7 +273,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                         }
                       }
                     }}
-                    className="w-full px-4 py-3 bg-transparent text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 outline-none border-b border-[#E5E7EB] dark:border-[#333333]"
+                    className="w-full px-4 py-3 bg-transparent text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 outline-none border-b border-[#E5E7EB] dark:border-[#3a3a3a]"
                   />
                   <div className="max-h-72 overflow-y-auto py-1.5">
                     {getSearchResults(searchQuery).length === 0 ? (
@@ -302,7 +302,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
         <div className="flex items-center gap-1.5">
 
           {/* Desktop channel pills */}
-          <div className="hidden md:flex items-center gap-1 px-2 py-1 bg-white dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#333333] rounded-xl">
+          <div className="hidden md:flex items-center gap-1 px-2 py-1 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-xl">
             {Object.keys(platformIcons).map((platform) => {
               const Icon = platformIcons[platform];
               const conn = connections.find((c) => c.platform_type === platform);
@@ -336,7 +336,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
             {isSocialOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setIsSocialOpen(false)} />
-                <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 bg-white dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#333333] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
                   <div className="flex items-center gap-1 p-2">
                     {Object.keys(platformIcons).map((platform) => {
                       const Icon = platformIcons[platform];
@@ -376,7 +376,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
             {isQuickActionsOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setIsQuickActionsOpen(false)} />
-                <div className="absolute right-0 top-full mt-2 w-52 bg-white dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#333333] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                <div className="absolute right-0 top-full mt-2 w-52 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
                   <div className="p-1.5 space-y-0.5">
                     {quickActions.map((action) => {
                       const Icon = action.icon;
@@ -411,7 +411,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
             {isHelpOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setIsHelpOpen(false)} />
-                <div className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#333333] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                <div className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
                   <div className="p-4">
                     <div className="flex items-center gap-2 mb-2">
                       <HelpCircle className="w-4 h-4 text-accent-500" />
@@ -462,8 +462,8 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
             {isProfileOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setIsProfileOpen(false)} />
-                <div className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#333333] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-                  <div className="px-4 py-4 border-b border-[#E5E7EB] dark:border-[#333333]">
+                <div className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                  <div className="px-4 py-4 border-b border-[#E5E7EB] dark:border-[#3a3a3a]">
                     <div className="flex items-center gap-3">
                       <img
                         src={`https://ui-avatars.com/api/?name=${user?.full_name || 'Admin'}&background=random`}
@@ -495,7 +495,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
 
                     {(user?.role === 'admin' || user?.role === 'super_admin') && (
                       <>
-                        <div className="my-1 border-t border-[#E5E7EB] dark:border-[#333333]" />
+                        <div className="my-1 border-t border-[#E5E7EB] dark:border-[#3a3a3a]" />
                         <p className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Administración</p>
                         <MenuItem icon={<Building2 className="w-4 h-4" />} label="Organizaciones" onClick={() => { navigate('/admin/organizations'); setIsProfileOpen(false); }} />
                         <MenuItem icon={<Users className="w-4 h-4" />} label="Personal (Staff)" onClick={() => { navigate('/admin/staff'); setIsProfileOpen(false); }} />
@@ -503,7 +503,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     )}
                   </div>
 
-                  <div className="border-t border-[#E5E7EB] dark:border-[#333333] p-2">
+                  <div className="border-t border-[#E5E7EB] dark:border-[#3a3a3a] p-2">
                     <button
                       onClick={() => { logout(); setIsProfileOpen(false); }}
                       className="w-full flex items-center gap-3 px-3 py-2 text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-xl transition-colors"
@@ -831,7 +831,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     <span className="text-[10px] font-black uppercase tracking-widest text-accent-500">Preview</span>
                   </div>
                   <div className="flex gap-2">
-                    <span className="px-2 py-0.5 rounded-full bg-accent-500/20 text-accent-600 text-[10px] font-bold">Activo</span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 text-[10px] font-bold">Activo</span>
                     <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 text-[10px] font-bold">Pagado</span>
                     <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 text-[10px] font-bold">Pendiente</span>
                     <span className="px-2 py-0.5 rounded-full bg-red-500/20 text-red-600 text-[10px] font-bold">Error</span>

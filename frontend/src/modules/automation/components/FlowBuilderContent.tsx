@@ -574,7 +574,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
       <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-accent-500/5 blur-[100px] rounded-full pointer-events-none -ml-20 -mb-20" />
 
       {/* Header - Fixed at Top */}
-      <div className="h-16 bg-white dark:bg-dark-card border-b border-gray-100 dark:border-gray-800 flex items-center justify-between px-6 z-50 shadow-sm flex-shrink-0">
+      <div className="h-16 bg-white dark:bg-dark-card border-b border-gray-100 dark:border-slate-700/60 flex items-center justify-between px-6 z-50 shadow-sm flex-shrink-0">
         <div className="flex items-center gap-4">
           {onBack && (
             <button
@@ -783,7 +783,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
           </ReactFlow>
 
           {/* Canvas Toolbar */}
-          <div className="absolute left-4 bottom-4 flex flex-col gap-1 z-50 bg-white dark:bg-dark-card border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-1">
+              <div className="absolute left-4 bottom-4 flex flex-col gap-1 z-50 bg-white dark:bg-dark-card border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden p-1">
             <button
               onClick={() => zoomIn()}
               className="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 transition-all"
@@ -848,14 +848,14 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
           {/* Toggle Sidebar Button */}
           <button
             onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            className="absolute right-0 top-1/2 -translate-y-1/2 w-6 h-16 bg-white dark:bg-dark-card border-y border-l border-slate-200 dark:border-slate-800 flex items-center justify-center rounded-l-xl shadow-md z-50 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                className="absolute right-0 top-1/2 -translate-y-1/2 w-6 h-16 bg-white dark:bg-dark-card border-y border-l border-slate-200 dark:border-slate-700 flex items-center justify-center rounded-l-xl shadow-md z-50 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
           >
             <ChevronRight className={`w-4 h-4 text-slate-500 transition-transform duration-300 ${isSidebarOpen ? '' : 'rotate-180'}`} />
           </button>
         </div>
 
         {/* Right Toolbar */}
-        <div className={`bg-white dark:bg-dark-card border-l border-slate-200 dark:border-slate-800 flex flex-col z-10 shadow-2xl shrink-0 transition-all duration-300 ease-in-out overflow-hidden ${isSidebarOpen ? 'w-96' : 'w-0 border-l-0'}`}>
+          <div className={`bg-white dark:bg-dark-card border-l border-slate-200 dark:border-slate-700 flex flex-col z-10 shadow-2xl shrink-0 transition-all duration-300 ease-in-out overflow-hidden ${isSidebarOpen ? 'w-96' : 'w-0 border-l-0'}`}>
           <div className="w-96 flex flex-col h-full">
             <div className="p-1.5 flex gap-1 bg-slate-100/80 dark:bg-slate-800/80 mx-5 mt-6 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 shadow-inner">
               <button

@@ -18,6 +18,7 @@ import { PageBody } from '../../../components/layout/PageBody';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageLoader } from '../../../components/layout/PageLoader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
+import { LIST_SECONDARY } from '../../../components/ui/listStyles';
 
 export const Billing = () => {
   const [billingData, setBillingData] = useState<any>(null);
@@ -77,7 +78,7 @@ export const Billing = () => {
         totalCost: totalApiCost + 189.90,
         // Tiempo de uso estimado del bot
         estimatedUsageHours: Math.round(totalMessages * 0.02), // ~2 minutos por mensaje
-        estimatedUsageDays: Math.round((totalMessages * 0.02) / 8), // 8 horas dÃ­a laboral
+        estimatedUsageDays: Math.round((totalMessages * 0.02) / 8), // 8 horas día laboral
         subscriptionDuration: '1 mes'
       });
     } catch (error) {
@@ -161,7 +162,7 @@ export const Billing = () => {
               }}
             />
             <StatCard
-              title="MensajerÃ­a"
+              title="Mensajería"
               value={totalMessages.toLocaleString()}
               icon={TrendingUp}
               trend={{
@@ -179,7 +180,7 @@ export const Billing = () => {
               }}
             />
             <StatCard
-              title="DÃ­as Activos"
+              title="Días Activos"
               value={`${estimatedUsageDays}d`}
               icon={CheckCircle}
               trend={{
@@ -188,7 +189,7 @@ export const Billing = () => {
               }}
             />
             <StatCard
-              title="DuraciÃ³n"
+              title="Duración"
               value={subscriptionDuration}
               icon={AlertCircle}
             />
@@ -196,10 +197,10 @@ export const Billing = () => {
 
           {/* Main Content */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 flex-1 min-h-0">
-            <div className="lg:col-span-2 bg-white dark:bg-dark-card rounded-[2rem] p-4 shadow-xl shadow-slate-200/50 dark:shadow-none border border-gray-100 dark:border-gray-800/50 flex flex-col min-h-0">
+            <div className="lg:col-span-2 bg-white dark:bg-slate-900/95 rounded-[2rem] p-4 shadow-xl shadow-slate-200/50 dark:shadow-none border border-gray-100 dark:border-slate-700/60 flex flex-col min-h-0">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                  AnÃ¡lisis Detallado de Consumo
+                  Análisis Detallado de Consumo
                 </h3>
                 <span className="px-3 py-1.5 bg-accent-500/10 dark:bg-accent-500/10 text-accent-600 dark:text-accent-400 rounded-lg text-[10px] font-black uppercase tracking-widest">
                   WhatsApp Business API
@@ -230,7 +231,7 @@ export const Billing = () => {
                   },
                   {
                     label: 'Marketing Messages',
-                    desc: 'CampaÃ±as y ventas',
+                    desc: 'Campañas y ventas',
                     count: marketingMessages,
                     price: 'S/. 0.20/1000',
                     total: formatCurrency(marketingCost),
@@ -240,7 +241,7 @@ export const Billing = () => {
                   },
                   {
                     label: 'Auth Messages',
-                    desc: 'CÃ³digos OTP',
+                    desc: 'Códigos OTP',
                     count: authMessages,
                     price: 'S/. 0.05/1000',
                     total: formatCurrency(authCost),
@@ -249,7 +250,7 @@ export const Billing = () => {
                     iconColor: 'accent-600'
                   }
                 ].map((item, i) => (
-                  <div key={i} className="group p-4 rounded-2xl border border-slate-100 dark:border-white/5/50 dark:bg-black/20 hover:bg-white dark:hover:bg-black hover:shadow-lg hover:border-accent-500/20 transition-all duration-300 flex justify-between items-center">
+                  <div key={i} className="group p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 dark:bg-slate-800/60 hover:bg-white dark:hover:bg-slate-800 hover:shadow-lg hover:border-accent-500/20 transition-all duration-300 flex justify-between items-center">
                     <div className="flex items-center gap-4">
                       <div className={`w-10 h-10 rounded-xl bg-slate-100 dark:bg-white/5 flex items-center justify-center`}>
                         <MessageSquare className={`w-5 h-5 text-${item.iconColor || 'slate-500'}`} />
@@ -279,20 +280,20 @@ export const Billing = () => {
               <div className="mt-4 p-5 bg-black dark:bg-white rounded-[1.5rem] flex items-center justify-between shadow-lg border border-white/5">
                 <div className="space-y-1">
                   <span className="text-[10px] font-black text-slate-500 dark:text-slate-500 uppercase tracking-[0.2em]">Total Meta API</span>
-                  <p className="text-xl font-black text-white dark:text-black tracking-tighter">Consumo de MensajerÃ­a</p>
+                  <p className="text-xl font-black text-white dark:text-black tracking-tighter">Consumo de Mensajería</p>
                 </div>
                 <div className="text-right">
                   <span className="text-3xl font-black text-white dark:text-black tracking-tighter">{formatCurrency(totalApiCost)}</span>
-                  <span className="text-accent-500 font-bold ml-2 text-sm">PEN</span>
+                  <span className={`text-accent-500 font-bold ml-2 ${LIST_SECONDARY}`}>PEN</span>
                 </div>
               </div>
             </div>
 
             <div className="space-y-3 flex flex-col">
-              <div className="bg-white dark:bg-dark-card rounded-[2rem] p-5 shadow-lg border border-gray-100 dark:border-gray-800/50">
+              <div className="bg-white dark:bg-slate-900/95 rounded-[2rem] p-5 shadow-lg border border-gray-100 dark:border-slate-700/60">
                 <h3 className="text-sm font-black text-slate-900 dark:text-white mb-4 uppercase tracking-widest flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-accent-500" />
-                  MÃ©todo de Pago
+                  Método de Pago
                 </h3>
                 <div className="p-4 bg-accent-500/5 dark:bg-accent-500/5 rounded-2xl border border-accent-500/20 dark:border-accent-500/20 space-y-3">
                   <div className="flex gap-3">
@@ -300,9 +301,9 @@ export const Billing = () => {
                       <CreditCard className="w-5 h-5 text-accent-500" />
                     </div>
                     <div className="space-y-1">
-                      <p className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-widest">FacturaciÃ³n Centralizada</p>
+                      <p className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-widest">Facturación Centralizada</p>
                       <p className="text-xs font-bold text-slate-500 dark:text-slate-400 leading-relaxed">
-                        Los cobros por mensajerÃ­a se gestionan desde Meta Business Manager. Nosotros solo procesamos tu suscripciÃ³n SaaS.
+                        Los cobros por mensajería se gestionan desde Meta Business Manager. Nosotros solo procesamos tu suscripción SaaS.
                       </p>
                     </div>
                   </div>
@@ -320,7 +321,7 @@ export const Billing = () => {
                     <span className="px-3 py-1 bg-white/10 backdrop-blur-md rounded-full text-[9px] font-black text-white uppercase tracking-[0.2em] border border-white/20">
                       PRO PLAN ACTIVE
                     </span>
-                    <h3 className="text-2xl font-black text-white tracking-tighter">SuscripciÃ³n SaaS</h3>
+                    <h3 className="text-2xl font-black text-white tracking-tighter">Suscripción SaaS</h3>
                   </div>
 
                   <div className="flex items-baseline gap-2">
@@ -331,14 +332,14 @@ export const Billing = () => {
                   <div className="space-y-3 pt-4 border-t border-white/10 flex-1 flex flex-col justify-end">
                     <div className="flex justify-between items-center">
                       <span className="text-slate-400 font-bold text-xs">Tiempo de Uso</span>
-                      <span className="text-white font-black text-sm">{estimatedUsageHours} horas ({estimatedUsageDays} dÃ­as)</span>
+                      <span className="text-white font-black text-sm">{estimatedUsageHours} horas ({estimatedUsageDays} días)</span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="text-slate-400 font-bold text-xs">DuraciÃ³n SuscripciÃ³n</span>
+                      <span className="text-slate-400 font-bold text-xs">Duración Suscripción</span>
                       <span className="text-white font-black text-sm">{subscriptionDuration}</span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="text-slate-400 font-bold text-xs">MensajerÃ­a Estimada</span>
+                      <span className="text-slate-400 font-bold text-xs">Mensajería Estimada</span>
                       <span className="text-white font-black text-sm">{formatCurrency(totalApiCost)}</span>
                     </div>
                     <div className="flex justify-between items-center bg-white/5 p-3 rounded-xl border border-white/10">

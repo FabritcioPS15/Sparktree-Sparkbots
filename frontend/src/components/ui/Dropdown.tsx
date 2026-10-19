@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import type { ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '../../utils/cn';
@@ -6,6 +7,7 @@ import { cn } from '../../utils/cn';
 export interface DropdownOption {
   value: string;
   label: string;
+  icon?: ComponentType<{ className?: string }>;
 }
 
 interface DropdownProps {
@@ -59,6 +61,7 @@ export const Dropdown = ({ value, onChange, options, placeholder, className }: D
   }, [open]);
 
   const selected = options.find(o => o.value === value);
+  const SelectedIcon = selected?.icon;
 
   return (
     <div className="relative">
@@ -72,6 +75,7 @@ export const Dropdown = ({ value, onChange, options, placeholder, className }: D
           className,
         )}
       >
+        {SelectedIcon && <SelectedIcon className="w-4 h-4 text-slate-400 shrink-0 mr-2" />}
         <span className="truncate flex-1">{selected ? selected.label : placeholder || 'Seleccionar'}</span>
         <ChevronDown className={cn("w-4 h-4 text-slate-400 shrink-0 transition-transform", open && 'rotate-180')} />
       </button>
@@ -82,21 +86,25 @@ export const Dropdown = ({ value, onChange, options, placeholder, className }: D
           style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width, zIndex: 9999 }}
           className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xl shadow-black/20 py-1 animate-in fade-in duration-100"
         >
-          {options.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => { onChange(opt.value); setOpen(false); }}
-              className={cn(
-                "w-full px-3.5 py-2.5 text-sm text-left transition-colors flex items-center gap-2",
-                opt.value === value
-                  ? 'text-accent-500 bg-accent-500/10 font-black'
-                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50 font-medium',
-              )}
-            >
-              {opt.label}
-            </button>
-          ))}
+          {options.map((opt) => {
+            const Icon = opt.icon;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => { onChange(opt.value); setOpen(false); }}
+                className={cn(
+                  "w-full px-3.5 py-2.5 text-sm text-left transition-colors flex items-center gap-2",
+                  opt.value === value
+                    ? 'text-accent-500 bg-accent-500/10 font-black'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50 font-medium',
+                )}
+              >
+                {Icon && <Icon className="w-4 h-4 shrink-0" />}
+                {opt.label}
+              </button>
+            );
+          })}
         </div>,
         document.body,
       )}

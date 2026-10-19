@@ -1,7 +1,9 @@
 import { Request, Response } from 'express';
 import crypto from 'crypto';
+import axios from 'axios';
 import { handleIncomingMessage } from '../bots/engine/flow-core';
 import { supabase } from '../../core/config/supabase';
+import { uploadChatMedia } from '../../shared/utils/chatMediaStorage';
 import WhatsAppService from '../integrations/whatsappService';
 
 /**
@@ -191,6 +193,64 @@ async function handleAccountUpdateEvent(value: any) {
 }
 
 /**
+ * Cloud API sends a media ID (not a public URL) in the webhook. Download it
+ * from Meta, upload to Supabase Storage and leave a `media` object in the
+ * payload so the inbox can render it instead of "Archivo no disponible".
+ */
+async function attachIncomingCloudMedia(
+  message: any,
+  mediaType: string,
+  organizationId: string,
+  accessToken?: string
+): Promise<void> {
+  const mediaObject = message?.[mediaType];
+  const mediaId = mediaObject?.id;
+  if (!mediaId || !accessToken) return;
+
+  try {
+    const metaResponse = await axios.get(`https://graph.facebook.com/v21.0/${mediaId}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 15000,
+    });
+
+    const downloadUrl = metaResponse.data?.url;
+    if (!downloadUrl) return;
+
+    const contentType = metaResponse.data?.mime_type || mediaObject?.mime_type ||
+      (mediaType === 'image' ? 'image/jpeg' :
+        mediaType === 'video' ? 'video/mp4' :
+          mediaType === 'audio' ? 'audio/ogg' : 'application/octet-stream');
+
+    const binaryResponse = await axios.get(downloadUrl, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      responseType: 'arraybuffer',
+      timeout: 30000,
+      maxContentLength: 25 * 1024 * 1024,
+    });
+
+    const publicUrl = await uploadChatMedia({
+      organizationId,
+      buffer: Buffer.from(binaryResponse.data),
+      contentType,
+      filename: mediaObject?.filename,
+      prefix: 'inbound',
+    });
+
+    if (publicUrl) {
+      message.media = {
+        type: mediaType,
+        url: publicUrl,
+        mimetype: contentType,
+        filename: mediaObject?.filename || null,
+        caption: mediaObject?.caption || null,
+      };
+    }
+  } catch (error: any) {
+    console.warn('[Webhook] Could not download incoming media:', error?.response?.data?.error?.message || error?.message || error);
+  }
+}
+
+/**
  * Process a single incoming message from the webhook payload
  */
 async function processIncomingMessage(message: any, changeValue: any) {
@@ -282,12 +342,13 @@ async function processIncomingMessage(message: any, changeValue: any) {
 
     let connectionMethod = organization.whatsapp_connection_method || 'qr';
     let platformConnectionId: string | null = null;
+    let platformConnectionConfig: any = null;
 
     // Detect Cloud API from platform_connections
     {
       const { data: platformConn } = await supabase
         .from('platform_connections')
-        .select('id')
+        .select('id, config')
         .eq('organization_id', organization.id)
         .eq('platform_type', 'whatsapp')
         .eq('platform_account_id', receivingPhoneId)
@@ -296,6 +357,7 @@ async function processIncomingMessage(message: any, changeValue: any) {
       if (platformConn) {
         connectionMethod = 'cloud';
         platformConnectionId = platformConn.id;
+        platformConnectionConfig = platformConn.config;
       }
     }
 
@@ -341,6 +403,22 @@ async function processIncomingMessage(message: any, changeValue: any) {
         console.log(`[Webhook] Duplicate message ${message.id} — skipping`);
         return;
       }
+    }
+
+    // Download Cloud media before serializing the payload, so `content`
+    // includes the public Supabase URL (image/video/audio/document).
+    const incomingMediaType = ['image', 'video', 'audio', 'document'].includes(message.type)
+      ? message.type
+      : null;
+    if (incomingMediaType) {
+      await attachIncomingCloudMedia(
+        message,
+        incomingMediaType,
+        organization.id,
+        platformConnectionConfig?.access_token ||
+          platformConnectionConfig?.accessToken ||
+          organization.whatsapp_access_token
+      );
     }
 
     // Normalize the message content/type so it passes the `messages.type` CHECK

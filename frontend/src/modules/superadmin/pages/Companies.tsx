@@ -13,6 +13,8 @@ import { ResponsiveList, ResponsiveColumn } from '../../../components/ui/Respons
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { Badge } from '../../../components/ui/Badge';
 import { Modal } from '../../../components/ui/Modal';
+import { KebabMenu } from '../../../components/ui/KebabMenu';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { getOrganizations, updateOrganizationPayment, updateOrganizationNotification } from '../../../services/api';
@@ -135,8 +137,8 @@ export const Companies = () => {
             {org.name?.charAt(0).toUpperCase()}
           </div>
           <div>
-            <div className="font-bold text-slate-900 dark:text-white text-sm">{org.name}</div>
-            <div className="text-[10px] text-slate-400 font-medium">{org.id?.slice(0, 8)}</div>
+            <div className={LIST_PRIMARY}>{org.name}</div>
+            <div className={`${LIST_SECONDARY} font-medium`}>{org.id?.slice(0, 8)}</div>
           </div>
         </div>
       )
@@ -281,9 +283,15 @@ export const Companies = () => {
             onRowClick={(org) => setSelectedCompany(org)}
             getId={(org) => org.id}
             actions={(org) => [
-              { icon: <LogIn className="w-4 h-4" />, label: 'Entrar como empresa', onClick: () => handleEnterCompany(org), tooltip: 'Entrar como empresa' },
-              { icon: <Eye className="w-4 h-4" />, label: 'Ver detalle', onClick: () => setSelectedCompany(org), tooltip: 'Ver detalle' },
-              { icon: <Bell className="w-4 h-4" />, label: 'Enviar notificación', onClick: () => { setSelectedCompany(org); setNotificationMsg(org.admin_notification || ''); setShowPopup(org.show_overdue_popup || false); setShowNotifyModal(true); }, tooltip: 'Enviar notificación' },
+              {
+                element: (
+                  <KebabMenu actions={[
+                    { label: 'Entrar como empresa', icon: <LogIn className="w-3.5 h-3.5" />, onClick: () => handleEnterCompany(org) },
+                    { label: 'Ver detalle', icon: <Eye className="w-3.5 h-3.5" />, onClick: () => setSelectedCompany(org) },
+                    { label: 'Enviar notificación', icon: <Bell className="w-3.5 h-3.5" />, onClick: () => { setSelectedCompany(org); setNotificationMsg(org.admin_notification || ''); setShowPopup(org.show_overdue_popup || false); setShowNotifyModal(true); } },
+                  ]} />
+                )
+              }
             ]}
             pagination={{ currentPage, totalPages: Math.ceil(filtered.length / 10), onPageChange: setCurrentPage }}
           />

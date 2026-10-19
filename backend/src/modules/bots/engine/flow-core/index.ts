@@ -2,6 +2,7 @@ import WhatsAppService from '../../../integrations/whatsappService';
 import { supabase } from '../../../../core/config/supabase';
 import axios from 'axios';
 import { executeRAGNode } from '../../../../automation/nodes/knowledge/rag.node';
+import { normalizeMessageType } from '../../../../shared/utils/messageType';
 
 const PHONE_VAR_KEYWORDS = ['telefono', 'phone', 'celular'];
 
@@ -67,6 +68,24 @@ export async function handleIncomingMessage(
 
   const contactJid = organizationConfig.senderJid || (contactData as any)?.custom_attributes?.whatsapp_jid;
 
+  // Si el bot está esperando un dato (capture) y el cliente responde con una
+  // ubicación, la convertimos a un enlace de Google Maps para que el flujo la
+  // capture en lugar de ignorarla.
+  if (
+    message.type === 'location' &&
+    message.location &&
+    String((contactData as any)?.bot_state || '').startsWith('capture_')
+  ) {
+    const { latitude, longitude, name, address } = message.location;
+    const label = [name, address].filter(Boolean).join(' - ');
+    const mapsUrl = `https://maps.google.com/?q=${latitude},${longitude}`;
+    message = {
+      ...message,
+      type: 'text',
+      text: { body: label ? `${label} - ${mapsUrl}` : mapsUrl },
+    };
+  }
+
   const saveOutgoingMessage = async (type: string, content: any, waResponse: any) => {
     if (organizationConfig.conversationId && organizationConfig.contactId) {
       const { error } = await supabase.from('messages').insert({
@@ -74,10 +93,10 @@ export async function handleIncomingMessage(
         conversation_id: organizationConfig.conversationId,
         contact_id: organizationConfig.contactId,
         direction: 'outbound',
-        type: type,
+        type: normalizeMessageType(type, typeof content === 'object' ? content?.type : undefined),
         content: typeof content === 'string' ? content : JSON.stringify(content),
         status: 'sent',
-        whatsapp_message_id: waResponse?.key?.id
+        whatsapp_message_id: waResponse?.key?.id || waResponse?.messages?.[0]?.id || null
       });
       if (error) console.error('[Flow Engine] Error saving outbound message:', error);
 

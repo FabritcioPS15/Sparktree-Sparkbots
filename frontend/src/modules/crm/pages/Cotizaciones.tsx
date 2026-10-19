@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Plus, FileText, Eye, Trash2, Send, Download, Copy, Edit3, X, Percent, Calendar, DollarSign, ClipboardList, ShoppingCart, History } from 'lucide-react';
+import { Plus, FileText, Eye, Trash2, Send, Download, Copy, Edit3, X, Percent, Calendar, DollarSign, ClipboardList, ShoppingCart, History, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { PageContainer } from '../../../components/layout/PageContainer';
@@ -10,6 +10,7 @@ import { Dropdown } from '../../../components/ui/Dropdown';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { TableCard } from '../../../components/ui/TableCard';
 import { KebabMenu } from '../../../components/ui/KebabMenu';
+import { LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Modal } from '../../../components/ui/Modal';
 import { CountBadge } from '../../../components/ui/CountBadge';
@@ -73,12 +74,12 @@ const initialQuotes: Quote[] = [
 ];
 
 const STATUS_OPTIONS = [
-  { value: 'all', label: 'Todos los estados' },
-  { value: 'draft', label: 'Borrador' },
-  { value: 'sent', label: 'Enviado' },
-  { value: 'accepted', label: 'Aceptado' },
-  { value: 'rejected', label: 'Rechazado' },
-  { value: 'expired', label: 'Vencido' },
+  { value: 'all', label: 'Todos los estados', icon: ListFilter },
+  { value: 'draft', label: 'Borrador', icon: FileText },
+  { value: 'sent', label: 'Enviado', icon: Send },
+  { value: 'accepted', label: 'Aceptado', icon: CheckCircle2 },
+  { value: 'rejected', label: 'Rechazado', icon: XCircle },
+  { value: 'expired', label: 'Vencido', icon: Calendar },
 ];
 
 const mapQuote = (row: any): Quote => ({
@@ -407,7 +408,7 @@ export const Cotizaciones = () => {
         <div className="flex flex-col sm:flex-row gap-3 mb-4">
           <SearchBar value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }} placeholder="Buscar por número, cliente o email..." />
           <div className="flex items-center gap-2 shrink-0">
-            <Dropdown value={filterStatus} onChange={(v) => { setFilterStatus(v); setCurrentPage(1); }} options={STATUS_OPTIONS.map(o => ({ value: o.value, label: o.label }))} />
+            <Dropdown value={filterStatus} onChange={(v) => { setFilterStatus(v); setCurrentPage(1); }} options={STATUS_OPTIONS.map(o => ({ value: o.value, label: o.label, icon: o.icon }))} />
             <ViewToggle value={viewMode} onChange={setViewMode} />
           </div>
         </div>
@@ -429,13 +430,13 @@ export const Cotizaciones = () => {
                     <StatusBadge status={q.status} size="sm" dot />
                   </div>
                   <h3 className="font-black text-slate-900 dark:text-white text-sm mb-1">{q.clientName}</h3>
-                  <p className="text-[10px] text-slate-400 font-mono mb-2">{q.number}</p>
+                  <p className={`${LIST_SECONDARY} font-mono mb-2`}>{q.number}</p>
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-xs text-slate-500">{q.items.length} items</span>
                     <span className="text-sm font-black text-accent-500">${fmt(total)}</span>
                   </div>
                   <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800/50">
-                    <span className="text-[10px] text-slate-400">Vence: {new Date(q.expiryDate).toLocaleDateString()}</span>
+                    <span className={LIST_SECONDARY}>Vence: {new Date(q.expiryDate).toLocaleDateString()}</span>
                     <div className="flex gap-1">
                       <button onClick={() => setShowDetailModal(q)} className="p-1.5 rounded-lg text-slate-400 hover:text-accent-500 hover:bg-accent-500/10 transition-all"><Eye className="w-3 h-3" /></button>
                       {q.status === 'draft' && <button onClick={() => handleSend(q)} className="p-1.5 rounded-lg text-slate-400 hover:text-accent-500 hover:bg-accent-500/10 transition-all"><Send className="w-3 h-3" /></button>}

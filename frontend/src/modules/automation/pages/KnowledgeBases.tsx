@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { getKnowledgeBases, createKnowledgeBase, deleteKnowledgeBase, getKnowledgeDocuments, addDocument, deleteDocument, ragQuery } from '../../../services/api';
 
@@ -166,7 +167,7 @@ export const KnowledgeBases = () => {
   return (
     <>
     <div className="flex flex-col md:flex-row h-full bg-slate-50 dark:bg-[#1a1a1a]">
-      <div className="w-full md:w-[420px] shrink-0 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-card flex flex-col">
+      <div className="w-full md:w-[420px] shrink-0 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900/95 flex flex-col">
         <div className="p-6 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
@@ -206,13 +207,13 @@ export const KnowledgeBases = () => {
               className={`w-full text-left p-4 rounded-2xl border transition-all ${
                 selectedBase?.id === base.id
                   ? 'bg-teal-50 dark:bg-teal-500/10 border-teal-200 dark:border-teal-800/50 shadow-sm'
-                  : 'bg-white dark:bg-white/5 border-slate-100 dark:border-slate-800 hover:border-teal-200 dark:hover:border-teal-800/50'
+                  : 'bg-white dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700/60 hover:border-teal-200 dark:hover:border-teal-700/60'
               }`}>
               <div className="flex items-start justify-between">
                 <div className="min-w-0 flex-1">
-                  <h3 className="font-black text-sm text-slate-900 dark:text-white truncate">{base.name}</h3>
+                  <h3 className={`${LIST_PRIMARY} truncate`}>{base.name}</h3>
                   {base.description && (
-                    <p className="text-[10px] text-slate-400 mt-1 line-clamp-2">{base.description}</p>
+                    <p className={`${LIST_SECONDARY} mt-1 line-clamp-2`}>{base.description}</p>
                   )}
                 </div>
                 <button onClick={e => { e.stopPropagation(); setDeleteTarget(base.id); }}
@@ -229,7 +230,7 @@ export const KnowledgeBases = () => {
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col bg-white dark:bg-dark-card">
+      <div className="flex-1 flex flex-col bg-white dark:bg-slate-900/95">
         {selectedBase ? (
           <>
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800">
@@ -283,13 +284,13 @@ export const KnowledgeBases = () => {
                                <Upload className="w-3.5 h-3.5 text-amber-500" />}
                             </div>
                             <div className="min-w-0">
-                              <p className="font-bold text-sm text-slate-900 dark:text-white truncate">{doc.title}</p>
+                              <p className={`${LIST_PRIMARY} truncate`}>{doc.title}</p>
                               <div className="flex items-center gap-2 mt-0.5">
                                 <span className={`text-[8px] font-black uppercase tracking-widest ${
                                   doc.status === 'ready' ? 'text-emerald-500' :
                                   doc.status === 'processing' ? 'text-amber-500' : 'text-red-500'
                                 }`}>{doc.status}</span>
-                                <span className="text-[8px] text-slate-400">{doc.chunkCount || 0} chunks</span>
+                                <span className={LIST_SECONDARY}>{doc.chunkCount || 0} chunks</span>
                               </div>
                             </div>
                           </div>

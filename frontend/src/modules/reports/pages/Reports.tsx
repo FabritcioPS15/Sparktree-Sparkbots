@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { TbReportSearch } from "react-icons/tb";
-import { BarChart3, TrendingUp, FileText, Filter, Calendar, Plus } from 'lucide-react';
+import { BarChart3, TrendingUp, FileText, Filter, Calendar, Plus, CalendarDays, CalendarRange, CalendarCheck } from 'lucide-react';
 
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
@@ -46,10 +46,10 @@ export const Reports = () => {
   ];
 
   const periods = [
-    { value: 'week', label: 'Última semana' },
-    { value: 'month', label: 'Último mes' },
-    { value: 'quarter', label: 'Último trimestre' },
-    { value: 'year', label: 'Último año' }
+    { value: 'week', label: 'Última semana', icon: CalendarDays },
+    { value: 'month', label: 'Último mes', icon: Calendar },
+    { value: 'quarter', label: 'Último trimestre', icon: CalendarRange },
+    { value: 'year', label: 'Último año', icon: CalendarCheck }
   ];
 
   return (

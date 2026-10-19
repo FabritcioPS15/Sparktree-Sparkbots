@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Brain, Check, X, Eye, EyeOff, Trash2, RefreshCw, AlertTriangle, Settings2 } from 'lucide-react';
+import { Brain, Check, X, Eye, EyeOff, Trash2, RefreshCw, AlertTriangle, Settings2, Server } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { SiOpenai, SiAnthropic } from 'react-icons/si';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -10,7 +10,7 @@ import { CountBadge } from '../../../components/ui/CountBadge';
 import { cn } from '../../../utils/cn';
 import { Dropdown } from '../../../components/ui/Dropdown';
 
-type LLMProvider = 'openai' | 'anthropic' | 'llama';
+type LLMProvider = 'openai' | 'anthropic' | 'llama' | 'local';
 
 interface ProviderState {
   provider: LLMProvider;
@@ -31,6 +31,14 @@ const LLAMA_PLATFORMS: Record<string, { baseUrl: string; models: string[] }> = {
   perplexity: { baseUrl: 'https://api.perplexity.ai', models: ['llama-3.1-sonar-huge-128k', 'llama-3.1-sonar-large-128k'] },
   replicate: { baseUrl: 'https://api.replicate.com/v1', models: ['meta/meta-llama-3.3-70b-instruct'] },
   custom: { baseUrl: '', models: ['llama-3.3-70b', 'llama-3.1-8b', 'llama-3.1-70b', 'llama-3.1-405b', 'codellama-34b'] },
+};
+
+const LOCAL_SERVERS: Record<string, { baseUrl: string; models: string[] }> = {
+  ollama: { baseUrl: 'http://localhost:11434/v1', models: ['llama3.3', 'llama3.1', 'qwen2.5', 'mistral', 'codellama', 'phi3'] },
+  lmstudio: { baseUrl: 'http://localhost:1234/v1', models: ['local-model'] },
+  llamacpp: { baseUrl: 'http://localhost:8080/v1', models: ['local-model'] },
+  vllm: { baseUrl: 'http://localhost:8000/v1', models: ['local-model'] },
+  custom: { baseUrl: '', models: ['local-model'] },
 };
 
 const ALL_LLAMA_MODELS = [
@@ -66,6 +74,13 @@ const providerMeta: Record<LLMProvider, {
     shadow: 'shadow-purple-500/20',
     models: ALL_LLAMA_MODELS,
   },
+  local: {
+    name: 'IA Local',
+    icon: Server,
+    gradient: 'from-sky-500 to-indigo-600',
+    shadow: 'shadow-sky-500/20',
+    models: LOCAL_SERVERS.ollama.models,
+  },
 };
 
 const LS_KEY = 'sparkbot_ai_providers';
@@ -78,10 +93,10 @@ const loadSaved = (): Record<string, ProviderState> => {
 };
 
 const defaultModelFor = (p: LLMProvider) =>
-  p === 'openai' ? 'gpt-4o' : p === 'anthropic' ? 'claude-3-sonnet' : 'llama-3.3-70b';
+  p === 'openai' ? 'gpt-4o' : p === 'anthropic' ? 'claude-3-sonnet' : p === 'local' ? 'llama3.3' : 'llama-3.3-70b';
 
 const defaultBaseUrlFor = (p: LLMProvider) =>
-  p === 'openai' ? 'https://api.openai.com/v1' : p === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.groq.com/openai/v1';
+  p === 'openai' ? 'https://api.openai.com/v1' : p === 'anthropic' ? 'https://api.anthropic.com/v1' : p === 'local' ? 'http://localhost:11434/v1' : 'https://api.groq.com/openai/v1';
 
 const initialProvider = (provider: LLMProvider): ProviderState => ({
   provider,
@@ -102,6 +117,7 @@ export const AIProviderSettings = () => {
     openai: saved.openai || initialProvider('openai'),
     anthropic: saved.anthropic || initialProvider('anthropic'),
     llama: saved.llama || initialProvider('llama'),
+    local: saved.local || initialProvider('local'),
   }));
   const [editing, setEditing] = useState<LLMProvider | null>(null);
   const [showKey, setShowKey] = useState<Record<string, boolean>>({});
@@ -129,8 +145,13 @@ export const AIProviderSettings = () => {
     setSaving(provider);
     setGlobalError('');
     const p = providers[provider];
-    if (!p.apiKey.trim()) {
+    if (provider !== 'local' && !p.apiKey.trim()) {
       setGlobalError(`La API Key de ${providerMeta[provider].name} es requerida.`);
+      setSaving(null);
+      return;
+    }
+    if (!p.baseUrl.trim()) {
+      setGlobalError(`La Base URL de ${providerMeta[provider].name} es requerida.`);
       setSaving(null);
       return;
     }
@@ -199,7 +220,7 @@ export const AIProviderSettings = () => {
       />
 
       <PageBody scrollable={true}>
-        <div className="max-w-4xl mx-auto space-y-6">
+        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm p-6 space-y-6">
 
           {globalError && (
             <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-start gap-3">
@@ -215,7 +236,7 @@ export const AIProviderSettings = () => {
             <div>
               <p className="text-xs font-bold text-slate-900 dark:text-white mb-1">Configuración de Proveedores LLM</p>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Conecta OpenAI o Anthropic para usar LLMs. API Keys cifradas y exclusivas para tu tenant.
+                Conecta OpenAI, Anthropic, Llama o tu propia IA local (Ollama, LM Studio, llama.cpp) para potenciar tus flujos. Las credenciales se cifran y son exclusivas de tu organización.
               </p>
             </div>
           </div>
@@ -226,9 +247,14 @@ export const AIProviderSettings = () => {
               const prov = providers[key];
               const isEditing = editing === key;
               const Icon = meta.icon;
+              const isLocal = key === 'local';
+              const platforms = isLocal ? LOCAL_SERVERS : key === 'llama' ? LLAMA_PLATFORMS : null;
+              const currentPlatform = platforms
+                ? Object.keys(platforms).find(pk => platforms[pk].baseUrl === prov.baseUrl) || Object.keys(platforms)[0]
+                : '';
 
               return (
-                <div key={key} className="bg-white dark:bg-dark-card rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div key={key} className="group bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 shadow-sm overflow-hidden transition-all duration-300 hover:border-accent-500/40 hover:shadow-lg hover:shadow-accent-500/5">
                   <div className={`p-5 bg-gradient-to-r ${meta.gradient} flex items-center gap-4`}>
                     <div className="w-12 h-12 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center shadow-lg">
                       <Icon className="w-6 h-6 text-white" />
@@ -265,9 +291,9 @@ export const AIProviderSettings = () => {
                             <p className="text-sm font-bold text-slate-900 dark:text-white">{prov.defaultModel}</p>
                           </div>
                           <div className="p-3 bg-slate-50 dark:bg-slate-800/30 rounded-xl border border-slate-100 dark:border-slate-700/30">
-                            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">API Key</p>
-                            <p className="text-sm font-bold text-slate-900 dark:text-white font-mono">
-                              {'•'.repeat(20)}{prov.apiKey.slice(-4)}
+                            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">{isLocal ? 'Servidor' : 'API Key'}</p>
+                            <p className="text-sm font-bold text-slate-900 dark:text-white font-mono truncate">
+                              {isLocal ? (prov.baseUrl || 'localhost') : `${'•'.repeat(20)}${prov.apiKey.slice(-4)}`}
                             </p>
                           </div>
                         </div>
@@ -301,14 +327,14 @@ export const AIProviderSettings = () => {
                       <>
                         <div>
                           <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
-                            API Key <span className="text-red-400">*</span>
+                            API Key {isLocal ? <span className="text-slate-400 normal-case tracking-normal">(opcional)</span> : <span className="text-red-400">*</span>}
                           </label>
                           <div className="relative">
                             <input
                               type={showKey[key] ? 'text' : 'password'}
                               value={prov.apiKey}
                               onChange={e => updateProvider(key, { apiKey: e.target.value })}
-                              placeholder={key === 'openai' ? 'sk-...' : 'sk-ant-...'}
+                              placeholder={key === 'openai' ? 'sk-...' : key === 'anthropic' ? 'sk-ant-...' : isLocal ? 'No requerida en servidores locales' : 'Clave del proveedor'}
                               className="w-full h-10 pl-3.5 pr-10 bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all placeholder:text-slate-400 font-mono"
                             />
                             <button onClick={() => setShowKey(prev => ({ ...prev, [key]: !prev[key] }))}
@@ -318,18 +344,24 @@ export const AIProviderSettings = () => {
                           </div>
                         </div>
 
-                        {key === 'llama' && (
+                        {platforms && (
                           <div>
                             <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
-                              Plataforma
+                              {isLocal ? 'Servidor Local' : 'Plataforma'}
                             </label>
                             <Dropdown
-                              value="groq"
+                              value={currentPlatform}
                               onChange={v => {
-                                const plat = LLAMA_PLATFORMS[v];
+                                const plat = platforms[v];
                                 if (plat) updateProvider(key, { baseUrl: plat.baseUrl, defaultModel: plat.models[0] });
                               }}
-                              options={[
+                              options={isLocal ? [
+                                { value: 'ollama', label: 'Ollama (localhost:11434)' },
+                                { value: 'lmstudio', label: 'LM Studio (localhost:1234)' },
+                                { value: 'llamacpp', label: 'llama.cpp (localhost:8080)' },
+                                { value: 'vllm', label: 'vLLM (localhost:8000)' },
+                                { value: 'custom', label: 'Otro servidor (URL propia)' },
+                              ] : [
                                 { value: 'groq', label: 'Groq (rápido, free tier)' },
                                 { value: 'together', label: 'Together AI' },
                                 { value: 'ollama', label: 'Ollama (local)' },
@@ -338,6 +370,11 @@ export const AIProviderSettings = () => {
                                 { value: 'custom', label: 'Custom (URL propia)' },
                               ]}
                             />
+                            {isLocal && (
+                              <p className="text-[10px] text-slate-400 mt-1.5">
+                                Expón tu servidor con un endpoint compatible con OpenAI. No requiere API Key.
+                              </p>
+                            )}
                           </div>
                         )}
 
@@ -349,7 +386,7 @@ export const AIProviderSettings = () => {
                             <Dropdown
                               value={prov.defaultModel}
                               onChange={v => updateProvider(key, { defaultModel: v })}
-                              options={meta.models.map(m => ({ value: m, label: m }))}
+                              options={(isLocal && platforms && platforms[currentPlatform] ? platforms[currentPlatform].models : meta.models).map(m => ({ value: m, label: m }))}
                             />
                           </div>
                           <div>

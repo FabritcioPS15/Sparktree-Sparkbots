@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Edit, Trash2, Users } from 'lucide-react';
+import { Plus, Edit, Trash2, Users, ListFilter, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -10,6 +10,7 @@ import { PageBody } from '../../../components/layout/PageBody';
 import { DataTable } from '../../../components/ui/DataTable';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Dropdown } from '../../../components/ui/Dropdown';
+import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { Modal } from '../../../components/ui/Modal';
 import { useNotifications } from '../../../contexts/NotificationContext';
 
@@ -46,10 +47,10 @@ export const Agents = () => {
     { key: 'conversations', header: 'Conversaciones' },
     { key: 'avgResponseTime', header: 'Tiempo Prom.' },
     { key: 'actions', header: 'Acciones', className: 'text-center', render: () => (
-      <div className="flex gap-2">
-        <button className="p-1.5 rounded-lg text-slate-400 hover:text-accent-500 hover:bg-accent-500/10 transition-all"><Edit className="w-4 h-4" /></button>
-        <button className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition-all"><Trash2 className="w-4 h-4" /></button>
-      </div>
+      <KebabMenu actions={[
+        { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => { } },
+        { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => { }, variant: 'danger' },
+      ]} />
     )},
   ];
 
@@ -73,17 +74,17 @@ export const Agents = () => {
         }
       />
       <PageBody>
-        <div className="bg-white dark:bg-dark-card rounded-xl border border-slate-100 dark:border-slate-800/50 shadow-sm overflow-hidden p-6">
+        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
           <div className="flex items-center gap-3 mb-4">
             <SearchBar value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }} placeholder="Buscar agentes..." className="flex-1" />
             <Dropdown
               value={filterStatus}
               onChange={(v) => { setFilterStatus(v); setCurrentPage(1); }}
               options={[
-                { value: 'all', label: 'Todos los estados' },
-                { value: 'available', label: 'Disponible' },
-                { value: 'busy', label: 'Ocupado' },
-                { value: 'offline', label: 'Desconectado' },
+                { value: 'all', label: 'Todos los estados', icon: ListFilter },
+                { value: 'available', label: 'Disponible', icon: CheckCircle2 },
+                { value: 'busy', label: 'Ocupado', icon: Clock },
+                { value: 'offline', label: 'Desconectado', icon: XCircle },
               ]}
             />
             <ViewToggle value={viewMode} onChange={setViewMode} />
@@ -92,7 +93,7 @@ export const Agents = () => {
           {viewMode === 'grid' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {filtered.map((agent) => (
-                <div key={agent.id} className="group bg-slate-50 dark:bg-black/30 rounded-2xl p-5 border border-slate-100 dark:border-slate-800/50 hover:shadow-lg hover:-translate-y-1 transition-all duration-300">
+                <div key={agent.id} className="group bg-white dark:bg-slate-800/60 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/60 hover:border-accent-500/40 hover:shadow-lg hover:shadow-accent-500/5 transition-all">
                   <div className="flex items-start justify-between mb-4">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 bg-accent-500/10 rounded-xl flex items-center justify-center text-accent-500 font-black text-sm">
@@ -107,15 +108,17 @@ export const Agents = () => {
                   </div>
                   <div className="grid grid-cols-3 gap-2 text-center mb-4">
                     {[['Carga', `${agent.workload}%`], ['Convs', String(agent.conversations)], ['Resp.', agent.avgResponseTime]].map(([label, val]) => (
-                      <div key={label} className="bg-white dark:bg-black/40 rounded-xl py-2">
+                      <div key={label} className="bg-white dark:bg-slate-900/40 rounded-xl py-2">
                         <p className="text-xs font-black text-slate-900 dark:text-white">{val}</p>
                         <p className="text-[9px] text-slate-400 uppercase tracking-wider">{label}</p>
                       </div>
                     ))}
                   </div>
                   <div className="flex items-center justify-end gap-1">
-                    <button className="p-1.5 rounded-lg text-slate-400 hover:text-accent-500 hover:bg-accent-500/10 transition-all"><Edit className="w-3.5 h-3.5" /></button>
-                    <button className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition-all"><Trash2 className="w-3.5 h-3.5" /></button>
+                    <KebabMenu actions={[
+                      { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => { } },
+                      { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => { }, variant: 'danger' },
+                    ]} />
                   </div>
                 </div>
               ))}
