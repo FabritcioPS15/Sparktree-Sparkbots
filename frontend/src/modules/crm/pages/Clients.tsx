@@ -314,6 +314,7 @@ export const Clients = () => {
     const normalizedChannel = String(channel).toLowerCase().trim();
     const channelMapping: Record<string, string> = {
       'whatsapp': 'whatsapp',
+      'whatsapp_cloud': 'whatsapp',
       'wa': 'whatsapp',
       'wsp': 'whatsapp',
       'instagram': 'instagram',
@@ -350,9 +351,13 @@ export const Clients = () => {
 
     let matchesState = true;
     if (filterState === 'human') {
-      matchesState = user.bot_state === 'handoff';
+      matchesState = user.bot_state === 'handoff' || user.bot_state === 'human';
     } else if (filterState === 'bot') {
-      matchesState = user.bot_state !== 'handoff';
+      matchesState = user.bot_state === 'active' || user.bot_state === 'bot';
+    } else if (filterState === 'pending') {
+      matchesState = user.bot_state === 'pending' || user.bot_state === 'waiting';
+    } else if (filterState === 'inactive') {
+      matchesState = user.bot_state === 'inactive' || user.bot_state === 'closed';
     }
 
     return Boolean(matchesSearch && matchesChannel && matchesAgent && matchesState);
@@ -467,9 +472,17 @@ export const Clients = () => {
                 {prefix && <span className="font-bold text-accent-500 text-sm">{prefix}</span>}
                 <span className={LIST_PRIMARY}>{displayNumber}</span>
               </div>
-              <span className="text-xs text-accent-500 flex items-center gap-1 mt-1 font-medium">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const conversationId = user.conversation_id || user.id;
+                  navigate(`/conversations?conversationId=${conversationId}`);
+                }}
+                className="text-xs text-accent-500 flex items-center gap-1 mt-1 font-medium hover:text-accent-600 transition-colors"
+              >
                 <MessageSquare className="w-3 h-3" /> Ir al chat
-              </span>
+              </button>
             </div>
           </div>
         );
@@ -479,22 +492,32 @@ export const Clients = () => {
       key: 'attendedBy',
       header: 'Estado',
       mobilePriority: 'high',
-      render: (_: any, user: any) => (
-        <div className="flex items-center gap-2">
-          {user.bot_state === 'handoff' ? (
-            <div className="flex items-center gap-1.5 px-2 py-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-lg text-xs font-bold">
-              <UserCheck className="w-3.5 h-3.5" />
-              <span>Humano</span>
+      render: (_: any, user: any) => {
+        const botState = user.bot_state || user.status || 'active';
+
+        const stateConfig: Record<string, { label: string; color: string; icon: any }> = {
+          'handoff': { label: 'Humano', color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20', icon: UserCheck },
+          'human': { label: 'Humano', color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20', icon: UserCheck },
+          'pending': { label: 'Espera', color: 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20', icon: MessageCircle },
+          'waiting': { label: 'Espera', color: 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20', icon: MessageCircle },
+          'active': { label: 'Activo', color: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20', icon: Cpu },
+          'bot': { label: 'Bot', color: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20', icon: Cpu },
+          'inactive': { label: 'Inactivo', color: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20', icon: UserX },
+          'closed': { label: 'Cerrado', color: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20', icon: UserX },
+        };
+
+        const config = stateConfig[botState] || stateConfig['active'];
+        const Icon = config.icon;
+
+        return (
+          <div className="flex items-center gap-2">
+            <div className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-bold border ${config.color}`}>
+              <Icon className="w-3.5 h-3.5" />
+              <span>{config.label}</span>
             </div>
-          ) : (
-            <div className="flex items-center gap-1.5 px-2 py-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-lg text-xs font-bold">
-              <Cpu className="w-3.5 h-3.5" />
-              <span>Bot</span>
-            </div>
-          )}
-          <span className={`${LIST_SECONDARY} font-medium`}>{user.bot_state || 'main_menu'}</span>
-        </div>
-      )
+          </div>
+        );
+      }
     },
     {
       key: 'channels',
@@ -503,7 +526,7 @@ export const Clients = () => {
       render: (_: any, user: any) => {
         const channel = detectChannel(user);
         return channel ? (
-          <div className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold uppercase border ${getChannelColor(channel)}`}>
+          <div className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-bold uppercase border ${getChannelColor(channel)}`}>
             {getChannelIcon(channel)}
             <span>{channel}</span>
           </div>
@@ -545,13 +568,23 @@ export const Clients = () => {
       render: (_: any, user: any) => {
         const channel = detectChannel(user);
 
+        const displayName = user.profile_name || user.name || user.custom_attributes?.name || '';
+
+        if (displayName) {
+          return (
+            <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300 text-sm justify-center">
+              <span className="font-medium truncate max-w-[160px]">{displayName}</span>
+            </div>
+          );
+        }
+
         if (isWhatsAppChannel(channel)) {
           const rawPhone = user.phone_number || user.custom_attributes?.real_phone_number || '';
           const { prefix, number } = formatPhoneNumber(rawPhone);
           return (
-            <div className="flex items-center justify-end gap-2 text-slate-600 dark:text-slate-300 text-sm">
-              {prefix && <span className="font-bold text-accent-500 text-sm">{prefix}</span>}
-              <span className="font-medium">{number || rawPhone || 'Sin número'}</span>
+            <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300 text-sm justify-center">
+              {prefix && <span className="font-bold text-accent-500 text-sm shrink-0">{prefix}</span>}
+              <span className="font-medium truncate max-w-[160px]">{number || rawPhone || 'Sin número'}</span>
             </div>
           );
         }
@@ -559,10 +592,10 @@ export const Clients = () => {
         const username = getClientUsername(user);
         const display = username
           ? `@${String(username).replace(/^@/, '')}`
-          : (user.profile_name || 'Sin usuario');
+          : 'Sin usuario';
 
         return (
-          <div className="flex items-center justify-end gap-2 text-slate-600 dark:text-slate-300 text-sm">
+          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300 text-sm justify-center">
             <span className="font-medium truncate max-w-[160px]">{display}</span>
           </div>
         );
@@ -620,15 +653,19 @@ export const Clients = () => {
               <Dropdown
                 value={filterState}
                 onChange={(v) => { setFilterState(v); setCurrentPage(1); }}
+                className="w-48"
                 options={[
                   { value: 'all', label: 'Todos los Estados', icon: ListFilter },
-                  { value: 'human', label: 'Humano (Handoff)', icon: User },
-                  { value: 'bot', label: 'Bot (Automático)', icon: Cpu },
+                  { value: 'human', label: 'Humano', icon: User },
+                  { value: 'bot', label: 'Bot', icon: Cpu },
+                  { value: 'pending', label: 'En Espera', icon: MessageCircle },
+                  { value: 'inactive', label: 'Inactivo', icon: UserX },
                 ]}
               />
               <Dropdown
                 value={filterChannel}
                 onChange={(v) => { setFilterChannel(v); setCurrentPage(1); }}
+                className="w-48"
                 options={[
                   { value: 'all', label: 'Todos los Canales', icon: ListFilter },
                   { value: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
@@ -646,7 +683,10 @@ export const Clients = () => {
             <ResponsiveList
               columns={responsiveColumns}
               data={paginatedUsers}
-              onRowClick={() => navigate('/conversations')}
+              onRowClick={(user) => {
+                const conversationId = user.conversation_id || user.id;
+                navigate(`/conversations?conversationId=${conversationId}`);
+              }}
               onRowSelect={(user) => toggleSelect(user.id, { stopPropagation: () => { } } as any)}
               selectedIds={selectedIds}
               getId={(user) => user.id}
@@ -654,13 +694,20 @@ export const Clients = () => {
                 {
                   icon: <Eye className="w-4 h-4" />,
                   label: 'Ver Chat',
-                  onClick: (e) => { e.stopPropagation(); navigate('/conversations'); },
+                  onClick: (e) => {
+                    e.stopPropagation();
+                    const conversationId = user.conversation_id || user.id;
+                    navigate(`/conversations?conversationId=${conversationId}`);
+                  },
                   tooltip: 'Ver Chat'
                 },
                 {
                   element: (
                     <ClientActionsDropdown
-                      onViewChat={() => navigate('/conversations')}
+                      onViewChat={() => {
+                        const conversationId = user.conversation_id || user.id;
+                        navigate(`/conversations?conversationId=${conversationId}`);
+                      }}
                       onAssignAgent={() => {
                         setSelectedAgentForAssign(user.assigned_to || user.assigned_agent?.id || '');
                         setAssignModalUser(user);

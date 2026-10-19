@@ -1,10 +1,10 @@
 ﻿import { useState, useEffect, useRef, useMemo } from 'react';
 import type { CSSProperties } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getConversations, getConversationMessages, deleteConversation, deleteUser, getCatalogs, getTeamUsers, assignAgentToConversation } from '../../../services/api';
 import api from '../../../services/api';
 import {
-  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation
+  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, Clock
 } from 'lucide-react';
 import { TbMessages, TbMessageCirclePlus, TbPlugConnected } from "react-icons/tb";
 
@@ -244,6 +244,7 @@ export const Conversations = () => {
   const { theme } = useTheme();
   const { accentRgb } = useCustomization();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [allConversations, setAllConversations] = useState<any[]>([]);
   const [selectedConv, setSelectedConv] = useState<any | null>(null);
@@ -261,8 +262,6 @@ export const Conversations = () => {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isChatMenuOpen, setIsChatMenuOpen] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 8;
 
   // Catalog integration state
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
@@ -284,6 +283,33 @@ export const Conversations = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Auto-hide scrollbar after 3 seconds of inactivity
+  useEffect(() => {
+    const handleScroll = () => {
+      setIsScrolling(true);
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current);
+      }
+      scrollTimeoutRef.current = setTimeout(() => {
+        setIsScrolling(false);
+      }, 3000);
+    };
+
+    const scrollContainers = document.querySelectorAll('.custom-scrollbar');
+    scrollContainers.forEach(container => {
+      container.addEventListener('scroll', handleScroll);
+    });
+
+    return () => {
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current);
+      }
+      scrollContainers.forEach(container => {
+        container.removeEventListener('scroll', handleScroll);
+      });
+    };
+  }, []);
+
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const lastMessagesLength = useRef(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -291,6 +317,8 @@ export const Conversations = () => {
   const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingStartedAtRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [isScrolling, setIsScrolling] = useState(false);
 
   // Voice recording state
   const [isRecording, setIsRecording] = useState(false);
@@ -326,11 +354,6 @@ export const Conversations = () => {
   const selectedConnection = useMemo(
     () => whatsappConnections.find(c => c.id === selectedConnectionId),
     [whatsappConnections, selectedConnectionId]
-  );
-
-  const connectedWaCount = useMemo(
-    () => whatsappConnections.filter(c => c.status === 'connected' || c.status === 'active').length,
-    [whatsappConnections]
   );
 
   useEffect(() => {
@@ -560,8 +583,10 @@ export const Conversations = () => {
       const term = searchTerm.toLowerCase();
       filtered = filtered.filter(conv => {
         const realPhone = getRealPhoneNumber(conv.contactId);
+        const lastMessage = conv.lastMessageContent || conv.lastMessage || '';
         return (conv.contactId?.name || '').toLowerCase().includes(term) ||
-          (realPhone || '').includes(term);
+          (realPhone || '').includes(term) ||
+          lastMessage.toLowerCase().includes(term);
       });
     }
 
@@ -641,6 +666,27 @@ export const Conversations = () => {
     }
   }, [id, conversations]);
 
+  useEffect(() => {
+    const conversationId = searchParams.get('conversationId');
+    if (conversationId && allConversations.length > 0) {
+      const conv = allConversations.find(c => c._id === conversationId || c.id === conversationId);
+      if (conv) {
+        setSelectedConv(conv);
+        setShowMobileChat(true);
+        searchParams.delete('conversationId');
+        navigate('/conversations', { replace: true });
+      } else {
+        addNotification({
+          type: 'error',
+          title: 'Conversación no encontrada',
+          message: 'No se encontró un chat activo para este cliente.'
+        });
+        searchParams.delete('conversationId');
+        navigate('/conversations', { replace: true });
+      }
+    }
+  }, [searchParams, allConversations, navigate, addNotification]);
+
   const loadWhatsAppConnections = async () => {
     try {
       const [mwRes, platRes] = await Promise.allSettled([
@@ -696,12 +742,6 @@ export const Conversations = () => {
       .then(agents => setSystemAgents(Array.isArray(agents) ? agents : []))
       .catch(err => console.error('Error fetching team agents:', err));
   }, []);
-
-  const totalPages = useMemo(() => Math.ceil(conversations.length / itemsPerPage), [conversations.length]);
-  const paginatedConversations = useMemo(() => conversations.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
-  ), [conversations, currentPage]);
 
   const lastMessagesHash = useRef<string>('');
 
@@ -1403,7 +1443,20 @@ export const Conversations = () => {
     };
   };
 
-  const getConversationPreview = (content: any): { text: string; kind: 'text' | 'image' | 'video' | 'audio' | 'document' | 'location' | 'empty' } => {
+  const getConversationPreview = (content: any): { text: string; kind: 'text' | 'image' | 'video' | 'audio' | 'document' | 'location' | 'empty' | 'buttons' } => {
+    // Check for buttons/options first
+    try {
+      const parsed = typeof content === 'string' ? JSON.parse(content) : content;
+      if (parsed?.buttons && Array.isArray(parsed.buttons) && parsed.buttons.length > 0) {
+        return { text: 'Opciones', kind: 'buttons' };
+      }
+      if (parsed?.buttonMapping && Object.keys(parsed.buttonMapping).length > 0) {
+        return { text: 'Opciones', kind: 'buttons' };
+      }
+    } catch (e) {
+      // If parsing fails, continue with other checks
+    }
+
     const media = getMessageMedia(content);
     const labels: Record<string, string> = { image: 'Foto', video: 'Video', audio: 'Audio', document: 'Documento' };
     if (media) {
@@ -1966,7 +2019,7 @@ export const Conversations = () => {
                     ].map(f => (
                       <button
                         key={f.id}
-                        onClick={() => { setFilterStatus(f.id); setCurrentPage(1); }}
+                        onClick={() => { setFilterStatus(f.id); }}
                         className={`w-full flex items-center gap-2 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest transition-all ${filterStatus === f.id ? 'text-accent-500 bg-accent-500/5' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5'}`}
                       >
                         <f.icon className="w-3 h-3" />
@@ -1977,7 +2030,7 @@ export const Conversations = () => {
                       <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Canal</p>
                       {filterChannels.length > 0 && (
                         <button
-                          onClick={() => { setFilterChannels([]); setCurrentPage(1); }}
+                          onClick={() => { setFilterChannels([]); }}
                           className="text-[8px] font-black uppercase tracking-widest text-accent-500 hover:underline"
                         >
                           Limpiar
@@ -1985,7 +2038,7 @@ export const Conversations = () => {
                       )}
                     </div>
                     <button
-                      onClick={() => { setFilterChannels([]); setCurrentPage(1); }}
+                      onClick={() => { setFilterChannels([]); }}
                       className={`w-full flex items-center gap-2 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest transition-all ${filterChannels.length === 0 ? 'text-accent-500 bg-accent-500/5' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5'}`}
                     >
                       <MessageCircle className="w-3 h-3" />
@@ -2004,7 +2057,6 @@ export const Conversations = () => {
                           key={f.id}
                           onClick={() => {
                             setFilterChannels(prev => prev.includes(f.id) ? prev.filter(c => c !== f.id) : [...prev, f.id]);
-                            setCurrentPage(1);
                           }}
                           className={`w-full flex items-center gap-2 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest transition-all ${active ? 'text-accent-500 bg-accent-500/5' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5'}`}
                         >
@@ -2031,23 +2083,39 @@ export const Conversations = () => {
             </div>
             <input
               type="text"
-              placeholder="Buscar conversación..."
+              placeholder="Buscar por nombre, teléfono o mensaje..."
               className="w-full h-10 pl-10 pr-4 bg-gray-50/50 dark:bg-white/5 border border-gray-200 dark:border-white/10 focus:border-accent-500/50 focus:bg-white focus:ring-4 focus:ring-accent-500/10 rounded-xl outline-none text-[13px] text-gray-900 dark:text-white placeholder:text-gray-400 transition-all font-bold shadow-sm"
               value={searchTerm}
-              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+              onChange={(e) => { setSearchTerm(e.target.value); }}
             />
           </div>
         </div>
 
         {/* Chat Items List */}
-        <div className="flex-1 overflow-y-auto px-2 md:px-3 pb-4 space-y-1 custom-scrollbar">
-          {paginatedConversations.map((conv) => {
+        <div className={`flex-1 overflow-y-auto px-2 md:px-3 pb-4 space-y-1 custom-scrollbar ${!isScrolling ? 'hide-scrollbar' : ''}`}>
+          {conversations.map((conv) => {
             const isSelected = selectedConv?._id === conv._id;
             const contact = conv.contactId || {};
             const avatar = generateAvatar(contact);
             const channelBadge = getChannelBadge(normalizeChannel(conv.channel));
             const ChannelIcon = channelBadge.icon;
             const preview = getConversationPreview(conv.lastMessageContent);
+
+            // Check 24-hour window for WhatsApp
+            const isWhatsApp = normalizeChannel(conv.channel) === 'whatsapp';
+            const lastMessageTime = conv.lastMessageAt ? new Date(conv.lastMessageAt) : null;
+            const now = new Date();
+            const hoursSinceLastMessage = lastMessageTime ? (now.getTime() - lastMessageTime.getTime()) / (1000 * 60 * 60) : null;
+            const isWithin24Hours = hoursSinceLastMessage !== null && hoursSinceLastMessage < 24;
+            const hoursRemaining = hoursSinceLastMessage !== null ? Math.max(0, 24 - hoursSinceLastMessage) : null;
+
+            // Format time remaining
+            const formatTimeRemaining = (hours: number): string => {
+              if (hours >= 24) return '24h';
+              if (hours >= 1) return `${Math.floor(hours)}h`;
+              const minutes = Math.floor(hours * 60);
+              return `${minutes}m`;
+            };
 
             return (
               <div
@@ -2118,10 +2186,17 @@ export const Conversations = () => {
                       {preview.kind === 'audio' && <Mic className="w-3 h-3 shrink-0" />}
                       {preview.kind === 'document' && <FileText className="w-3 h-3 shrink-0" />}
                       {preview.kind === 'location' && <MapPin className="w-3 h-3 shrink-0" />}
+                      {preview.kind === 'buttons' && <ListFilter className="w-3 h-3 shrink-0" />}
                       <span className="truncate">{preview.text || 'Sin mensajes'}</span>
                     </p>
 
                     <div className="flex items-center gap-1.5 flex-shrink-0">
+                      {isWhatsApp && hoursRemaining !== null && (
+                        <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider ${isWithin24Hours ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-red-500/10 text-red-600 dark:text-red-400'}`} title={isWithin24Hours ? 'Ventana de 24 horas abierta' : 'Ventana de 24 horas cerrada'}>
+                          <Clock className="w-2.5 h-2.5" />
+                          <span>{isWithin24Hours ? formatTimeRemaining(hoursRemaining) : 'Cerrado'}</span>
+                        </div>
+                      )}
                       {conv.unreadCount > 0 && (
                         <span className="bg-accent-500 text-black text-[9px] font-black h-4 min-w-[16px] flex items-center justify-center rounded-full px-1 shadow-sm">
                           {conv.unreadCount}
@@ -2142,30 +2217,6 @@ export const Conversations = () => {
           })}
         </div>
 
-        {/* Pagination Control */}
-        {totalPages > 1 && (
-          <div className="p-4 border-t border-gray-50 dark:border-white/5 flex items-center justify-between">
-            <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-              Pág {currentPage} / {totalPages}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                disabled={currentPage === 1}
-                className="p-1.5 dark:bg-white/5 rounded-lg text-gray-400 hover:text-accent-500 disabled:opacity-10 transition-all"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                disabled={currentPage === totalPages}
-                className="p-1.5 dark:bg-white/5 rounded-lg text-gray-400 hover:text-accent-500 disabled:opacity-10 transition-all"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* --- MAIN PANE --- */}
@@ -2451,7 +2502,7 @@ export const Conversations = () => {
             {/* Chat Body */}
             <div
               ref={messagesContainerRef}
-              className="flex-1 overflow-y-auto px-4 md:px-8 pt-4 pb-4 space-y-4 custom-scrollbar relative z-10"
+              className={`flex-1 overflow-y-auto px-4 md:px-8 pt-4 pb-4 space-y-4 custom-scrollbar relative z-10 ${!isScrolling ? 'hide-scrollbar' : ''}`}
             >
               {messages.map((m, msgIdx) => {
                 const isMe = m.direction === 'outbound';

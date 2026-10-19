@@ -269,12 +269,12 @@
   /* Custom Scrollbar for Sidebar */
   .custom-scrollbar {
     scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
+    scrollbar-color: rgb(var(--accent-500)) transparent;
   }
 
   .custom-scrollbar::-webkit-scrollbar {
-    width: 4px;
-    height: 4px;
+    width: 6px;
+    height: 6px;
   }
 
   .custom-scrollbar::-webkit-scrollbar-track {
@@ -282,18 +282,27 @@
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: rgba(139, 92, 246, 0.2);
+    background: rgb(var(--accent-500));
     border-radius: 4px;
-    transition: background-color 0.2s ease;
+    transition: background-color 0.2s ease, opacity 0.3s ease;
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: rgba(139, 92, 246, 0.5);
+    background: rgb(var(--accent-600));
+  }
+
+  /* Auto-hide scrollbar after 3 seconds of inactivity */
+  .custom-scrollbar.hide-scrollbar::-webkit-scrollbar-thumb {
+    opacity: 0;
+  }
+
+  .custom-scrollbar.hide-scrollbar {
+    scrollbar-color: transparent transparent;
   }
 
   /* Dark mode scrollbar */
   .dark .custom-scrollbar {
-    scrollbar-color: transparent transparent;
+    scrollbar-color: rgb(var(--accent-500)) transparent;
   }
 
   .dark .custom-scrollbar::-webkit-scrollbar-track {
@@ -301,11 +310,19 @@
   }
 
   .dark .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: rgba(139, 92, 246, 0.15);
+    background: rgb(var(--accent-500));
   }
 
   .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: rgba(139, 92, 246, 0.4);
+    background: rgb(var(--accent-600));
+  }
+
+  .dark .custom-scrollbar.hide-scrollbar::-webkit-scrollbar-thumb {
+    opacity: 0;
+  }
+
+  .dark .custom-scrollbar.hide-scrollbar {
+    scrollbar-color: transparent transparent;
   }
 }
 
