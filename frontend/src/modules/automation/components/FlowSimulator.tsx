@@ -240,7 +240,7 @@ export const FlowSimulator: React.FC<FlowSimulatorProps> = ({ nodes, edges, matc
         setTimeout(() => {
           const mockContext = [
             { content: 'Nuestros productos incluyen camisetas, tazas y gorras personalizadas.', similarity: 0.92, title: 'Catálogo' },
-            { content: 'Los precios van desde $9.99 para planes básicos hasta $29.99 para premium.', similarity: 0.78, title: 'Precios' },
+            { content: 'Los precios van desde S/. 9.99 para planes básicos hasta S/. 29.99 para premium.', similarity: 0.78, title: 'Precios' },
           ];
 
           const contextStr = mockContext.map(s => s.content).join('\n');

@@ -213,8 +213,8 @@ export const Billing = () => {
                     label: 'Service Messages',
                     desc: 'Iniciados por el usuario',
                     count: totalMessages,
-                    price: '$0.00',
-                    total: '$0.00',
+                    price: 'S/. 0.00',
+                    total: 'S/. 0.00',
                     status: 'FREE',
                     color: 'slate',
                     iconColor: 'slate-500'

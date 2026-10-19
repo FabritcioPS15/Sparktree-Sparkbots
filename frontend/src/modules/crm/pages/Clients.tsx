@@ -382,6 +382,7 @@ export const Clients = () => {
     const channelLower = channel.toLowerCase();
     switch (channelLower) {
       case 'whatsapp':
+
       case 'whatsapp_cloud':
         return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20';
       case 'instagram':

@@ -11,7 +11,7 @@ interface ConnectionLayoutProps {
 }
 
 export const ConnectionLayout = ({ children, sidebar }: ConnectionLayoutProps) => (
-    <div className="flex-1 bg-white dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border border-gray-100 dark:border-slate-700/60 shadow-lg flex flex-col min-h-0">
+  <div className="flex-1 bg-white dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border border-gray-100 dark:border-slate-700/60 shadow-lg flex flex-col min-h-0">
     <div className="flex-1 p-5 lg:p-6 overflow-y-auto custom-scrollbar">
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-5 h-full">
         <div className="xl:col-span-3 space-y-4">{children}</div>
@@ -141,10 +141,10 @@ export const EcosystemStatus = ({ platform }: EcosystemStatusProps) => {
     .filter((v: string, i: number, arr: string[]) => arr.indexOf(v) === i);
 
   return (
-    <div className="p-4 bg-white dark:bg-slate-900/30 rounded-2xl border border-slate-200 dark:border-slate-700/50 shadow-sm">
+    <div className="p-5 bg-white dark:bg-slate-900/30 rounded-2xl border border-slate-200 dark:border-slate-700/50 shadow-sm">
       <div className="flex items-center gap-3 mb-4">
-        <div className="p-2.5 bg-gradient-to-br from-accent-500 to-accent-600 rounded-xl shadow-lg shadow-accent-500/20">
-          <Activity className="w-4 h-4 text-white" />
+        <div className="p-2.5 bg-accent-500 rounded-xl shadow-lg shadow-accent-500/20">
+          <Activity className="w-4 h-4 text-black" />
         </div>
         <div>
           <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-widest">Automatización activa:</h4>
@@ -216,7 +216,7 @@ export const EcosystemStatus = ({ platform }: EcosystemStatusProps) => {
       )}
 
       <Link to="/flow-manager"
-        className="flex items-center justify-center gap-2 w-full h-10 bg-gradient-to-r from-accent-500 to-accent-600 hover:from-accent-600 hover:to-accent-700 text-black rounded-xl font-black text-[10px] uppercase tracking-widest transition-all hover:scale-[1.01] active:scale-[0.99]"
+        className="flex items-center justify-center gap-2 w-full h-11 bg-gradient-to-r from-accent-500 to-accent-600 hover:from-accent-600 hover:to-accent-700 text-black rounded-xl font-black text-[10px] uppercase tracking-widest transition-all hover:scale-[1.01] active:scale-[0.99]"
       >
         Ir al Constructor
         <ArrowUpRight className="w-3.5 h-3.5" />

@@ -850,9 +850,9 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {[
-                        { name: 'Tech Solutions', status: 'paid', total: '$3,025' },
-                        { name: 'Digital Agency', status: 'pending', total: '$2,178' },
-                        { name: 'Global Trade', status: 'cancelled', total: '$6,292' },
+                        { name: 'Tech Solutions', status: 'paid', total: 'S/. 3,025' },
+                        { name: 'Digital Agency', status: 'pending', total: 'S/. 2,178' },
+                        { name: 'Global Trade', status: 'cancelled', total: 'S/. 6,292' },
                       ].map((row, i) => (
                         <tr key={i} className={`${i % 2 === 0 ? 'bg-accent-50/30' : ''} transition-colors`}>
                           <td className={`px-3 py-2 text-slate-700 dark:text-slate-300`}>{row.name}</td>

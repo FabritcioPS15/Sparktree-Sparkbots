@@ -19,7 +19,7 @@ import { MainChart } from '../components/MainChart';
 import { DashboardCard } from '../components/DashboardCard';
 
 const formatCurrency = (value: number) =>
-  value.toLocaleString('es-ES', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  value.toLocaleString('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 0 });
 
 const getGreeting = () => {
   const hour = new Date().getHours();

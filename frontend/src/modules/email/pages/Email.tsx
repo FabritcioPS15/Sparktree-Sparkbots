@@ -68,7 +68,7 @@ const MOCK_SENT: SentEmail[] = [
     id: '3',
     to: 'info@distribuidora.com',
     subject: 'Información sobre plan Growth',
-    body: 'Hola,\n\nGracias por su interés en nuestros servicios. El Plan Growth incluye:\n\n• Hasta 5,000 conversaciones/mes\n• Todos los canales (WhatsApp, Instagram, Telegram, Messenger, TikTok)\n• Soporte prioritario 24/7\n• Base de conocimiento ilimitada\n\nEl costo es de $499/mes. ¿Te gustaría agendar una demo?\n\nSaludos,\nEquipo SparkBot',
+    body: 'Hola,\n\nGracias por su interés en nuestros servicios. El Plan Growth incluye:\n\n• Hasta 5,000 conversaciones/mes\n• Todos los canales (WhatsApp, Instagram, Telegram, Messenger, TikTok)\n• Soporte prioritario 24/7\n• Base de conocimiento ilimitada\n\nEl costo es de S/. 499/mes. ¿Te gustaría agendar una demo?\n\nSaludos,\nEquipo SparkBot',
     sentAt: new Date(Date.now() - 1000 * 60 * 60 * 26),
     starred: false,
   },

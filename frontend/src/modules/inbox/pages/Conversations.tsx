@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+﻿import { useState, useEffect, useRef, useMemo } from 'react';
 import type { CSSProperties } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getConversations, getConversationMessages, deleteConversation, deleteUser, getCatalogs, getTeamUsers, assignAgentToConversation } from '../../../services/api';
@@ -1798,7 +1798,7 @@ export const Conversations = () => {
 
               <button
                 onClick={openNewConversationModal}
-                className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-400 text-[9px] font-black uppercase hover:bg-accent-50 hover:text-accent-400 transition-all group relative"
+                className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-400 text-[9px] font-black uppercase hover:bg-accent-50 hover:text-accent-500 transition-all group relative"
                 title="Nueva conversación"
               >
                 <TbMessageCirclePlus className="w-5 h-5" />
@@ -1814,7 +1814,7 @@ export const Conversations = () => {
                   }}
                   className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all relative ${isWaConnectionMenuOpen
                     ? 'bg-accent-500 text-white shadow-md shadow-accent-500/30'
-                    : 'text-gray-400 hover:bg-accent-50 hover:text-accent-400'
+                    : 'text-gray-400 hover:bg-accent-50 hover:text-accent-500'
                     }`}
                   title="Gestionar conexiones"
                 >

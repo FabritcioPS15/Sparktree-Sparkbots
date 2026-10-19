@@ -6,7 +6,7 @@ import { Card } from '../../../components/ui/Card';
 
 export const BusinessMetrics = () => {
   const metrics = [
-    { label: 'MRR', value: '$12,450', change: '+12.5%', positive: true, icon: DollarSign },
+    { label: 'MRR', value: 'S/. 12,450', change: '+12.5%', positive: true, icon: DollarSign },
     { label: 'Churn Rate', value: '2.3%', change: '-0.5%', positive: true, icon: TrendingDown },
     { label: 'Cuentas Activas', value: '156', change: '+8', positive: true, icon: Users },
     { label: 'Cuentas Inactivas', value: '12', change: '-2', positive: true, icon: Building2 },
@@ -58,9 +58,9 @@ export const BusinessMetrics = () => {
             <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">Ingresos por Plan</h3>
             <div className="space-y-4">
               {[
-                { plan: 'Enterprise', revenue: '$7,960', percentage: 64 },
-                { plan: 'Professional', revenue: '$3,160', percentage: 25 },
-                { plan: 'Starter', revenue: '$1,330', percentage: 11 },
+                { plan: 'Enterprise', revenue: 'S/. 7,960', percentage: 64 },
+                { plan: 'Professional', revenue: 'S/. 3,160', percentage: 25 },
+                { plan: 'Starter', revenue: 'S/. 1,330', percentage: 11 },
               ].map((item, index) => (
                 <div key={index}>
                   <div className="flex items-center justify-between mb-2">
@@ -82,10 +82,10 @@ export const BusinessMetrics = () => {
             <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">Top Empresas por Ingresos</h3>
             <div className="space-y-4">
               {[
-                { name: 'Empresa XYZ', mrr: '$199', plan: 'Enterprise' },
-                { name: 'Empresa ABC', mrr: '$79', plan: 'Professional' },
-                { name: 'Empresa 456', mrr: '$79', plan: 'Professional' },
-                { name: 'Empresa 789', mrr: '$29', plan: 'Starter' },
+                { name: 'Empresa XYZ', mrr: 'S/. 199', plan: 'Enterprise' },
+                { name: 'Empresa ABC', mrr: 'S/. 79', plan: 'Professional' },
+                { name: 'Empresa 456', mrr: 'S/. 79', plan: 'Professional' },
+                { name: 'Empresa 789', mrr: 'S/. 29', plan: 'Starter' },
               ].map((item, index) => (
                 <div key={index} className="flex items-center justify-between p-3 border border-slate-200 dark:border-slate-700 rounded-lg">
                   <div>

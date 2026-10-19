@@ -410,7 +410,7 @@ export const Reminders = () => {
         const allFailed = row.failed > 0 && row.sent === 0;
         return (
           <div className="w-40">
-                        <div className="flex justify-between text-xs font-bold mb-1">
+            <div className="flex justify-between text-xs font-bold mb-1">
               <span className="text-slate-500 dark:text-slate-400">
                 {row.sent + row.failed}/{row.total}
               </span>
@@ -452,8 +452,8 @@ export const Reminders = () => {
         }> = [
             { label: 'Ver detalle', icon: <Eye className="w-3.5 h-3.5" />, onClick: () => openDetail(row) },
             {
-              label: exportingId === row.id ? 'Descargando...' : 'Descargar Reporte (Excel)',
-              icon: <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-500" />,
+              label: exportingId === row.id ? 'Descargando...' : 'Descargar Reporte',
+              icon: <FileSpreadsheet className="w-3.5 h-3.5 text-black" />,
               onClick: () => handleExportExcel(row),
               disabled: exportingId === row.id,
             },
@@ -621,7 +621,7 @@ export const Reminders = () => {
 
                       {/* Progress */}
                       <div className="mb-3">
-            <div className="flex justify-between text-xs font-bold mb-1">
+                        <div className="flex justify-between text-xs font-bold mb-1">
                           <span className="text-slate-500">
                             {reminder.sent + reminder.failed}/{reminder.total} envíos
                           </span>
@@ -805,12 +805,12 @@ export const Reminders = () => {
                   <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-500 ease-out ${detail.status === 'sending'
-                          ? 'bg-gradient-to-r from-blue-500 via-indigo-400 to-accent-500'
-                          : detailProgress === 100 && detail.failed === 0
-                            ? 'bg-emerald-400'
-                            : detail.failed > 0 && detail.sent === 0
-                              ? 'bg-red-400'
-                              : 'bg-accent-400'
+                        ? 'bg-gradient-to-r from-blue-500 via-indigo-400 to-accent-500'
+                        : detailProgress === 100 && detail.failed === 0
+                          ? 'bg-emerald-400'
+                          : detail.failed > 0 && detail.sent === 0
+                            ? 'bg-red-400'
+                            : 'bg-accent-400'
                         }`}
                       style={{ width: `${detailProgress}%` }}
                     />

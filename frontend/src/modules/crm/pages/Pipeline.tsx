@@ -181,7 +181,7 @@ export const Pipeline = () => {
                       <div className="flex items-center gap-1">
                         <DollarSign className="w-3 h-3 text-accent-500" />
                         <span className="text-sm font-bold text-gray-900 dark:text-white">
-                          ${deal.value?.toLocaleString() || 0}
+                          S/. {deal.value?.toLocaleString() || 0}
                         </span>
                       </div>
                       <span className="text-xs text-gray-500">{deal.probability}%</span>
@@ -223,7 +223,7 @@ export const Pipeline = () => {
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-gray-500">Total etapa:</span>
                   <span className="font-bold text-gray-900 dark:text-white">
-                    ${stage.deals.reduce((sum: number, deal: any) => sum + (deal.value || 0), 0).toLocaleString()}
+                    S/. {stage.deals.reduce((sum: number, deal: any) => sum + (deal.value || 0), 0).toLocaleString()}
                   </span>
                 </div>
               </div>

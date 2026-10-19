@@ -139,7 +139,7 @@ export const CatalogEditor = ({ open, catalog: initialCatalog, onSave, onClose, 
                       </button>
                     </div>
                     <div className="flex gap-2">
-                      <input type="text" value={item.price || ''} onChange={e => handleItemChange(item.id, 'price', e.target.value)} placeholder="Precio ($0.00)" className="w-1/2 px-3 py-2 dark:bg-dark-card rounded-lg text-xs font-bold text-gray-900 dark:text-white outline-none border border-transparent focus:border-accent-500 transition-colors" />
+                      <input type="text" value={item.price || ''} onChange={e => handleItemChange(item.id, 'price', e.target.value)} placeholder="Precio (S/. 0.00)" className="w-1/2 px-3 py-2 dark:bg-dark-card rounded-lg text-xs font-bold text-gray-900 dark:text-white outline-none border border-transparent focus:border-accent-500 transition-colors" />
                       <input type="text" value={item.url || ''} onChange={e => handleItemChange(item.id, 'url', e.target.value)} placeholder="Enlace/URL (opcional)" className="w-1/2 px-3 py-2 dark:bg-dark-card rounded-lg text-xs font-bold text-gray-900 dark:text-white outline-none border border-transparent focus:border-accent-500 transition-colors" />
                     </div>
                     <textarea rows={2} value={item.description || ''} onChange={e => handleItemChange(item.id, 'description', e.target.value)} placeholder="Descripción breve..." className="w-full px-3 py-2 dark:bg-dark-card rounded-lg text-xs font-bold text-gray-900 dark:text-white outline-none border border-transparent focus:border-accent-500 transition-colors resize-none" />

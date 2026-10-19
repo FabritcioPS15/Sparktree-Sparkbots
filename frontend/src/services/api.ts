@@ -1143,7 +1143,7 @@ export const ragQuery = async (data: { knowledgeBaseId: string; query: string })
     console.warn('API fallback: mock RAG query');
     const mockSources = [
       { title: 'Fragmento sobre productos', content: 'Nuestros productos incluyen camisetas, tazas y gorras personalizadas.', similarity: 0.92 },
-      { title: 'Información de precios', content: 'Los precios van desde $9.99 para planes básicos hasta $29.99 para premium.', similarity: 0.78 },
+      { title: 'Información de precios', content: 'Los precios van desde S/. 9.99 para planes básicos hasta S/. 29.99 para premium.', similarity: 0.78 },
     ];
     return {
       context: 'Información relevante encontrada en la base de conocimiento:\n' + mockSources.map(s => s.content).join('\n'),

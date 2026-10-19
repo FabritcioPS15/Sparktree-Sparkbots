@@ -235,7 +235,7 @@ export const Plans = () => {
                     <h3 className="text-lg font-black text-slate-900 dark:text-white">{plan.name}</h3>
                     <div className="mt-2 mb-4">
                       <span className="text-3xl font-black text-slate-900 dark:text-white">
-                        ${plan.price}
+                        S/. {plan.price}
                       </span>
                       <span className={`${LIST_SECONDARY} ml-1`}>
                         /{plan.interval === 'monthly' ? 'mes' : 'año'}
@@ -312,8 +312,8 @@ export const Plans = () => {
         >
           <p className="text-sm text-slate-500 dark:text-slate-400 text-center">
             {selectedPlan && (subscription
-              ? `¿Cambiar a "${selectedPlan.name}" por $${selectedPlan.price}/${selectedPlan.interval === 'monthly' ? 'mes' : 'año'}?`
-              : `¿Activar el plan "${selectedPlan.name}" por $${selectedPlan.price}/${selectedPlan.interval === 'monthly' ? 'mes' : 'año'}?`)}
+              ? `¿Cambiar a "${selectedPlan.name}" por S/. ${selectedPlan.price}/${selectedPlan.interval === 'monthly' ? 'mes' : 'año'}?`
+              : `¿Activar el plan "${selectedPlan.name}" por S/. ${selectedPlan.price}/${selectedPlan.interval === 'monthly' ? 'mes' : 'año'}?`)}
           </p>
         </Modal>
 

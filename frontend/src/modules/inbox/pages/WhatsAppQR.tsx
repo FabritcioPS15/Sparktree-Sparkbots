@@ -256,11 +256,11 @@ export const WhatsAppQR = () => {
           {connectionMethod === 'cloud' && (
             isCloudConnected ? (
               <FormCard
-                icon={<div className="p-2 bg-gradient-to-br from-accent-500 to-accent-700 rounded-xl shadow-lg shadow-accent-500/25"><Cloud size={18} color="white" /></div>}
+                icon={<div className="p-2 bg-accent-600 rounded-xl shadow-lg shadow-accent-500/25"><Cloud size={18} color="white" /></div>}
                 title="Configuración activa — Cloud API"
               >
                 <div className="flex flex-col items-center gap-4 text-center">
-                  <div className="w-20 h-20 bg-gradient-to-br from-accent-500 to-accent-700 rounded-3xl flex items-center justify-center shadow-2xl shadow-accent-500/30">
+                  <div className="w-20 h-20 bg-accent-600 rounded-3xl flex items-center justify-center shadow-2xl shadow-accent-500/30">
                     <CheckCircle className="w-10 h-10 text-white" />
                   </div>
                   <div>
@@ -451,7 +451,7 @@ export const WhatsAppQR = () => {
 
           {connectionMethod === 'qr' && (
             <FormCard
-              icon={<div className="p-2 bg-gradient-to-br from-accent-500 to-accent-700 rounded-xl shadow-lg shadow-accent-500/25"><ScanLine size={18} color="white" /></div>}
+              icon={<div className="p-2 bg-accent-600 rounded-xl shadow-lg shadow-accent-500/25"><ScanLine size={18} color="white" /></div>}
               title={isConnected ? 'Sesión Activa' : 'Escanea para Iniciar Sesión'}
             >
               {!isConnected ? (
