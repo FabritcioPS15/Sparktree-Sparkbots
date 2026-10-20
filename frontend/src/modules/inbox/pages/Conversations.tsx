@@ -13,6 +13,8 @@ import { PageLoader } from '../../../components/layout/PageLoader';
 import { Loader } from '../../../components/ui/Loader';
 import { AnimatedButton } from '../../../components/ui/AnimatedButton';
 import { Modal } from '../../../components/ui/Modal';
+import { Tooltip } from '../../../components/ui/Tooltip';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useCustomization } from '../../../contexts/CustomizationContext';
@@ -274,6 +276,7 @@ export const Conversations = () => {
   const [assignLoading, setAssignLoading] = useState(false);
   const [showMobileChat, setShowMobileChat] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [confirmDeleteConv, setConfirmDeleteConv] = useState<{ id: string; contactId?: string } | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1678,9 +1681,28 @@ export const Conversations = () => {
       }
       setAllConversations(prev => prev.filter(c => c._id !== conversationId));
       if (selectedConv?._id === conversationId) setSelectedConv(null);
+      addNotification({ type: 'success', title: 'Conversación eliminada', message: 'La conversación ha sido eliminada exitosamente.' });
     } catch (err) {
       console.error('Failed to delete', err);
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar. Inténtalo de nuevo.' });
+    }
+  };
+
+  const handleConfirmDeleteConv = async () => {
+    if (!confirmDeleteConv) return;
+    try {
+      await deleteConversation(confirmDeleteConv.id);
+      if (confirmDeleteConv.contactId) {
+        await deleteUser(confirmDeleteConv.contactId);
+      }
+      setAllConversations(prev => prev.filter(c => c._id !== confirmDeleteConv.id));
+      if (selectedConv?._id === confirmDeleteConv.id) setSelectedConv(null);
+      addNotification({ type: 'success', title: 'Conversación eliminada', message: 'La conversación ha sido eliminada exitosamente.' });
+    } catch (err) {
+      console.error('Failed to delete', err);
+      addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar. Inténtalo de nuevo.' });
+    } finally {
+      setConfirmDeleteConv(null);
     }
   };
 
@@ -1844,17 +1866,19 @@ export const Conversations = () => {
               <button
                 onClick={() => navigate('/connections')}
                 className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-400 hover:bg-accent-50 hover:text-accent-400 transition-all group relative"
-                title="Gestionar conexiones"
               >
-                <TbPlugConnected className="w-5 h-5" />
+                <Tooltip content="Gestionar conexiones">
+                  <TbPlugConnected className="w-5 h-5" />
+                </Tooltip>
               </button>
 
               <button
                 onClick={openNewConversationModal}
                 className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-400 text-[9px] font-black uppercase hover:bg-accent-50 hover:text-accent-500 transition-all group relative"
-                title="Nueva conversación"
               >
-                <TbMessageCirclePlus className="w-5 h-5" />
+                <Tooltip content="Nueva conversación">
+                  <TbMessageCirclePlus className="w-5 h-5" />
+                </Tooltip>
               </button>
 
               <div className="relative" ref={waMenuRef}>
@@ -1869,9 +1893,10 @@ export const Conversations = () => {
                     ? 'bg-accent-500 text-white shadow-md shadow-accent-500/30'
                     : 'text-gray-400 hover:bg-accent-50 hover:text-accent-500'
                     }`}
-                  title="Gestionar conexiones"
                 >
-                  <TbPlugConnected className="w-5 h-5" />
+                  <Tooltip content="Gestionar conexiones">
+                    <TbPlugConnected className="w-5 h-5" />
+                  </Tooltip>
                 </button>
 
                 {isWaConnectionMenuOpen && (
@@ -2157,9 +2182,11 @@ export const Conversations = () => {
                           return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin número guardado';
                         })()}
                       </span>
-                      <div className={`w-4 h-4 rounded flex items-center justify-center text-white shrink-0 ${channelBadge.color}`} title={channelBadge.label}>
-                        {ChannelIcon ? <ChannelIcon className="w-2.5 h-2.5" /> : <span className="text-[8px] font-bold">T</span>}
-                      </div>
+                      <Tooltip content={channelBadge.label}>
+                        <div className={`w-4 h-4 rounded flex items-center justify-center text-white shrink-0 ${channelBadge.color}`}>
+                          {ChannelIcon ? <ChannelIcon className="w-2.5 h-2.5" /> : <span className="text-[8px] font-bold">T</span>}
+                        </div>
+                      </Tooltip>
                       {conv.tags?.map((tag: string, i: number) => (
                         <span key={i} className={`px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider shrink-0 ${getTagColor(tag)}`}>
                           {tag}
@@ -2192,19 +2219,26 @@ export const Conversations = () => {
 
                     <div className="flex items-center gap-1.5 flex-shrink-0">
                       {isWhatsApp && hoursRemaining !== null && (
-                        <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider ${isWithin24Hours ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-red-500/10 text-red-600 dark:text-red-400'}`} title={isWithin24Hours ? 'Ventana de 24 horas abierta' : 'Ventana de 24 horas cerrada'}>
-                          <Clock className="w-2.5 h-2.5" />
-                          <span>{isWithin24Hours ? formatTimeRemaining(hoursRemaining) : 'Cerrado'}</span>
-                        </div>
+                        <Tooltip content={isWithin24Hours ? `Ventana de 24 horas abierta - ${formatTimeRemaining(hoursRemaining)} restantes` : 'Ventana de 24 horas cerrada'}>
+                          <div className={`badge badge-sm ${isWithin24Hours ? 'badge-success' : 'badge-danger'}`}>
+                            <Clock className="w-2.5 h-2.5" />
+                            <span>{isWithin24Hours ? formatTimeRemaining(hoursRemaining) : 'Cerrado'}</span>
+                          </div>
+                        </Tooltip>
                       )}
                       {conv.unreadCount > 0 && (
-                        <span className="bg-accent-500 text-black text-[9px] font-black h-4 min-w-[16px] flex items-center justify-center rounded-full px-1 shadow-sm">
-                          {conv.unreadCount}
-                        </span>
+                        <Tooltip content={`${conv.unreadCount} mensaje${conv.unreadCount > 1 ? 's' : ''} sin leer`}>
+                          <span className="badge badge-sm badge-success rounded-full">
+                            {conv.unreadCount}
+                          </span>
+                        </Tooltip>
                       )}
 
                       <button
-                        onClick={(e) => handleDeleteConversation(e, conv._id, conv.contactId?._id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmDeleteConv({ id: conv._id, contactId: conv.contactId?._id });
+                        }}
                         className="md:opacity-0 md:group-hover:opacity-100 p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-all"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -2324,7 +2358,7 @@ export const Conversations = () => {
                           <Palette className="w-4 h-4 text-gray-400" /> Fondo del chat
                         </button>
                         <div className="border-t border-gray-100 dark:border-white/5" />
-                        <button onClick={(e) => { setIsMenuOpen(false); handleDeleteConversation(e as any, selectedConv._id, selectedConv.contactId?._id); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors">
+                        <button onClick={() => { setIsMenuOpen(false); setConfirmDeleteConv({ id: selectedConv._id, contactId: selectedConv.contactId?._id }); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors">
                           <Trash2 className="w-4 h-4" /> Eliminar
                         </button>
                       </div>
@@ -2845,9 +2879,11 @@ export const Conversations = () => {
                                         }}
                                         className="flex-1 min-w-0 bg-transparent outline-none text-[12px] font-bold text-gray-900 dark:text-white px-2.5 py-1.5"
                                       />
-                                      <button onClick={() => saveQuickReply(i)} title="Guardar" className="p-1.5 text-emerald-500 hover:bg-emerald-500/10 rounded-lg transition-all">
-                                        <Check className="w-3.5 h-3.5" />
-                                      </button>
+                                      <Tooltip content="Guardar">
+                                        <button onClick={() => saveQuickReply(i)} className="p-1.5 text-emerald-500 hover:bg-emerald-500/10 rounded-lg transition-all">
+                                          <Check className="w-3.5 h-3.5" />
+                                        </button>
+                                      </Tooltip>
                                     </>
                                   ) : (
                                     <>
@@ -2857,12 +2893,16 @@ export const Conversations = () => {
                                       >
                                         {reply}
                                       </button>
-                                      <button onClick={() => { setEditingQuickReplyIndex(i); setEditingQuickReplyValue(reply); }} title="Editar" className="p-1.5 text-gray-300 dark:text-gray-600 hover:text-accent-500 hover:bg-accent-500/10 rounded-lg transition-all md:opacity-0 md:group-hover/qr:opacity-100">
-                                        <Pencil className="w-3.5 h-3.5" />
-                                      </button>
-                                      <button onClick={() => deleteQuickReply(i)} title="Eliminar" className="p-1.5 text-gray-300 dark:text-gray-600 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all md:opacity-0 md:group-hover/qr:opacity-100">
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </button>
+                                      <Tooltip content="Editar">
+                                        <button onClick={() => { setEditingQuickReplyIndex(i); setEditingQuickReplyValue(reply); }} className="p-1.5 text-gray-300 dark:text-gray-600 hover:text-accent-500 hover:bg-accent-500/10 rounded-lg transition-all md:opacity-0 md:group-hover/qr:opacity-100">
+                                          <Pencil className="w-3.5 h-3.5" />
+                                        </button>
+                                      </Tooltip>
+                                      <Tooltip content="Eliminar">
+                                        <button onClick={() => deleteQuickReply(i)} className="p-1.5 text-gray-300 dark:text-gray-600 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all md:opacity-0 md:group-hover/qr:opacity-100">
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </Tooltip>
                                     </>
                                   )}
                                 </div>
@@ -3257,6 +3297,17 @@ export const Conversations = () => {
           Por defecto algunos fondos siguen el color de acento; puedes fijar tus propios colores aquí.
         </p>
       </Modal>
+
+      {/* Confirmación de eliminación de conversación */}
+      <ConfirmDialog
+        open={confirmDeleteConv !== null}
+        onClose={() => setConfirmDeleteConv(null)}
+        onConfirm={handleConfirmDeleteConv}
+        title="Eliminar Conversación"
+        message="¿Eliminar esta conversación y todos sus mensajes? Esta acción no se puede deshacer."
+        confirmText="Eliminar"
+        variant="danger"
+      />
 
       {/* Modal Enviar ubicación */}
       <Modal

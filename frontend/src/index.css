@@ -324,6 +324,77 @@
   .dark .custom-scrollbar.hide-scrollbar {
     scrollbar-color: transparent transparent;
   }
+
+  /* Unified Badge Styles */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.375rem;
+    font-size: 0.625rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border: 1px solid;
+    transition: all 0.2s ease;
+  }
+
+  .badge-sm {
+    padding: 0.0625rem 0.25rem;
+    font-size: 0.5rem;
+    gap: 0.0625rem;
+  }
+
+  .badge-success {
+    background-color: rgb(var(--accent-500) / 0.1);
+    color: rgb(var(--accent-600));
+    border-color: rgb(var(--accent-500) / 0.2);
+  }
+
+  .dark .badge-success {
+    color: rgb(var(--accent-400));
+  }
+
+  .badge-warning {
+    background-color: rgb(245 158 11 / 0.1);
+    color: rgb(245 158 11);
+    border-color: rgb(245 158 11 / 0.2);
+  }
+
+  .dark .badge-warning {
+    color: rgb(251 191 36);
+  }
+
+  .badge-danger {
+    background-color: rgb(239 68 68 / 0.1);
+    color: rgb(239 68 68);
+    border-color: rgb(239 68 68 / 0.2);
+  }
+
+  .dark .badge-danger {
+    color: rgb(248 113 113);
+  }
+
+  .badge-info {
+    background-color: rgb(59 130 246 / 0.1);
+    color: rgb(59 130 246);
+    border-color: rgb(59 130 246 / 0.2);
+  }
+
+  .dark .badge-info {
+    color: rgb(96 165 250);
+  }
+
+  .badge-neutral {
+    background-color: rgb(148 163 184 / 0.1);
+    color: rgb(148 163 184);
+    border-color: rgb(148 163 184 / 0.2);
+  }
+
+  .dark .badge-neutral {
+    color: rgb(156 163 175);
+  }
 }
 
 /* ── Animated Button (expanding circles) ─────────────────────────── */

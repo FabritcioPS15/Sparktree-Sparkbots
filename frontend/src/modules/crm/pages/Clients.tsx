@@ -21,6 +21,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { TableCard } from '../../../components/ui/TableCard';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
+import { Tooltip } from '../../../components/ui/Tooltip';
 import { useNotifications } from '../../../contexts/NotificationContext';
 
 type SortField = 'phoneNumber' | 'firstInteraction' | 'lastInteraction' | 'totalMessages' | 'attendedBy' | 'usageTime';
@@ -81,9 +82,10 @@ const ClientActionsDropdown = ({
           setOpen(!open);
         }}
         className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
-        title="Más opciones"
       >
-        <MoreVertical className="w-4 h-4" />
+        <Tooltip content="Más opciones">
+          <MoreVertical className="w-4 h-4" />
+        </Tooltip>
       </button>
 
       {open && createPortal(
@@ -387,21 +389,20 @@ export const Clients = () => {
     const channelLower = channel.toLowerCase();
     switch (channelLower) {
       case 'whatsapp':
-
       case 'whatsapp_cloud':
-        return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20';
+        return 'badge-success';
       case 'instagram':
-        return 'bg-pink-500/10 text-pink-600 dark:text-pink-400 border-pink-500/20';
+        return 'badge-info';
       case 'tiktok':
-        return 'bg-slate-900/10 text-slate-800 dark:text-slate-200 border-slate-900/20';
+        return 'badge-neutral';
       case 'telegram':
-        return 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20';
+        return 'badge-info';
       case 'messenger':
-        return 'bg-blue-600/10 text-blue-700 dark:text-blue-300 border-blue-600/20';
+        return 'badge-info';
       case 'email':
-        return 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20';
+        return 'badge-warning';
       default:
-        return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+        return 'badge-neutral';
     }
   };
 
@@ -495,15 +496,15 @@ export const Clients = () => {
       render: (_: any, user: any) => {
         const botState = user.bot_state || user.status || 'active';
 
-        const stateConfig: Record<string, { label: string; color: string; icon: any }> = {
-          'handoff': { label: 'Humano', color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20', icon: UserCheck },
-          'human': { label: 'Humano', color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20', icon: UserCheck },
-          'pending': { label: 'Espera', color: 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20', icon: MessageCircle },
-          'waiting': { label: 'Espera', color: 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20', icon: MessageCircle },
-          'active': { label: 'Activo', color: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20', icon: Cpu },
-          'bot': { label: 'Bot', color: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20', icon: Cpu },
-          'inactive': { label: 'Inactivo', color: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20', icon: UserX },
-          'closed': { label: 'Cerrado', color: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20', icon: UserX },
+        const stateConfig: Record<string, { label: string; variant: 'success' | 'warning' | 'danger' | 'info' | 'neutral', icon: any }> = {
+          'handoff': { label: 'Humano', variant: 'warning', icon: UserCheck },
+          'human': { label: 'Humano', variant: 'warning', icon: UserCheck },
+          'pending': { label: 'Espera', variant: 'neutral', icon: MessageCircle },
+          'waiting': { label: 'Espera', variant: 'neutral', icon: MessageCircle },
+          'active': { label: 'Activo', variant: 'success', icon: Cpu },
+          'bot': { label: 'Bot', variant: 'success', icon: Cpu },
+          'inactive': { label: 'Inactivo', variant: 'danger', icon: UserX },
+          'closed': { label: 'Cerrado', variant: 'danger', icon: UserX },
         };
 
         const config = stateConfig[botState] || stateConfig['active'];
@@ -511,7 +512,7 @@ export const Clients = () => {
 
         return (
           <div className="flex items-center gap-2">
-            <div className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-bold border ${config.color}`}>
+            <div className={`badge badge-${config.variant}`}>
               <Icon className="w-3.5 h-3.5" />
               <span>{config.label}</span>
             </div>
@@ -526,7 +527,7 @@ export const Clients = () => {
       render: (_: any, user: any) => {
         const channel = detectChannel(user);
         return channel ? (
-          <div className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-bold uppercase border ${getChannelColor(channel)}`}>
+          <div className={`badge ${getChannelColor(channel)}`}>
             {getChannelIcon(channel)}
             <span>{channel}</span>
           </div>
