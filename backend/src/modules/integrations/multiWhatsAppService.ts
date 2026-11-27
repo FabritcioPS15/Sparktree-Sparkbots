@@ -618,7 +618,8 @@ export class MultiWhatsAppService {
       content?.imageMessage ||
       content?.videoMessage ||
       content?.audioMessage ||
-      content?.documentMessage;
+      content?.documentMessage ||
+      content?.stickerMessage;
 
     if (!rawMedia) return;
 
@@ -628,6 +629,7 @@ export class MultiWhatsAppService {
       video: 'video/mp4',
       audio: 'audio/ogg',
       document: 'application/octet-stream',
+      sticker: 'image/webp',
     };
     const contentType = rawMedia.mimetype || defaultMime[mediaType] || 'application/octet-stream';
     const filename = rawMedia.fileName || rawMedia.filename;
@@ -670,7 +672,6 @@ export class MultiWhatsAppService {
     const isControlMessage = !!(
       content?.protocolMessage ||
       content?.senderKeyDistributionMessage ||
-      content?.stickerMessage || // Optional: ignore stickers if not handled
       content?.reactionMessage
     );
 
@@ -682,12 +683,14 @@ export class MultiWhatsAppService {
       content?.imageMessage ||
       content?.videoMessage ||
       content?.audioMessage ||
-      content?.documentMessage;
+      content?.documentMessage ||
+      content?.stickerMessage;
 
     const mediaType = content?.imageMessage ? 'image' :
       content?.videoMessage ? 'video' :
         content?.audioMessage ? 'audio' :
-          content?.documentMessage ? 'document' : '';
+          content?.documentMessage ? 'document' :
+            content?.stickerMessage ? 'sticker' : '';
 
     const text = content?.conversation ||
       content?.extendedTextMessage?.text ||
@@ -1007,6 +1010,14 @@ export class MultiWhatsAppService {
         const ext = url.split('.').pop()?.toLowerCase() || '';
         const type = options?.type || (['png', 'jpg', 'jpeg'].includes(ext) ? 'image' : 'document');
 
+        if (type === 'sticker') {
+          // Baileys acepta un Buffer o una URL pública para el sticker.
+          if (url.startsWith('data:')) {
+            const base64Data = url.slice(url.indexOf(',') + 1);
+            return await connection.socket?.sendMessage(jid, { sticker: Buffer.from(base64Data, 'base64') });
+          }
+          return await connection.socket?.sendMessage(jid, { sticker: { url } });
+        }
         if (type === 'image') {
           return await connection.socket?.sendMessage(jid, { image: { url }, caption: options?.caption });
         }

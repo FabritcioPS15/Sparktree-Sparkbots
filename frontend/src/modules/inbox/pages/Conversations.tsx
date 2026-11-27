@@ -4,7 +4,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getConversations, getConversationMessages, deleteConversation, deleteUser, getCatalogs, getTeamUsers, assignAgentToConversation } from '../../../services/api';
 import api from '../../../services/api';
 import {
-  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, Clock
+  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, Clock, BookmarkPlus
 } from 'lucide-react';
 import { TbMessages, TbMessageCirclePlus, TbPlugConnected } from "react-icons/tb";
 
@@ -15,6 +15,18 @@ import { AnimatedButton } from '../../../components/ui/AnimatedButton';
 import { Modal } from '../../../components/ui/Modal';
 import { Tooltip } from '../../../components/ui/Tooltip';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import { EmojiStickerPicker } from '../components/EmojiStickerPicker';
+import {
+  loadStickers,
+  persistStickers,
+  loadRecentEmojis,
+  persistRecentEmojis,
+  fileToSticker,
+  urlToSticker,
+  MAX_STICKERS,
+  MAX_RECENT_EMOJIS,
+} from '../utils/stickerLibrary';
+import type { ChatSticker } from '../utils/stickerLibrary';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useCustomization } from '../../../contexts/CustomizationContext';
@@ -976,9 +988,10 @@ export const Conversations = () => {
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
-  const EMOJIS = ['ðŸ˜€', 'ðŸ˜', 'ðŸ˜‚', 'ðŸ¤£', 'ðŸ˜ƒ', 'ðŸ˜„', 'ðŸ˜…', 'ðŸ˜†', 'ðŸ˜‰', 'ðŸ˜Š', 'ðŸ˜‹', 'ðŸ˜Ž', 'ðŸ˜', 'ðŸ¥°', 'ðŸ˜˜', 'ðŸ˜—', 'ðŸ˜™', 'ðŸ˜š', 'ðŸ™‚', 'ðŸ¤—', 'ðŸ¤©', 'ðŸ¤”', 'ðŸ¤¨', 'ðŸ˜', 'ðŸ˜‘', 'ðŸ˜¶', 'ðŸ™„', 'ðŸ˜', 'ðŸ˜£', 'ðŸ˜¥', 'ðŸ˜®', 'ðŸ¤', 'ðŸ˜¯', 'ðŸ˜ª', 'ðŸ˜«', 'ðŸ˜´', 'ðŸ˜Œ', 'ðŸ˜›', 'ðŸ˜œ', 'ðŸ˜', 'ðŸ¤¤', 'ðŸ˜’', 'ðŸ˜“', 'ðŸ˜”', 'ðŸ˜•', 'ðŸ™ƒ', 'ðŸ¤‘', 'ðŸ˜²', '☹ï¸', 'ðŸ™', 'ðŸ˜–', 'ðŸ˜ž', 'ðŸ˜Ÿ', 'ðŸ˜¤', 'ðŸ˜¢', 'ðŸ˜­', 'ðŸ˜¦', 'ðŸ˜§', 'ðŸ˜¨', 'ðŸ˜©', 'ðŸ¤¯', 'ðŸ˜¬', 'ðŸ˜°', 'ðŸ˜±', 'ðŸ¥µ', 'ðŸ¥¶', 'ðŸ˜³', 'ðŸ¤ª', 'ðŸ˜µ', 'ðŸ˜¡', 'ðŸ˜ ', 'ðŸ¤¬', 'ðŸ‘', 'ðŸ‘Ž', 'ðŸ‘Š', '✊', 'ðŸ¤›', 'ðŸ¤œ', 'ðŸ‘', 'ðŸ™Œ', 'ðŸ‘', 'ðŸ¤²', 'ðŸ¤', 'ðŸ™', '✌ï¸', 'ðŸ¤ž', 'ðŸ¤Ÿ', 'ðŸ¤˜', 'ðŸ‘Œ', 'ðŸ’ª', '❤ï¸', 'ðŸ§¡', 'ðŸ’›', 'ðŸ’š', 'ðŸ’™', 'ðŸ’œ', 'ðŸ–¤', 'ðŸ¤', 'ðŸ¤Ž', 'ðŸ’”', 'ðŸ”¥', '⭐', '✨', 'ðŸ’¯', 'ðŸŽ‰', 'ðŸŽŠ', 'ðŸ¥³', 'ðŸŽˆ', 'ðŸŽ', 'ðŸ’¡', 'ðŸ“Œ', 'ðŸ“', 'ðŸ’€', '☠ï¸', 'ðŸ‘‹', 'ðŸ¤š', 'ðŸ–ï¸', '✋', 'ðŸ––', 'ðŸ–•', 'ðŸ¤™', 'ðŸ’…'];
-
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [recentEmojis, setRecentEmojis] = useState<string[]>(loadRecentEmojis);
+  const [stickers, setStickers] = useState<ChatSticker[]>(loadStickers);
+  const messageInputRef = useRef<HTMLInputElement>(null);
 
   const [quickReplies, setQuickReplies] = useState<string[]>(loadQuickReplies);
   const [isQuickRepliesOpen, setIsQuickRepliesOpen] = useState(false);
@@ -1068,6 +1081,14 @@ export const Conversations = () => {
     }
   }, [quickReplies]);
 
+  useEffect(() => {
+    persistRecentEmojis(recentEmojis);
+  }, [recentEmojis]);
+
+  useEffect(() => {
+    persistStickers(stickers);
+  }, [stickers]);
+
   const addQuickReply = () => {
     const value = newQuickReply.trim();
     if (!value) return;
@@ -1093,8 +1114,95 @@ export const Conversations = () => {
   };
 
   const handleEmojiSelect = (emoji: string) => {
-    setMessageText(prev => prev + emoji);
+    const input = messageInputRef.current;
+    const start = input?.selectionStart ?? messageText.length;
+    const end = input?.selectionEnd ?? start;
+    setMessageText(prev => prev.slice(0, start) + emoji + prev.slice(end));
+    setRecentEmojis(prev => [emoji, ...prev.filter(e => e !== emoji)].slice(0, MAX_RECENT_EMOJIS));
+    // Mantiene el foco en el mensaje para insertar varios emojis seguidos.
+    requestAnimationFrame(() => {
+      const el = messageInputRef.current;
+      if (!el) return;
+      el.focus();
+      const caret = start + emoji.length;
+      el.setSelectionRange(caret, caret);
+    });
+  };
+
+  const addStickerToCollection = (sticker: ChatSticker) => {
+    if (stickers.some(s => s.url === sticker.url)) {
+      addNotification({ type: 'info', title: 'Sticker ya guardado', message: '' });
+      return false;
+    }
+    if (stickers.length >= MAX_STICKERS) {
+      addNotification({ type: 'warning', title: 'Límite alcanzado', message: `Puedes guardar hasta ${MAX_STICKERS} stickers.` });
+      return false;
+    }
+    setStickers(prev => [sticker, ...prev]);
+    return true;
+  };
+
+  const handleAddStickerFile = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      addNotification({ type: 'error', title: 'Archivo no compatible', message: 'Selecciona una imagen para crear el sticker.' });
+      return;
+    }
+    try {
+      const sticker = await fileToSticker(file);
+      if (addStickerToCollection(sticker)) {
+        addNotification({ type: 'success', title: 'Sticker agregado', message: 'Ya puedes enviarlo desde el desplegable.' });
+      }
+    } catch (err: any) {
+      addNotification({ type: 'error', title: 'No se pudo crear el sticker', message: err?.message || 'Intenta con otra imagen.' });
+    }
+  };
+
+  const handleSaveStickerFromMessage = async (url: string) => {
+    try {
+      const sticker = await urlToSticker(url);
+      if (addStickerToCollection(sticker)) {
+        addNotification({ type: 'success', title: 'Sticker guardado', message: 'Está disponible en Emojis → Stickers.' });
+      }
+    } catch (err: any) {
+      addNotification({ type: 'error', title: 'No se pudo guardar el sticker', message: err?.message || 'Intenta de nuevo.' });
+    }
+  };
+
+  const handleDeleteSticker = (id: string) => {
+    setStickers(prev => prev.filter(s => s.id !== id));
+  };
+
+  const handleSendSticker = async (sticker: ChatSticker) => {
+    if (!selectedConv) return;
     setShowEmojiPicker(false);
+
+    const optimistic = {
+      _id: `tmp-sticker-${Date.now()}`,
+      direction: 'outbound',
+      content: JSON.stringify({ url: sticker.url, type: 'sticker', filename: `${sticker.name || 'sticker'}.webp`, caption: '' }),
+      createdAt: new Date().toISOString(),
+      type: 'sticker',
+      status: 'sending',
+    };
+    setMessages(prev => [...prev, optimistic]);
+
+    try {
+      const response = await api.post(`/conversations/${selectedConv._id}/send`, {
+        mediaUrl: sticker.url,
+        mediaType: 'sticker',
+        filename: `${sticker.name || 'sticker'}.webp`,
+        caption: '',
+        whatsapp_connection_id: selectedConnectionId || undefined,
+      });
+      setMessages(prev => prev.map(m => (m._id === optimistic._id ? response.data : m)));
+    } catch (err: any) {
+      setMessages(prev => prev.filter(m => m._id !== optimistic._id));
+      addNotification({
+        type: 'error',
+        title: 'No se pudo enviar el sticker',
+        message: err.response?.data?.error || 'Verifica la conexión de WhatsApp.',
+      });
+    }
   };
 
   const MessageStatus = ({ status, tone = 'light' }: { status?: string; tone?: 'light' | 'dark' }) => {
@@ -1288,7 +1396,7 @@ export const Conversations = () => {
     }
   };
 
-  const getMessageMedia = (content: any): { url: string; type: 'image' | 'video' | 'document' | 'audio'; filename?: string } | null => {
+  const getMessageMedia = (content: any): { url: string; type: 'image' | 'video' | 'document' | 'audio' | 'sticker'; filename?: string } | null => {
     if (!content) return null;
     try {
       if (typeof content === 'string' && content.startsWith('data:')) {
@@ -1317,16 +1425,18 @@ export const Conversations = () => {
           parsed.videoMessage ||
           parsed.documentMessage ||
           parsed.audioMessage ||
+          parsed.stickerMessage ||
           parsed.media;
 
         if (media?.url) {
-          const declaredType = media.type || parsed.type;
-          const type = media.mimetype?.startsWith('video') ? 'video'
-            : media.mimetype?.startsWith('image') ? 'image'
-              : media.mimetype?.startsWith('audio') ? 'audio'
-                : (declaredType === 'image' || declaredType === 'video' || declaredType === 'audio' || declaredType === 'document')
-                  ? declaredType
-                  : 'document';
+          const declaredType = media.type || parsed.type || (parsed.stickerMessage ? 'sticker' : undefined);
+          const type = declaredType === 'sticker' ? 'sticker'
+            : media.mimetype?.startsWith('video') ? 'video'
+              : media.mimetype?.startsWith('image') ? 'image'
+                : media.mimetype?.startsWith('audio') ? 'audio'
+                  : (declaredType === 'image' || declaredType === 'video' || declaredType === 'audio' || declaredType === 'document')
+                    ? declaredType
+                    : 'document';
 
           return {
             url: media.url,
@@ -1338,6 +1448,9 @@ export const Conversations = () => {
         const url = parsed.url || parsed.media_url || parsed.mediaUrl;
         if (url && typeof url === 'string') {
           const mimeOrType = parsed.type || parsed.mediaType || parsed.mimetype || '';
+          if (mimeOrType === 'sticker' || (parsed.stickerMessage && !parsed.media)) {
+            return { url, type: 'sticker', filename: parsed.filename };
+          }
           if (mimeOrType === 'audio' || String(mimeOrType).startsWith('audio') || url.match(/\.(mp3|ogg|wav|m4a|aac)/i)) {
             return { url, type: 'audio', filename: parsed.filename };
           }
@@ -1373,7 +1486,7 @@ export const Conversations = () => {
   // Detecta el tipo de media aunque no haya URL (p.ej. mensajes viejos que se
   // guardaron sin archivo). Así el preview puede mostrar "Foto" en vez de
   // "Sin mensajes".
-  const getMediaKind = (content: any): 'image' | 'video' | 'audio' | 'document' | null => {
+  const getMediaKind = (content: any): 'image' | 'video' | 'audio' | 'document' | 'sticker' | null => {
     if (!content) return null;
 
     let parsed = content;
@@ -1388,13 +1501,13 @@ export const Conversations = () => {
 
     if (!parsed || typeof parsed !== 'object') return null;
 
-    const media = parsed.media || parsed.imageMessage || parsed.videoMessage || parsed.audioMessage || parsed.documentMessage;
-    if (!media) return null;
-
-    const explicitType = media.type || parsed.type;
-    if (explicitType === 'image' || explicitType === 'video' || explicitType === 'audio' || explicitType === 'document') {
+    const media = parsed.media || parsed.imageMessage || parsed.videoMessage || parsed.audioMessage || parsed.documentMessage || parsed.stickerMessage;
+    const explicitType = media?.type || parsed.type;
+    if (explicitType === 'image' || explicitType === 'video' || explicitType === 'audio' || explicitType === 'document' || explicitType === 'sticker') {
       return explicitType;
     }
+
+    if (!media) return null;
 
     const mime = media.mimetype || media.mime_type || '';
     if (typeof mime === 'string') {
@@ -1461,7 +1574,7 @@ export const Conversations = () => {
     }
 
     const media = getMessageMedia(content);
-    const labels: Record<string, string> = { image: 'Foto', video: 'Video', audio: 'Audio', document: 'Documento' };
+    const labels: Record<string, string> = { image: 'Foto', video: 'Video', audio: 'Audio', document: 'Documento', sticker: 'Sticker' };
     if (media) {
       const caption = parseMessage(content);
       return { text: caption || labels[media.type] || 'Archivo', kind: media.type };
@@ -2002,7 +2115,7 @@ export const Conversations = () => {
                                     </span>
                                   </div>
                                   <p className="text-[10px] text-gray-400 truncate">
-                                    {conn.phoneNumber ? conn.phoneNumber : (isConn ? 'Conectado' : 'Desconectado')}
+                                    {conn.phoneNumber ? conn.phoneNumber : (isConn ? '🟢 Conectado' : 'Desconectado')}
                                   </p>
                                 </div>
                               </div>
@@ -2542,7 +2655,7 @@ export const Conversations = () => {
                 const isMe = m.direction === 'outbound';
                 const body = parseMessage(m.content);
                 const media = getMessageMedia(m.content);
-                const mediaKind = getMediaKind(m.content) || (['image', 'video', 'audio', 'document'].includes(m.type) ? m.type : null);
+                const mediaKind = getMediaKind(m.content) || (['image', 'video', 'audio', 'document', 'sticker'].includes(m.type) ? m.type : null);
                 const isCurrentSearch = chatSearchResults[chatSearchIndex]?.i === msgIdx;
                 const searchKey = chatSearchTerm || '';
 
@@ -2573,6 +2686,7 @@ export const Conversations = () => {
                 };
 
                 const isImageOnly = media && media.type === 'image' && !body;
+                const isStickerOnly = media && media.type === 'sticker' && !body;
                 const location = getMessageLocation(m.content);
                 const isLocationOnly = !!location && !body;
                 const mapUrl = location
@@ -2588,10 +2702,13 @@ export const Conversations = () => {
                           {selectedConv.contactId?.isGroup ? <Users className="w-3.5 h-3.5 text-gray-400" /> : <span className="text-xs font-bold text-gray-500 dark:text-gray-400">{generateAvatar(selectedConv.contactId).content}</span>}
                         </div>
                       )}
-                      <div className={`relative rounded-[1.25rem] shadow-sm transition-all duration-200 overflow-hidden ${isMe
-                        ? 'bg-white dark:bg-[#202020] text-gray-900 dark:text-gray-100 rounded-br-[4px] border border-gray-100/50 dark:border-white/5'
-                        : 'bg-gradient-to-br from-accent-500 to-accent-600 text-white rounded-bl-[4px] shadow-accent-500/10 border border-accent-400/20'
-                        } ${isImageOnly ? 'p-1' : isLocationOnly ? 'p-2' : media && (media.type === 'image' || media.type === 'video') ? 'p-1.5 pb-2.5' : 'px-4 py-2.5'}`}>
+                      <div className={`relative transition-all duration-200 ${isStickerOnly
+                        ? 'bg-transparent'
+                        : `rounded-[1.25rem] shadow-sm overflow-hidden ${isMe
+                          ? 'bg-white dark:bg-[#202020] text-gray-900 dark:text-gray-100 rounded-br-[4px] border border-gray-100/50 dark:border-white/5'
+                          : 'bg-gradient-to-br from-accent-500 to-accent-600 text-white rounded-bl-[4px] shadow-accent-500/10 border border-accent-400/20'
+                          } ${isImageOnly ? 'p-1' : isLocationOnly ? 'p-2' : media && (media.type === 'image' || media.type === 'video') ? 'p-1.5 pb-2.5' : 'px-4 py-2.5'}`
+                        }`}>
                         {location ? (
                           <a
                             href={mapUrl}
@@ -2618,8 +2735,32 @@ export const Conversations = () => {
                             </div>
                           </a>
                         ) : media ? (
-                          <div className="rounded-[1rem] overflow-hidden">
-                            {media.type === 'image' ? (
+                          <div className={isStickerOnly ? '' : 'rounded-[1rem] overflow-hidden'}>
+                            {media.type === 'sticker' ? (
+                              <div className="relative group/sticker p-0.5">
+                                <img
+                                  src={media.url}
+                                  alt="Sticker"
+                                  className="w-[132px] h-[132px] md:w-[150px] md:h-[150px] object-contain drop-shadow-md cursor-pointer hover:scale-[1.03] transition-transform block"
+                                  loading="lazy"
+                                  onClick={() => setPreviewImage(media.url)}
+                                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                                />
+                                <div className="absolute bottom-1 right-1 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/55 backdrop-blur-md text-white text-[9px] font-black uppercase tracking-widest shadow-md pointer-events-none">
+                                  <span>{formatTime(m.createdAt)}</span>
+                                  {isMe && <MessageStatus status={m.status} tone="dark" />}
+                                </div>
+                                {!isMe && (
+                                  <button
+                                    onClick={() => handleSaveStickerFromMessage(media.url)}
+                                    title="Guardar en mis stickers"
+                                    className="absolute -top-1 -right-1 w-8 h-8 md:w-7 md:h-7 rounded-full bg-black/55 backdrop-blur-md text-white flex items-center justify-center shadow-md opacity-100 md:opacity-0 md:group-hover/sticker:opacity-100 md:focus:opacity-100 transition-opacity"
+                                  >
+                                    <BookmarkPlus className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            ) : media.type === 'image' ? (
                               <div className="relative group/media max-w-[320px] sm:max-w-[360px]">
                                 <img
                                   src={media.url}
@@ -2629,6 +2770,15 @@ export const Conversations = () => {
                                   onClick={() => setPreviewImage(media.url)}
                                   onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
                                 />
+                                {!isMe && (
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); handleSaveStickerFromMessage(media.url); }}
+                                    title="Guardar como sticker"
+                                    className="absolute top-2 right-2 w-8 h-8 md:w-7 md:h-7 rounded-full bg-black/55 backdrop-blur-md text-white flex items-center justify-center shadow-md opacity-100 md:opacity-0 md:group-hover/media:opacity-100 md:focus:opacity-100 transition-opacity"
+                                  >
+                                    <BookmarkPlus className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                                 {isImageOnly && (
                                   <div className="absolute bottom-2 right-2 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-white text-[9px] font-black uppercase tracking-widest shadow-md">
                                     <span>{formatTime(m.createdAt)}</span>
@@ -2671,13 +2821,14 @@ export const Conversations = () => {
                         ) : mediaKind ? (
                           <div className={`flex items-center gap-3 p-2.5 rounded-xl ${isMe ? 'bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300' : 'bg-white/15 text-white'}`}>
                             <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${isMe ? 'bg-black/5 dark:bg-white/10' : 'bg-white/20'}`}>
-                              {mediaKind === 'image' ? <Camera className="w-4 h-4" /> :
-                                mediaKind === 'video' ? <Video className="w-4 h-4" /> :
-                                  mediaKind === 'audio' ? <Mic className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
+                              {mediaKind === 'sticker' ? <Smile className="w-4 h-4" /> :
+                                mediaKind === 'image' ? <Camera className="w-4 h-4" /> :
+                                  mediaKind === 'video' ? <Video className="w-4 h-4" /> :
+                                    mediaKind === 'audio' ? <Mic className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
                             </div>
                             <div className="min-w-0">
                               <p className="text-xs font-bold truncate">
-                                {mediaKind === 'image' ? 'Imagen' : mediaKind === 'video' ? 'Video' : mediaKind === 'audio' ? 'Audio' : 'Documento'}
+                                {mediaKind === 'sticker' ? 'Sticker' : mediaKind === 'image' ? 'Imagen' : mediaKind === 'video' ? 'Video' : mediaKind === 'audio' ? 'Audio' : 'Documento'}
                               </p>
                               <span className="text-[10px] opacity-75">Archivo no disponible</span>
                             </div>
@@ -2693,7 +2844,7 @@ export const Conversations = () => {
                           </div>
                         )}
 
-                        {!isImageOnly && (
+                        {!isImageOnly && !isStickerOnly && (
                           <div
                             className={`flex justify-end items-center gap-1.5 ${body || media ? 'mt-1.5' : ''
                               } ${media ? 'px-1' : ''} ${isMe ? 'text-gray-400 dark:text-gray-500' : 'text-white/70'
@@ -2825,8 +2976,9 @@ export const Conversations = () => {
                   </button>
                 </div>
               ) : (
-                <div className="bg-white dark:bg-[#202020] rounded-[1.5rem] pl-4 md:pl-5 shadow-sm border border-gray-200 dark:border-white/10 flex items-center transition-all focus-within:ring-2 focus-within:ring-accent-500/20 group">
+                <div className="relative bg-white dark:bg-[#202020] rounded-[1.5rem] pl-4 md:pl-5 shadow-sm border border-gray-200 dark:border-white/10 flex items-center transition-all focus-within:ring-2 focus-within:ring-accent-500/20 group">
                   <input
+                    ref={messageInputRef}
                     type="text"
                     value={messageText}
                     onChange={(e) => setMessageText(e.target.value)}
@@ -2930,29 +3082,23 @@ export const Conversations = () => {
                     <button onClick={handleAttachFile} className="p-1.5 md:p-2 text-gray-400 hover:text-accent-500 transition-all">
                       <Paperclip className="w-4 h-4 md:w-5 md:h-5" />
                     </button>
-                    <div className="relative">
-                      <button onClick={() => setShowEmojiPicker(!showEmojiPicker)} className="p-1.5 md:p-2 text-gray-400 hover:text-accent-500 transition-all">
-                        <Smile className="w-4 h-4 md:w-5 md:h-5" />
-                      </button>
-                      {showEmojiPicker && (
-                        <>
-                          <div className="fixed inset-0 z-40" onClick={() => setShowEmojiPicker(false)} />
-                          <div className="absolute bottom-full right-0 mb-2 w-72 md:w-80 bg-white dark:bg-dark-card border border-gray-100 dark:border-white/5 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-                            <div className="p-3 border-b border-gray-100 dark:border-white/5">
-                              <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Emojis</span>
-                            </div>
-                            <div className="max-h-48 overflow-y-auto p-3 grid grid-cols-8 gap-1">
-                              {EMOJIS.map((emoji, i) => (
-                                <button key={i} onClick={() => handleEmojiSelect(emoji)}
-                                  className="w-8 h-8 flex items-center justify-center text-lg hover:bg-gray-100 dark:hover:bg-white/10 rounded-lg transition-all hover:scale-110">
-                                  {emoji}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        </>
-                      )}
-                    </div>
+                    <button onClick={() => setShowEmojiPicker(!showEmojiPicker)} className="p-1.5 md:p-2 text-gray-400 hover:text-accent-500 transition-all">
+                      <Smile className="w-4 h-4 md:w-5 md:h-5" />
+                    </button>
+                    {showEmojiPicker && (
+                      <>
+                        <div className="fixed inset-0 z-40" onClick={() => setShowEmojiPicker(false)} />
+                        <EmojiStickerPicker
+                          recentEmojis={recentEmojis}
+                          stickers={stickers}
+                          onEmoji={handleEmojiSelect}
+                          onSendSticker={handleSendSticker}
+                          onAddSticker={handleAddStickerFile}
+                          onDeleteSticker={handleDeleteSticker}
+                          onClose={() => setShowEmojiPicker(false)}
+                        />
+                      </>
+                    )}
                     <button
                       onClick={handleSendMessage}
                       disabled={sending || !messageText.trim()}
@@ -3115,7 +3261,7 @@ export const Conversations = () => {
               >
                 {whatsappConnections.filter(c => c.type === 'baileys').map(c => (
                   <option key={c.id} value={c.id}>
-                    {c.displayName} {c.phoneNumber ? `(${c.phoneNumber})` : ''} - {c.status === 'connected' ? 'ðŸŸ¢ Conectado' : '⚪ Desconectado'}
+                    {c.displayName} {c.phoneNumber ? `(${c.phoneNumber})` : ''} - {c.status === 'connected' ? '🟢 Conectado' : '⚪ Desconectado'}
                   </option>
                 ))}
               </select>

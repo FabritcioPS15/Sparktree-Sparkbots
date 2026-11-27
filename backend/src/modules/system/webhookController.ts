@@ -407,7 +407,7 @@ async function processIncomingMessage(message: any, changeValue: any) {
 
     // Download Cloud media before serializing the payload, so `content`
     // includes the public Supabase URL (image/video/audio/document).
-    const incomingMediaType = ['image', 'video', 'audio', 'document'].includes(message.type)
+    const incomingMediaType = ['image', 'video', 'audio', 'document', 'sticker'].includes(message.type)
       ? message.type
       : null;
     if (incomingMediaType) {
@@ -432,6 +432,7 @@ async function processIncomingMessage(message: any, changeValue: any) {
       messageType = 'text';
       messageContent = reply?.title || 'Opción seleccionada';
     } else if (message.type === 'image') messageType = 'image';
+    else if (message.type === 'sticker') messageType = 'image';
     else if (message.type === 'video') messageType = 'video';
     else if (message.type === 'document') messageType = 'document';
     else if (message.type === 'audio') messageType = 'audio';

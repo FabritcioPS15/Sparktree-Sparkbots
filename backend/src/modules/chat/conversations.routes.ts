@@ -436,6 +436,18 @@ router.post('/:id/send', async (req, res) => {
       (sendResult as any)?.id ||
       (sendResult as any)?.key?.id ||
       null;
+    // Los stickers se guardan como 'image' en la BD (CHECK constraint), pero el
+    // contenido conserva type:'sticker' para que el chat los dibuje sin burbuja.
+    const dbMediaType = mediaType === 'sticker' ? 'image' : (mediaType || 'image');
+    const mediaContent = mediaUrl
+      ? {
+          url: mediaUrl,
+          type: mediaType || 'image',
+          filename: req.body.filename || 'adjunto',
+          caption: (isBase64Media ? req.body.caption : text) || '',
+        }
+      : null;
+
     const { data: msg } = await supabase
       .from('messages')
       .insert({
@@ -443,7 +455,7 @@ router.post('/:id/send', async (req, res) => {
         conversation_id: id,
         contact_id: conversation.contact_id,
         direction: 'outbound',
-        type: hasLocation ? 'location' : mediaUrl ? (mediaType || 'image') : 'text',
+        type: hasLocation ? 'location' : mediaUrl ? dbMediaType : 'text',
         whatsapp_message_id: msgId,
         content: hasLocation
           ? JSON.stringify({
@@ -455,13 +467,8 @@ router.post('/:id/send', async (req, res) => {
                 address: location.address || undefined,
               },
             })
-          : mediaUrl
-          ? JSON.stringify({
-              url: mediaUrl,
-              type: mediaType || 'image',
-              filename: req.body.filename || 'adjunto',
-              caption: (isBase64Media ? req.body.caption : text) || '',
-            })
+          : mediaContent
+          ? JSON.stringify(mediaContent)
           : (text || '').trim(),
         status: 'sent'
       })
@@ -505,7 +512,7 @@ router.post('/:id/send', async (req, res) => {
               address: location.address || undefined,
             },
           }
-        : mediaUrl ? { url: mediaUrl, caption: text } : (text || '').trim(),
+        : mediaContent || (text || '').trim(),
       createdAt: savedMessage?.created_at,
       type: hasLocation ? 'location' : mediaUrl ? (mediaType || 'image') : 'text',
       status: 'sent'

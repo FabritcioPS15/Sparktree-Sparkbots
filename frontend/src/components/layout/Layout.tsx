@@ -24,7 +24,7 @@ export const getSectionName = (pathname: string): string => {
   if (pathname.startsWith('/clients')) return 'Clientes';
   if (pathname.startsWith('/conversations')) return 'Conversaciones';
   if (pathname.startsWith('/catalogs')) return 'Catálogos';
-  if (pathname.startsWith('/leads')) return 'Leads';
+  if (pathname.startsWith('/leads')) return 'Todos los leads';
   if (pathname.startsWith('/flow-manager') || pathname.startsWith('/flows')) return 'Gestor de Flujos';
   if (pathname.startsWith('/analytics')) return 'Analíticas';
   if (pathname.startsWith('/reports')) return 'Reportes';
@@ -44,7 +44,7 @@ export const getSectionName = (pathname: string): string => {
   if (pathname.startsWith('/admin/organizations')) return 'Organizaciones';
   if (pathname.startsWith('/admin/staff')) return 'Personal';
   if (pathname.startsWith('/crm')) return 'CRM';
-  if (pathname.startsWith('/pipeline')) return 'Pipeline';
+  if (pathname.startsWith('/pipeline')) return 'Embudo de ventas';
   if (pathname.startsWith('/email')) return 'Correo';
   if (pathname.startsWith('/calendar')) return 'Calendario';
   if (pathname.startsWith('/orders')) return 'Pedidos';

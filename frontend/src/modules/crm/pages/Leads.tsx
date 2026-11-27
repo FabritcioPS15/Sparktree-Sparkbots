@@ -247,14 +247,14 @@ export const Leads = () => {
     }
   ];
 
-  if (loading) return <PageLoader sectionName="Prospectos" />;
+  if (loading) return <PageLoader sectionName="Todos los leads" />;
 
   return (
     <PageContainer>
       <PageHeader
-        title="Gestión de"
-        highlight="Leads"
-        description="Monitoriza a los usuarios que están listos para la conversión."
+        title="Todos los"
+        highlight="leads"
+        description="Consulta, filtra y da seguimiento a todos los leads de tu negocio."
         icon={TrendingUp}
         action={
           <div className="flex items-center gap-3">
@@ -275,7 +275,7 @@ export const Leads = () => {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
               <Dropdown
                 value={statusFilter}
                 onChange={setStatusFilter}

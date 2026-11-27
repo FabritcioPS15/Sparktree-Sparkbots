@@ -34,7 +34,7 @@ const SEARCH_ITEMS = [
   { label: 'Clientes', path: '/clients', keywords: 'clientes contactos directorio crm' },
   { label: 'Conversaciones', path: '/conversations', keywords: 'conversaciones chats mensajes inbox whatsapp telegram instagram facebook tiktok' },
   { label: 'Catálogos', path: '/catalogs', keywords: 'catalogos productos servicios' },
-  { label: 'Potenciales', path: '/leads', keywords: 'leads potenciales oportunidades ventas' },
+  { label: 'Todos los leads', path: '/leads', keywords: 'todos leads potenciales prospectos oportunidades ventas' },
   { label: 'Analíticas', path: '/analytics', keywords: 'analiticas metricas graficos rendimiento' },
   { label: 'Reportes', path: '/reports', keywords: 'reportes informes datos' },
   { label: 'Flujos', path: '/flow-manager', keywords: 'flujos bots chatbot automatizacion flow' },
@@ -62,7 +62,7 @@ const SEARCH_ITEMS = [
   { label: 'Facebook', path: '/facebook-config', keywords: 'facebook messenger' },
   { label: 'TikTok', path: '/tiktok-config', keywords: 'tiktok' },
   { label: 'CRM', path: '/crm', keywords: 'crm clientes relacion' },
-  { label: 'Pipeline', path: '/pipeline', keywords: 'pipeline kanban etapas ventas' },
+  { label: 'Embudo de ventas', path: '/pipeline', keywords: 'pipeline embudo ventas kanban etapas oportunidades' },
   { label: 'Email', path: '/email', keywords: 'correo email bandeja' },
   { label: 'Calendario', path: '/calendar', keywords: 'calendario agenda citas eventos' },
   { label: 'Pedidos', path: '/orders', keywords: 'pedidos ordenes compras' },
@@ -143,7 +143,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
     if (path.startsWith('/clients')) return { title: 'Clientes', description: 'Gestiona tu base de clientes: crea, edita, importa y organiza contactos. Visualiza el historial de interacciones.' };
     if (path.startsWith('/conversations')) return { title: 'Conversaciones', description: 'Bandeja unificada de conversaciones. Atiende chats de WhatsApp, Telegram, Instagram, Facebook y TikTok en un solo lugar.' };
     if (path.startsWith('/catalogs')) return { title: 'Catálogos', description: 'Crea y administra catálogos de productos o servicios para compartir con tus clientes.' };
-    if (path.startsWith('/leads')) return { title: 'Potenciales', description: 'Administra leads y oportunidades de venta. Haz seguimiento del pipeline comercial.' };
+    if (path.startsWith('/leads')) return { title: 'Todos los leads', description: 'Consulta, filtra y da seguimiento a todos los leads y oportunidades de tu negocio.' };
     if (path.startsWith('/analytics')) return { title: 'Analíticas', description: 'Métricas e indicadores de rendimiento. Analiza el desempeño de tus canales de atención.' };
     if (path.startsWith('/reports')) return { title: 'Reportes', description: 'Genera reportes personalizados con datos de ventas, clientes y atención.' };
     if (path.startsWith('/flow-manager') || path.startsWith('/flows')) return { title: 'Constructor de Bots', description: 'Diseña flujos de conversación automatizados con un editor visual. Crea chatbots sin código.' };
@@ -158,7 +158,8 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
     if (path.startsWith('/orders')) return { title: 'Pedidos', description: 'Gestiona los pedidos recibidos: estado, seguimiento y historial.' };
     if (path.startsWith('/promotions')) return { title: 'Promociones', description: 'Crea y administra campañas promocionales y descuentos.' };
     if (path.startsWith('/campaigns')) return { title: 'Campañas', description: 'Sube un Excel con contactos y envía mensajes personalizados por WhatsApp de forma automatizada.' };
-    if (path.startsWith('/crm') || path.startsWith('/pipeline')) return { title: 'CRM / Pipeline', description: 'Visualiza y gestiona tu pipeline de ventas con tablero kanban.' };
+    if (path.startsWith('/pipeline')) return { title: 'Embudo de ventas', description: 'Organiza oportunidades por etapa y sigue el avance de tu embudo comercial.' };
+    if (path.startsWith('/crm')) return { title: 'CRM', description: 'Visualiza y gestiona la información comercial de tus clientes.' };
     if (path.startsWith('/notifications')) return { title: 'Notificaciones', description: 'Centro de notificaciones del sistema. Configura alertas y preferencias.' };
     if (path.startsWith('/webhooks')) return { title: 'Webhooks / API', description: 'Configura webhooks para integrar eventos de la plataforma con sistemas externos.' };
     if (path.startsWith('/roles-permissions')) return { title: 'Roles y Permisos', description: 'Administra roles de usuario y permisos de acceso a las diferentes secciones.' };

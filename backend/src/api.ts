@@ -459,15 +459,21 @@ httpServer.listen(PORT, async () => {
 
   // Start ngrok forwarding for webhooks (dev only)
   if (process.env.NODE_ENV !== 'production') {
-    try {
-      const ngrok = require("@ngrok/ngrok");
-      const forwarder = await ngrok.forward({
-        addr: PORT,
-        authtoken_from_env: true,
-      });
-      console.log(`🌐 Ngrok available at: ${forwarder.url()}`);
-    } catch (error) {
-      console.error("Failed to start ngrok:", error);
+    const authtoken = process.env.NGROK_AUTHTOKEN;
+    if (!authtoken) {
+      console.log('ℹ️ Ngrok no iniciado: NGROK_AUTHTOKEN no configurado en backend/.env');
+    } else {
+      try {
+        const ngrok = require("@ngrok/ngrok");
+        const forwarder = await ngrok.forward({
+          addr: PORT,
+          authtoken: authtoken,
+          authtoken_from_env: true,
+        });
+        console.log(`🌐 Ngrok available at: ${forwarder.url()}`);
+      } catch (error) {
+        console.error("Failed to start ngrok:", error);
+      }
     }
   }
 });

@@ -119,9 +119,9 @@ export const Pipeline = () => {
   return (
     <PageContainer>
       <PageHeader 
-        title="Pipeline"
-        highlight="Kanban de Ventas"
-        description="Gestiona tus deals y pipeline de ventas en tiempo real."
+        title="Embudo de"
+        highlight="ventas"
+        description="Gestiona oportunidades por etapa y da seguimiento a tu embudo comercial."
         icon={Kanban}
         action={
           <div className="flex items-center gap-3">

@@ -28,7 +28,7 @@
     --accent-950: 2 44 34;
     --radius: 16px;
     --table-cell-padding: 12px 16px;
-    --font-family: 'Outfit', 'Plus Jakarta Sans', 'Inter', sans-serif;
+    --font-family: 'Outfit', 'Plus Jakarta Sans', 'Inter', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
     --badge-success: 16 185 129;
     --badge-warning: 245 158 11;
     --badge-danger: 244 63 94;
@@ -264,6 +264,59 @@
 
   .animate-pulseOnline {
     animation: pulseOnline 2s ease-in-out infinite;
+  }
+
+  /* Auth experience */
+  @keyframes auth-aurora {
+    0%, 100% {
+      transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    }
+    50% {
+      transform: translate3d(4%, -4%, 0) rotate(10deg) scale(1.08);
+    }
+  }
+
+  @keyframes auth-dash {
+    to {
+      stroke-dashoffset: -320;
+    }
+  }
+
+  @keyframes auth-dot {
+    0%, 100% {
+      opacity: 0.25;
+      transform: translateY(0);
+    }
+    50% {
+      opacity: 0.9;
+      transform: translateY(-6px);
+    }
+  }
+
+  .auth-aurora {
+    animation: auth-aurora 22s ease-in-out infinite;
+  }
+
+  .auth-aurora-slow {
+    animation: auth-aurora 30s ease-in-out infinite reverse;
+  }
+
+  .auth-dash {
+    stroke-dasharray: 5 11;
+    animation: auth-dash 26s linear infinite;
+  }
+
+  .auth-dot {
+    animation: auth-dot 6s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .auth-aurora,
+    .auth-aurora-slow,
+    .auth-dash,
+    .auth-dot {
+      animation: none;
+    }
   }
 
   /* Custom Scrollbar for Sidebar */

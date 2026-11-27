@@ -20,10 +20,15 @@ export function normalizeMessageType(
 ): string {
   const normalizedType = (type || '').toLowerCase();
 
+  // Los stickers se guardan como 'image' (con mimetype image/webp) porque el
+  // CHECK de messages.type no incluye 'sticker'.
+  if (normalizedType === 'sticker') return 'image';
+
   if (DB_MESSAGE_TYPES.has(normalizedType)) return normalizedType;
 
   if (normalizedType === 'media' || normalizedType === 'interactive') {
     const normalizedMedia = (mediaType || '').toLowerCase();
+    if (normalizedMedia === 'sticker') return 'image';
     if (DB_MESSAGE_TYPES.has(normalizedMedia)) return normalizedMedia;
     return normalizedType === 'interactive' ? 'text' : 'document';
   }
