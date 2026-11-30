@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { authenticateToken } from '../../core/middleware/auth';
 import { supabase } from '../../core/config/supabase';
 import { tenantMiddleware } from '../../shared/middleware/tenant.middleware';
+import { sendQuotaError } from '../../billing/quota';
 
 const router = Router();
 
@@ -37,6 +38,7 @@ router.get('/', authenticateToken, tenantMiddleware.use.bind(tenantMiddleware), 
 
     res.json(data);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Server error:', error);
     res.status(500).json({ error: 'Server error' });
   }
@@ -86,6 +88,7 @@ router.post('/', authenticateToken, tenantMiddleware.use.bind(tenantMiddleware),
 
     res.json(data);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Server error:', error);
     res.status(500).json({ error: 'Server error' });
   }
@@ -114,6 +117,7 @@ router.delete('/:id', authenticateToken, tenantMiddleware.use.bind(tenantMiddlew
 
     res.json({ message: 'Connection deleted successfully' });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Server error:', error);
     res.status(500).json({ error: 'Server error' });
   }
@@ -158,6 +162,7 @@ router.patch('/:id/status', authenticateToken, tenantMiddleware.use.bind(tenantM
 
     res.json(data);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Server error:', error);
     res.status(500).json({ error: 'Server error' });
   }

@@ -1,5 +1,6 @@
 import express from 'express';
 import { supabase } from '../../core/config/supabase';
+import { organizationService } from '../onboarding/organization.service';
 
 const router = express.Router();
 
@@ -9,21 +10,15 @@ router.get('/team', async (req, res) => {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
-    const { data: users, error } = await supabase
-      .from('users')
-      .select('id, email, name, full_name, avatar_url, role')
-      .eq('organization_id', orgId)
-      .order('full_name', { ascending: true });
-
-    if (error) throw error;
-
-    const team = (users || []).map(u => ({
-      id: u.id,
-      email: u.email,
-      name: u.full_name || u.name || u.email || '',
-      full_name: u.full_name || '',
-      avatar_url: u.avatar_url,
-      role: u.role
+    const members = await organizationService.listMembers(orgId);
+    const team = members.map((member: any) => ({
+      id: member.id,
+      email: member.email,
+      name: member.full_name || member.name || member.email || '',
+      full_name: member.full_name || '',
+      avatar_url: member.avatar_url,
+      role: member.role,
+      status: member.status,
     }));
 
     res.json(team);

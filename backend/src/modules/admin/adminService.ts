@@ -1,4 +1,6 @@
+import bcrypt from 'bcryptjs';
 import { supabase } from '../../core/config/supabase';
+import { isMissingRelation } from '../../access/membership';
 
 export const adminService = {
   // --- ORGANIZATIONS ---
@@ -113,7 +115,8 @@ export const adminService = {
     password?: string;
   }) {
     const { email, full_name, role, organization_id, password } = userData;
-    
+    const password_hash = password ? await bcrypt.hash(password, 10) : null;
+
     const { data: user, error } = await supabase
       .from('users')
       .insert({
@@ -121,7 +124,7 @@ export const adminService = {
         full_name,
         role: role || 'agent',
         organization_id: organization_id === '' ? null : organization_id,
-        password_hash: password, // Placeholder: hash this in production
+        password_hash,
         whatsapp_connections_limit: 3,
         active_whatsapp_connections: 0
       })
@@ -129,6 +132,20 @@ export const adminService = {
       .single();
 
     if (error) throw error;
+
+    const organizationId = organization_id === '' ? null : organization_id;
+    if (organizationId) {
+      const membershipRole = ['admin', 'empresa', 'super_admin'].includes(role || '') ? 'admin' : role === 'staff' ? 'staff' : 'agent';
+      const { error: membershipError } = await supabase
+        .from('organization_members')
+        .upsert({ organization_id: organizationId, user_id: user.id, role: membershipRole, status: 'active' }, { onConflict: 'organization_id,user_id' });
+      if (membershipError) {
+        if (!isMissingRelation(membershipError)) {
+          await supabase.from('users').delete().eq('id', user.id);
+          throw membershipError;
+        }
+      }
+    }
     return user;
   },
 
@@ -143,7 +160,7 @@ export const adminService = {
     if (organization_id !== undefined) {
       updateData.organization_id = organization_id === '' ? null : organization_id;
     }
-    if (password) updateData.password_hash = password;
+    if (password) updateData.password_hash = await bcrypt.hash(password, 10);
 
     const { data: user, error } = await supabase
       .from('users')
@@ -153,6 +170,15 @@ export const adminService = {
       .single();
 
     if (error) throw error;
+
+    const organizationId = organization_id === '' ? null : organization_id;
+    if (organizationId) {
+      const membershipRole = ['admin', 'empresa', 'super_admin'].includes(role || '') ? 'admin' : role === 'staff' ? 'staff' : 'agent';
+      const { error: membershipError } = await supabase
+        .from('organization_members')
+        .upsert({ organization_id: organizationId, user_id: user.id, role: membershipRole, status: 'active' }, { onConflict: 'organization_id,user_id' });
+      if (membershipError && !isMissingRelation(membershipError)) throw membershipError;
+    }
     return user;
   },
 

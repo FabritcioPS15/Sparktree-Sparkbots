@@ -5,28 +5,10 @@ import { supabase } from '../../core/config/supabase';
 
 const router = express.Router();
 
-// Middleware to verify user is authenticated
-const authenticateUser = async (req: any, res: any, next: any) => {
-  // In a real app, you'd verify JWT token here
-  // For now, we'll use a simple user ID from the request
-  const userId = req.headers['x-user-id'] as string;
-
-  if (!userId) {
-    return res.status(401).json({ error: 'User ID required' });
+const authenticateUser = (req: any, res: any, next: any) => {
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Unauthorized' });
   }
-
-  // Verify user exists
-  const { data: user } = await supabase
-    .from('users')
-    .select('*')
-    .eq('id', userId)
-    .single();
-
-  if (!user) {
-    return res.status(401).json({ error: 'Invalid user' });
-  }
-
-  req.user = user;
   next();
 };
 

@@ -14,6 +14,7 @@ import { supabase } from '../../../core/config/supabase';
 import { handleIncomingMessage } from '../../bots/engine/flow-core';
 import { uploadChatMedia } from '../../../shared/utils/chatMediaStorage';
 import { normalizeMessageType } from '../../../shared/utils/messageType';
+import { billingService } from '../../billing/billing.service';
 
 // Convierte audio del navegador (webm/mp4) al único formato de nota de voz que
 // WhatsApp entrega: `audio/ogg` con codec Opus. Retorna el buffer .ogg o null si
@@ -274,9 +275,11 @@ config: {
 
   createServiceAdapter(connection: PlatformConnection): PlatformServiceAdapter {
     const config = connection.config;
+    const reserveMessage = () => billingService.consumeUsage(connection.organizationId, { messages: 1 });
 
     return {
       sendTextMessage: async (to: string, body: string, options?: any) => {
+        await reserveMessage();
         const phoneNumber = to.includes('@') ? to.split('@')[0] : to;
         const url = `https://graph.facebook.com/v21.0/${config.phoneNumberId}/messages`;
         
@@ -304,6 +307,7 @@ config: {
       },
 
       sendLocationMessage: async (to: string, location: { latitude: number; longitude: number; name?: string; address?: string }) => {
+        await reserveMessage();
         const phoneNumber = to.includes('@') ? to.split('@')[0] : to;
         const url = `https://graph.facebook.com/v21.0/${config.phoneNumberId}/messages`;
 
@@ -331,6 +335,7 @@ config: {
       },
 
       sendButtonMessage: async (to: string, bodyText: string, buttons: any[], options?: any) => {
+        await reserveMessage();
         const phoneNumber = to.includes('@') ? to.split('@')[0] : to;
         const url = `https://graph.facebook.com/v21.0/${config.phoneNumberId}/messages`;
 
@@ -508,6 +513,7 @@ config: {
       },
 
       sendMediaMessage: async (to: string, url: string, options?: any) => {
+        await reserveMessage();
         const phoneNumber = to.includes('@') ? to.split('@')[0] : to;
         const apiUrl = `https://graph.facebook.com/v21.0/${config.phoneNumberId}/messages`;
         
@@ -540,6 +546,7 @@ config: {
       // Necesario porque Cloud API requiere una URL pública o un media_id, no
       // acepta base64 directo como destino.
       sendMediaBuffer: async (to: string, base64: string, options?: any) => {
+        await reserveMessage();
         const phoneNumber = to.includes('@') ? to.split('@')[0] : to;
         const mediaType = options?.type || 'image';
         const mediaBase = `https://graph.facebook.com/v21.0/${config.phoneNumberId}`;
@@ -633,6 +640,7 @@ config: {
         languageCode: string,
         components: any[] = []
       ) => {
+        await reserveMessage();
         const phoneNumber = to.includes('@') ? to.split('@')[0] : to;
         const url = `https://graph.facebook.com/v21.0/${config.phoneNumberId}/messages`;
 
@@ -675,6 +683,7 @@ config: {
         body: string,
         options?: { messageActivitySharing?: boolean; templateName?: string; languageCode?: string; components?: any[] }
       ) => {
+        await reserveMessage();
         const phoneNumber = to.includes('@') ? to.split('@')[0] : to;
         const url = `https://graph.facebook.com/v21.0/${config.phoneNumberId}/marketing_messages`;
 

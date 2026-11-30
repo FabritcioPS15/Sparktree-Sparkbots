@@ -1,21 +1,57 @@
 import express from 'express';
 import { supabase } from '../../core/config/supabase';
 import { auditLogService } from '../audit/auditLogService';
+import { authenticateToken, fetchUser } from '../../core/middleware/auth';
+import { getRolePermissions, normalizeRole } from '../../access/catalog';
+import { getUserMemberships, organizationExists, selectMembership } from '../../access/membership';
+import { clearSessionCookie, setSessionCookie } from './session';
+import { organizationService, slugify } from '../onboarding/organization.service';
 
 import bcrypt from 'bcryptjs';
-import fs from 'fs';
-import path from 'path';
 import crypto from 'crypto';
-
-function logToDebug(msg: string) {
-  fs.appendFileSync(path.join(__dirname, '../../debug_requests.log'), `[AUTH DEBUG] ${new Date().toISOString()} ${msg}\n`);
-}
 
 const router = express.Router();
 
+const toPublicUser = (user: any) => {
+  const { password_hash, reset_token, reset_token_expiry, ...publicUser } = user;
+  return {
+    ...publicUser,
+    full_name: user.full_name || user.name || null,
+  };
+};
+
+const sessionPayload = (user: any, organizationId: string, primaryOrganizationId: string | null = user.organization_id) => ({
+  user: toPublicUser(user),
+  organizationId,
+  primaryOrganizationId,
+  access: {
+    role: normalizeRole(user.role),
+    permissions: getRolePermissions(user.role),
+  },
+});
+
+const sendAuthResponse = (res: express.Response, user: any, organizationId: string | null, primaryOrganizationId: string | null = user.organization_id) => {
+  if (!organizationId) {
+    return res.status(403).json({ error: 'La cuenta no tiene una organización asignada' });
+  }
+  setSessionCookie(res, user.id);
+  return res.json(sessionPayload(user, organizationId, primaryOrganizationId));
+};
+
+const getSelectedOrganizationId = async (req: express.Request) => {
+  if (typeof req.headers['x-organization-id'] === 'string') return req.headers['x-organization-id'];
+  try {
+    const host = req.headers['x-forwarded-host'] || req.headers.host;
+    const branding = await organizationService.getPublicBranding(Array.isArray(host) ? host[0] : host);
+    return branding?.id;
+  } catch (error: any) {
+    if (!/schema cache|column .* does not exist|does not exist/i.test(error?.message || '')) throw error;
+    return undefined;
+  }
+};
+
 // POST /api/auth/login
 router.post('/login', async (req, res) => {
-  console.log('[Auth Route] Login attempt for email:', req.body?.email);
   try {
     const { email, password } = req.body;
 
@@ -23,134 +59,127 @@ router.post('/login', async (req, res) => {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
-    // Find user by email
     const { data: user, error } = await supabase
       .from('users')
       .select('*, organizations(name)')
       .eq('email', email)
       .single();
 
-    if (error || !user) {
-      logToDebug(`User lookup failed for ${email}: ${error?.message || 'NOT_FOUND'}`);
+    if (error || !user || !user.password_hash) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    logToDebug(`User found: ${user.email}. Hash: ${user.password_hash}`);
-
-    // Verify password with bcrypt
     const isValid = await bcrypt.compare(password, user.password_hash);
     if (!isValid) {
-      logToDebug(`Bcrypt check FAILED for ${email}. Comparing with raw password...`);
-      // Fallback for simple dev passwords if not a hash
-      if (user.password_hash === password) {
-        logToDebug(`Literal match found for ${email}. Proceeding...`);
-        // Allow it for now if they didn't run the migration correctly with hashes
-      } else {
-        logToDebug(`Literal match also FAILED for ${email}. Access denied.`);
-        return res.status(401).json({ error: 'Invalid credentials' });
-      }
-    } else {
-      logToDebug(`Bcrypt check SUCCESS for ${email}.`);
+      return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    // Return user data (excluding password)
-    const { password_hash, ...userWithoutPassword } = user;
-    const userWithFullName = {
-      ...userWithoutPassword,
-      full_name: user.name || user.full_name || null
-    };
-    
-    res.json({
-      user: userWithFullName,
-      organizationId: user.organization_id
-    });
+    const selectedOrganizationId = await getSelectedOrganizationId(req);
+    const memberships = await getUserMemberships(user);
+    let organizationId: string | null = null;
+    let activeRole = user.role;
 
-    // Auditoría (no bloqueante, tras respuesta)
+    if (normalizeRole(user.role) === 'super_admin') {
+      organizationId = selectedOrganizationId || memberships[0]?.organizationId || user.organization_id;
+      if (!organizationId || !(await organizationExists(organizationId))) {
+        return res.status(organizationId ? 404 : 403).json({ error: organizationId ? 'Organización no encontrada' : 'Selecciona una organización' });
+      }
+      activeRole = 'super_admin';
+    } else {
+      const membership = selectMembership(memberships, selectedOrganizationId);
+      if (!membership) {
+        return res.status(403).json({ error: selectedOrganizationId ? 'No tienes acceso a esta organización' : 'No tienes una organización activa' });
+      }
+      organizationId = membership.organizationId;
+      activeRole = membership.role;
+    }
+
+    const sessionUser = { ...user, organization_id: organizationId, role: activeRole };
+    const response = sendAuthResponse(res, sessionUser, organizationId, user.organization_id);
+
     auditLogService.log({
-      organizationId: user.organization_id,
+      organizationId,
       userId: user.id,
       userEmail: user.email,
       action: 'LOGIN',
       resourceType: 'auth',
       details: `Inicio de sesión de ${user.email}`,
+      metadata: normalizeRole(user.role) === 'super_admin' && user.organization_id !== organizationId
+        ? { accessMode: 'super_admin_cross_store' }
+        : {},
       ip: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'localhost'
     });
+    return response;
   } catch (error: any) {
     console.error('[Auth Login] Error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
-  console.log('[Auth Route] Registration attempt for email:', req.body?.email);
   try {
-    const { email, password, name, organizationName } = req.body;
-
-    if (!email || !password || !name) {
-      return res.status(400).json({ error: 'Email, password, and name are required' });
+    const { email, password, name, organizationName, organizationSlug, planId, trialDays } = req.body || {};
+    if (!email || !password || !name || !organizationName) {
+      return res.status(400).json({ error: 'Email, contraseña, nombre y organización son requeridos' });
+    }
+    if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      return res.status(400).json({ error: 'Email inválido' });
+    }
+    if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
+      return res.status(400).json({ error: 'La contraseña debe tener entre 8 y 128 caracteres' });
+    }
+    if (typeof name !== 'string' || name.trim().length < 2 || name.length > 120 || typeof organizationName !== 'string' || organizationName.trim().length < 2 || organizationName.length > 120) {
+      return res.status(400).json({ error: 'Nombre inválido' });
     }
 
-    // Check if user already exists
-    const { data: existingUser } = await supabase
-      .from('users')
-      .select('id')
-      .eq('email', email)
-      .single();
-
-    if (existingUser) {
-      return res.status(409).json({ error: 'User already exists with this email' });
+    const slug = slugify(organizationSlug || organizationName);
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length < 3 || slug.length > 63) {
+      return res.status(400).json({ error: 'La dirección de la tienda no es válida' });
     }
-
-    // Hash password
+    if (typeof trialDays !== 'undefined' && (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 14)) {
+      return res.status(400).json({ error: 'El período de prueba no es válido' });
+    }
+    if (planId !== undefined && (typeof planId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(planId))) {
+      return res.status(400).json({ error: 'Plan inválido' });
+    }
     const password_hash = await bcrypt.hash(password, 10);
+    const provisioned = await organizationService.provision({
+      name: organizationName.trim(),
+      slug,
+      ownerName: name.trim(),
+      ownerEmail: email.trim(),
+      passwordHash: password_hash,
+      planId,
+      trialDays,
+    });
 
-    // Create organization if provided
-    let organizationId = null;
-    if (organizationName) {
-      const { data: org, error: orgError } = await supabase
-        .from('organizations')
-        .insert({ name: organizationName })
-        .select('id')
-        .single();
-
-      if (!orgError && org) {
-        organizationId = org.id;
-      }
-    }
-
-    // Create user
     const { data: user, error: userError } = await supabase
       .from('users')
-      .insert({
-        email,
-        password_hash,
-        name,
-        organization_id: organizationId,
-        role: organizationId ? 'admin' : 'user'
-      })
-      .select('*, organizations(name)')
+      .select('id, email, full_name, name, role, organization_id, avatar_url, created_at')
+      .eq('id', provisioned.userId)
       .single();
+    if (userError || !user) return res.status(500).json({ error: 'No se pudo completar el registro' });
 
-    if (userError) {
-      console.error('[Auth Register] Error creating user:', userError);
-      return res.status(500).json({ error: 'Failed to create user' });
-    }
-
-    // Return user data (excluding password)
-    const { password_hash: _, ...userWithoutPassword } = user;
-    const userWithFullName = {
-      ...userWithoutPassword,
-      full_name: user.name || user.full_name || null
-    };
-    
-    res.status(201).json({
-      user: userWithFullName,
-      organizationId: user.organization_id
+    auditLogService.log({
+      organizationId: provisioned.organizationId,
+      userId: user.id,
+      userEmail: user.email,
+      action: 'REGISTER',
+      resourceType: 'auth',
+      details: `Alta de tienda ${organizationName}`,
+      ip: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'localhost',
     });
+    res.status(201);
+    return sendAuthResponse(res, { ...user, role: 'admin' }, provisioned.organizationId);
   } catch (error: any) {
+    if (error?.code === 'PGRST202') return res.status(503).json({ error: 'La migración de onboarding aún no está aplicada' });
+    if (error?.code === '23505') return res.status(409).json({ error: 'Ya existe una tienda o usuario con estos datos' });
+    if (/plan no encontrado|slug inválido|email inválido|período de prueba inválido/i.test(error?.message || '')) {
+      return res.status(400).json({ error: error.message });
+    }
     console.error('[Auth Register] Error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    return res.status(500).json({ error: 'No se pudo crear la tienda' });
   }
 });
 
@@ -193,11 +222,6 @@ router.post('/recover-password', async (req, res) => {
       console.error('[Auth Recover] Error storing reset token:', updateError);
       return res.status(500).json({ error: 'Failed to process recovery request' });
     }
-
-    // In production, you would send an email here
-    // For now, we'll log the token for development
-    console.log(`[Auth Recover] Password reset token for ${email}: ${resetToken}`);
-    console.log(`[Auth Recover] Reset link: http://localhost:5173/reset-password?token=${resetToken}`);
 
     res.json({ 
       message: 'If the email exists, a recovery link will be sent',
@@ -311,26 +335,57 @@ router.post('/admin-login', async (req, res) => {
       adminUser = newUser;
     }
 
-    // Return user data (excluding password)
-    const { password_hash, ...userWithoutPassword } = adminUser;
-    const userWithFullName = {
-      ...userWithoutPassword,
-      full_name: adminUser.name || adminUser.full_name || null
-    };
-    
-    res.json({
-      user: userWithFullName,
-      organizationId: adminUser.organization_id
-    });
+    return sendAuthResponse(res, adminUser, adminUser.organization_id);
   } catch (error: any) {
     console.error('[Auth Admin Login] Error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
 
-// POST /api/auth/logout
-router.post('/logout', (req, res) => {
-  // Since we rely on frontend session management for now, just return success
+router.get('/me', authenticateToken, async (req, res) => {
+  if (!req.user || !req.organizationId) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  const originalUser = await fetchUser(req.userId!);
+  return res.json(sessionPayload(req.user, req.organizationId, originalUser?.organization_id || null));
+});
+
+router.post('/organizations/select', authenticateToken, async (req, res) => {
+  if (!req.user || !req.organizationId) return res.status(401).json({ error: 'Unauthorized' });
+  const originalUser = await fetchUser(req.userId!);
+  return res.json(sessionPayload(req.user, req.organizationId, originalUser?.organization_id || null));
+});
+
+router.get('/organizations', authenticateToken, async (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+
+  if (normalizeRole(req.user.role) === 'super_admin') {
+    const { data, error } = await supabase
+      .from('organizations')
+      .select('id, name, plan, created_at')
+      .order('name', { ascending: true });
+    if (error) return res.status(500).json({ error: 'No se pudieron cargar las organizaciones' });
+    return res.json(data || []);
+  }
+
+  const memberships = await getUserMemberships(req.user);
+  const organizations = memberships
+    .map((membership) => membership.organization)
+    .filter((organization): organization is NonNullable<typeof organization> => Boolean(organization));
+  if (organizations.length > 0) return res.json(organizations);
+
+  if (!req.user.organization_id) return res.json([]);
+  const { data, error } = await supabase
+    .from('organizations')
+    .select('id, name, plan, created_at')
+    .eq('id', req.user.organization_id)
+    .single();
+  if (error || !data) return res.json([]);
+  return res.json([data]);
+});
+
+router.post('/logout', (_req, res) => {
+  clearSessionCookie(res);
   res.json({ success: true });
 });
 

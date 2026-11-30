@@ -1,9 +1,56 @@
 import { supabase } from '../../core/config/supabase';
 
+export class AssignmentValidationError extends Error {
+  readonly statusCode = 404;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'AssignmentValidationError';
+  }
+}
+
 export class AssignmentService {
+  private async requireUserInOrganization(userId: string, organizationId: string): Promise<void> {
+    const { data: membership, error } = await supabase
+      .from('organization_members')
+      .select('user_id')
+      .eq('organization_id', organizationId)
+      .eq('user_id', userId)
+      .eq('status', 'active')
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!membership) throw new AssignmentValidationError('User not found in organization');
+  }
+
+  private async requireDepartmentInOrganization(departmentId: string, organizationId: string): Promise<void> {
+    const { data: department, error } = await supabase
+      .from('departments')
+      .select('id')
+      .eq('id', departmentId)
+      .eq('organization_id', organizationId)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!department) throw new AssignmentValidationError('Department not found in organization');
+  }
+
+  private async getActiveMemberIds(organizationId: string): Promise<string[]> {
+    const { data: memberships, error } = await supabase
+      .from('organization_members')
+      .select('user_id')
+      .eq('organization_id', organizationId)
+      .eq('status', 'active');
+
+    if (error) throw error;
+    return (memberships || []).map(membership => membership.user_id);
+  }
+
   // Manual assignment
   async assignConversation(conversationId: string, userId: string, organizationId: string) {
     try {
+      await this.requireUserInOrganization(userId, organizationId);
+
       // Update conversation assignment
       const { data: conversation, error } = await supabase
         .from('conversations')
@@ -32,11 +79,15 @@ export class AssignmentService {
   // Round Robin assignment
   async assignConversationRoundRobin(conversationId: string, organizationId: string) {
     try {
+      const memberIds = await this.getActiveMemberIds(organizationId);
+      if (memberIds.length === 0) throw new Error('No available agents found');
+
       // Get all available agents in the organization
       const { data: agents, error: agentsError } = await supabase
         .from('agent_workload')
-        .select('*, user_id, users(name, email)')
+        .select('*')
         .eq('organization_id', organizationId)
+        .in('user_id', memberIds)
         .eq('is_online', true)
         .eq('is_available', true)
         .order('last_assigned_at', { ascending: true, nullsFirst: true })
@@ -78,11 +129,15 @@ export class AssignmentService {
   // Load balance assignment
   async assignConversationLoadBalance(conversationId: string, organizationId: string) {
     try {
+      const memberIds = await this.getActiveMemberIds(organizationId);
+      if (memberIds.length === 0) throw new Error('No available agents found');
+
       // Get agent with lowest workload
       const { data: agents, error: agentsError } = await supabase
         .from('agent_workload')
-        .select('*, user_id, users(name, email)')
+        .select('*')
         .eq('organization_id', organizationId)
+        .in('user_id', memberIds)
         .eq('is_online', true)
         .eq('is_available', true)
         .order('active_conversations', { ascending: true })
@@ -169,6 +224,8 @@ export class AssignmentService {
     reason?: string
   ) {
     try {
+      await this.requireUserInOrganization(toUserId, organizationId);
+
       // Get current conversation
       const { data: conversation, error } = await supabase
         .from('conversations')
@@ -229,11 +286,14 @@ export class AssignmentService {
     reason?: string
   ) {
     try {
-      // Get department members
+      await this.requireDepartmentInOrganization(departmentId, organizationId);
+
+      // Get department members only through a department owned by this organization
       const { data: members, error: membersError } = await supabase
         .from('department_members')
-        .select('user_id')
-        .eq('department_id', departmentId);
+        .select('user_id, departments!inner(id)')
+        .eq('department_id', departmentId)
+        .eq('departments.organization_id', organizationId);
 
       if (membersError) throw membersError;
 
@@ -241,14 +301,24 @@ export class AssignmentService {
         throw new Error('No members found in department');
       }
 
+      const memberIds = await this.getActiveMemberIds(organizationId);
+      const activeMemberIds = new Set(memberIds);
+      const departmentMemberIds = members
+        .map(member => member.user_id)
+        .filter(userId => activeMemberIds.has(userId));
+
+      if (departmentMemberIds.length === 0) {
+        throw new Error('No available agents in department');
+      }
+
       // Assign to first available member using round robin
       const { data: agentWorkload, error: workloadError } = await supabase
         .from('agent_workload')
-        .select('*, user_id')
+        .select('*')
         .eq('organization_id', organizationId)
         .eq('is_online', true)
         .eq('is_available', true)
-        .in('user_id', members.map(m => m.user_id))
+        .in('user_id', departmentMemberIds)
         .order('active_conversations', { ascending: true })
         .limit(1);
 
@@ -294,6 +364,7 @@ export class AssignmentService {
         .from('conversations')
         .select('assigned_to')
         .eq('id', conversationId)
+        .eq('organization_id', organizationId)
         .single();
 
       if (currentConversation?.assigned_to) {

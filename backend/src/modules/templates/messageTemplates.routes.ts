@@ -6,6 +6,27 @@ import { supabase } from '../../core/config/supabase';
 
 const router = express.Router();
 
+async function getActiveCloudConnection(connectionId: string, organizationId: string) {
+  const { data, error } = await supabase
+    .from('platform_connections')
+    .select('*')
+    .eq('id', connectionId)
+    .eq('organization_id', organizationId)
+    .eq('status', 'connected')
+    .in('platform_type', ['whatsapp', 'whatsapp_cloud'])
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) return null;
+
+  await whatsappCloudService.initializeConnection(data);
+  const connection = whatsappCloudService.getConnection(data.id);
+  if (!connection || connection.organizationId !== organizationId || connection.status !== 'connected') {
+    return null;
+  }
+  return connection;
+}
+
 // GET /api/message-templates - Listar plantillas
 router.get('/', async (req: any, res: any) => {
   try {
@@ -123,10 +144,16 @@ router.delete('/:id', async (req: any, res: any) => {
 // POST /api/message-templates/:id/increment-usage - Incrementar contador de uso
 router.post('/:id/increment-usage', async (req: any, res: any) => {
   try {
-    await messageTemplatesService.incrementUsage(req.params.id);
+    const orgId = req.organizationId;
+    if (!orgId) return res.status(404).json({ error: 'Organization not found' });
+
+    await messageTemplatesService.incrementUsage(req.params.id, orgId);
     res.json({ success: true });
   } catch (err: any) {
     console.error('[MessageTemplates] Error incrementing usage:', err);
+    if (err?.code === 'PGRST116') {
+      return res.status(404).json({ error: 'Plantilla no encontrada' });
+    }
     res.status(500).json({ error: 'No se pudo actualizar el contador' });
   }
 });
@@ -143,7 +170,12 @@ router.get('/meta-templates', async (req: any, res: any) => {
       return res.status(400).json({ error: 'Se requiere el connectionId de la conexión Cloud API' });
     }
 
-    const templates = await whatsappCloudService.getMetaTemplates(connectionId);
+    const connection = await getActiveCloudConnection(connectionId, orgId);
+    if (!connection) {
+      return res.status(404).json({ error: 'La conexión Cloud API no pertenece a esta organización o no está activa' });
+    }
+
+    const templates = await whatsappCloudService.getMetaTemplates(connection.id);
     res.json(templates);
   } catch (err: any) {
     console.error('[MessageTemplates] Error fetching Meta templates:', err);
@@ -166,9 +198,9 @@ router.post('/send-template', async (req: any, res: any) => {
       });
     }
 
-    const cloudConn = whatsappCloudService.getConnection(connectionId);
+    const cloudConn = await getActiveCloudConnection(connectionId, orgId);
     if (!cloudConn) {
-      return res.status(503).json({ error: 'Conexión Cloud API no encontrada o no inicializada' });
+      return res.status(404).json({ error: 'La conexión Cloud API no pertenece a esta organización o no está activa' });
     }
 
     // Normalizar teléfono
@@ -207,6 +239,7 @@ router.post('/send-template', async (req: any, res: any) => {
         .eq('organization_id', orgId)
         .eq('contact_id', contact.id)
         .eq('platform_type', 'whatsapp_cloud')
+        .eq('platform_connection_id', cloudConn.id)
         .maybeSingle();
 
       if (existingConv) {
@@ -218,7 +251,7 @@ router.post('/send-template', async (req: any, res: any) => {
             organization_id: orgId,
             contact_id: contact.id,
             platform_type: 'whatsapp_cloud',
-            platform_connection_id: connectionId,
+            platform_connection_id: cloudConn.id,
             status: 'open',
             last_message_at: new Date().toISOString(),
           })
@@ -234,6 +267,8 @@ router.post('/send-template', async (req: any, res: any) => {
           contact_id: contact.id,
           direction: 'outbound',
           type: 'text',
+          platform_type: 'whatsapp_cloud',
+          platform_connection_id: cloudConn.id,
           content: `[Template: ${templateName}]`,
           status: 'sent',
         });
@@ -241,7 +276,8 @@ router.post('/send-template', async (req: any, res: any) => {
         await supabase
           .from('conversations')
           .update({ last_message_at: new Date().toISOString() })
-          .eq('id', conversation.id);
+          .eq('id', conversation.id)
+          .eq('organization_id', orgId);
       }
     }
 

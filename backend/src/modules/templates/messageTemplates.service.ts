@@ -112,27 +112,31 @@ export class MessageTemplatesService {
     if (error) throw error;
   }
 
-  async incrementUsage(id: string): Promise<void> {
+  async incrementUsage(id: string, organizationId: string): Promise<void> {
+    const { data: template, error: templateError } = await supabase
+      .from('message_templates')
+      .select('usage_count')
+      .eq('id', id)
+      .eq('organization_id', organizationId)
+      .single();
+
+    if (templateError) throw templateError;
+
     const { error } = await supabase
       .rpc('increment_template_usage', { template_id: id });
 
     if (error) {
-      // Fallback: increment manually
-      const { data: template } = await supabase
+      // Fallback: increment manually within the same organization
+      const { error: updateError } = await supabase
         .from('message_templates')
-        .select('usage_count')
+        .update({
+          usage_count: (template.usage_count || 0) + 1,
+          last_used_at: new Date().toISOString(),
+        })
         .eq('id', id)
-        .single();
+        .eq('organization_id', organizationId);
 
-      if (template) {
-        await supabase
-          .from('message_templates')
-          .update({
-            usage_count: (template.usage_count || 0) + 1,
-            last_used_at: new Date().toISOString(),
-          })
-          .eq('id', id);
-      }
+      if (updateError) throw updateError;
     }
   }
 

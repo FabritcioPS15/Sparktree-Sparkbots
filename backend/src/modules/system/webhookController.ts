@@ -143,10 +143,22 @@ async function processChange(changeValue: any) {
                           status.status === 'sent' ? 'sent' :
                           status.status === 'failed' ? 'failed' : null;
           if (dbStatus) {
-            await supabase
+            let query = supabase
               .from('messages')
               .update({ status: dbStatus })
-              .eq('whatsapp_message_id', status.id);
+              .eq('whatsapp_message_id', status.id)
+              .eq('direction', 'outbound');
+
+            const allowedFrom = dbStatus === 'sent' ? ['pending', 'sending']
+              : dbStatus === 'delivered' ? ['pending', 'sending', 'sent', 'failed']
+              : dbStatus === 'failed' ? ['pending', 'sending', 'sent']
+              : null;
+
+            if (allowedFrom) {
+              query = query.in('status', allowedFrom);
+            }
+
+            await query;
           }
         }
       }

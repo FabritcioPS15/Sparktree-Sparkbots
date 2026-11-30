@@ -1,8 +1,48 @@
 import express from 'express';
 import { supabase } from '../../core/config/supabase';
 import { tenantMiddleware } from '../../shared/middleware/tenant.middleware';
+import { sendQuotaError } from '../../billing/quota';
 
 const router = express.Router();
+
+interface OrganizationUser {
+  id: string;
+  name: string | null;
+  email: string;
+}
+
+async function getOrganizationUsers(
+  organizationId: string,
+  userIds: Array<string | null | undefined>
+): Promise<Map<string, OrganizationUser>> {
+  const uniqueUserIds = [...new Set(userIds.filter((userId): userId is string => Boolean(userId)))];
+  const users = new Map<string, OrganizationUser>();
+  if (uniqueUserIds.length === 0) return users;
+
+  const { data: memberships, error } = await supabase
+    .from('organization_members')
+    .select('user_id, users(id, name, email)')
+    .eq('organization_id', organizationId)
+    .eq('status', 'active')
+    .in('user_id', uniqueUserIds);
+
+  if (error) throw error;
+
+  for (const membership of memberships || []) {
+    const user = Array.isArray(membership.users) ? membership.users[0] : membership.users;
+    if (user) users.set(membership.user_id, user);
+  }
+
+  return users;
+}
+
+async function isValidAssignedTo(assignedTo: unknown, organizationId: string): Promise<boolean> {
+  if (assignedTo === null || assignedTo === undefined) return true;
+  if (typeof assignedTo !== 'string') return false;
+
+  const users = await getOrganizationUsers(organizationId, [assignedTo]);
+  return users.has(assignedTo);
+}
 
 // GET /api/flows/:id/active-connections
 router.get('/:id/active-connections', tenantMiddleware.use.bind(tenantMiddleware), async (req, res) => {
@@ -11,12 +51,27 @@ router.get('/:id/active-connections', tenantMiddleware.use.bind(tenantMiddleware
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
+    const { data: flow, error: flowError } = await supabase
+      .from('flows')
+      .select('id')
+      .eq('id', id)
+      .eq('organization_id', orgId)
+      .maybeSingle();
+
+    if (flowError) {
+      console.error('Error fetching flow:', flowError);
+      return res.status(500).json({ error: 'Failed to fetch active connections' });
+    }
+
+    if (!flow) return res.status(404).json({ error: 'Flow not found' });
+
     const { data: assignments, error } = await supabase
       .from('flow_assignments')
       .select(`
         whatsapp_connections(id, display_name, phone_number, status)
       `)
       .eq('flow_id', id)
+      .eq('whatsapp_connections.organization_id', orgId)
       .eq('is_active', true);
 
     if (error) {
@@ -27,6 +82,7 @@ router.get('/:id/active-connections', tenantMiddleware.use.bind(tenantMiddleware
     const connections = assignments?.map((a: any) => a.whatsapp_connections).filter(Boolean) || [];
     res.json(connections);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in GET /flows/:id/active-connections:', error);
     res.status(500).json({ error: 'Failed to fetch active connections' });
   }
@@ -40,10 +96,7 @@ router.get('/', tenantMiddleware.use.bind(tenantMiddleware), async (req, res) =>
 
     const { data: flows, error } = await supabase
       .from('flows')
-      .select(`
-        *,
-        assigned_to:users(name, email)
-      `)
+      .select('*')
       .eq('organization_id', orgId)
       .order('created_at', { ascending: false });
 
@@ -52,11 +105,16 @@ router.get('/', tenantMiddleware.use.bind(tenantMiddleware), async (req, res) =>
       return res.status(500).json({ error: 'Failed to fetch flows' });
     }
 
+    const assignedUsers = await getOrganizationUsers(
+      orgId,
+      (flows || []).map(flow => flow.assigned_to)
+    );
     const flowIds = (flows || []).map(f => f.id);
     const { data: assignments } = await supabase
       .from('flow_assignments')
       .select('flow_id, whatsapp_connections(id, display_name, phone_number)')
       .in('flow_id', flowIds)
+      .eq('whatsapp_connections.organization_id', orgId)
       .eq('is_active', true);
 
     const assignmentMap = (assignments || []).reduce((acc: any, curr: any) => {
@@ -67,6 +125,7 @@ router.get('/', tenantMiddleware.use.bind(tenantMiddleware), async (req, res) =>
 
     // Transform the data to match frontend interface
     const transformedFlows = flows?.map(flow => {
+      const assignedUser = assignedUsers.get(flow.assigned_to);
       const triggerNode = flow.nodes?.find((n: any) => n.type === 'trigger');
       
       // Get values with deep fallback
@@ -82,8 +141,9 @@ router.get('/', tenantMiddleware.use.bind(tenantMiddleware), async (req, res) =>
 
       return {
         ...flow,
+        assigned_to: assignedUser || null,
         lastModified: flow.updated_at,
-        assignedTo: flow.assigned_to?.name || 'Sin asignar',
+        assignedTo: assignedUser?.name || 'Sin asignar',
         matchingStrategy,
         reactivationTime,
         activeConnections: assignmentMap[flow.id] || []
@@ -92,6 +152,7 @@ router.get('/', tenantMiddleware.use.bind(tenantMiddleware), async (req, res) =>
 
     res.json(transformedFlows);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in GET /flows:', error);
     res.status(500).json({ error: 'Failed to fetch flows' });
   }
@@ -106,10 +167,7 @@ router.get('/:id', tenantMiddleware.use.bind(tenantMiddleware), async (req, res)
 
     const { data: flow, error } = await supabase
       .from('flows')
-      .select(`
-        *,
-        assigned_to:users(name, email)
-      `)
+      .select('*')
       .eq('id', id)
       .eq('organization_id', orgId)
       .single();
@@ -118,18 +176,23 @@ router.get('/:id', tenantMiddleware.use.bind(tenantMiddleware), async (req, res)
       return res.status(404).json({ error: 'Flow not found' });
     }
 
+    const assignedUsers = await getOrganizationUsers(orgId, [flow.assigned_to]);
+    const assignedUser = assignedUsers.get(flow.assigned_to);
+
     // Transform the data to match frontend interface
     const triggerNode = flow.nodes?.find((n: any) => n.type === 'trigger');
     const transformedFlow = {
       ...flow,
+      assigned_to: assignedUser || null,
       lastModified: flow.updated_at,
-      assignedTo: flow.assigned_to?.name || 'Sin asignar',
+      assignedTo: assignedUser?.name || 'Sin asignar',
       matchingStrategy: flow.matching_strategy || flow.matchingStrategy || triggerNode?.data?.matchingStrategy || triggerNode?.data?.matching_strategy || 'strict',
       reactivationTime: flow.reactivation_time || flow.reactivationTime || triggerNode?.data?.reactivationTime || triggerNode?.data?.reactivation_time || 30
     };
 
     res.json(transformedFlow);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in GET /flows/:id:', error);
     res.status(500).json({ error: 'Failed to fetch flow' });
   }
@@ -155,6 +218,10 @@ router.post('/', tenantMiddleware.use.bind(tenantMiddleware), async (req, res) =
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
+    if (!(await isValidAssignedTo(assigned_to, orgId))) {
+      return res.status(404).json({ error: 'Assigned user not found in organization' });
+    }
+
     const { data: flow, error } = await supabase
       .from('flows')
       .insert({
@@ -172,10 +239,7 @@ router.post('/', tenantMiddleware.use.bind(tenantMiddleware), async (req, res) =
         nodes,
         edges
       })
-      .select(`
-        *,
-        assigned_to:users(name, email)
-      `)
+      .select('*')
       .single();
 
     if (error) {
@@ -183,18 +247,23 @@ router.post('/', tenantMiddleware.use.bind(tenantMiddleware), async (req, res) =
       return res.status(500).json({ error: 'Failed to create flow' });
     }
 
+    const assignedUsers = await getOrganizationUsers(orgId, [flow.assigned_to]);
+    const assignedUser = assignedUsers.get(flow.assigned_to);
+
     // Transform the data to match frontend interface
     const triggerNode = flow.nodes?.find((n: any) => n.type === 'trigger');
     const transformedFlow = {
       ...flow,
+      assigned_to: assignedUser || null,
       lastModified: flow.updated_at,
-      assignedTo: flow.assigned_to?.name || 'Sin asignar',
+      assignedTo: assignedUser?.name || 'Sin asignar',
       matchingStrategy: flow.matching_strategy || flow.matchingStrategy || triggerNode?.data?.matchingStrategy || triggerNode?.data?.matching_strategy || 'strict',
       reactivationTime: flow.reactivation_time || flow.reactivationTime || triggerNode?.data?.reactivationTime || triggerNode?.data?.reactivation_time || 30
     };
 
     res.status(201).json(transformedFlow);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in POST /flows:', error);
     res.status(500).json({ error: 'Failed to create flow' });
   }
@@ -220,6 +289,10 @@ router.put('/:id', tenantMiddleware.use.bind(tenantMiddleware), async (req, res)
 
     const orgId = (req as any).organizationId || (req as any).organization_id;
     if (!orgId) return res.status(400).json({ error: 'Organization ID missing' });
+
+    if (!(await isValidAssignedTo(assigned_to, orgId))) {
+      return res.status(404).json({ error: 'Assigned user not found in organization' });
+    }
 
     const organization_id = orgId; // consistent local name
 
@@ -252,10 +325,7 @@ router.put('/:id', tenantMiddleware.use.bind(tenantMiddleware), async (req, res)
       .update(updateData)
       .eq('id', id)
       .eq('organization_id', organization_id)
-      .select(`
-        *,
-        assigned_to:users(name, email)
-      `);
+      .select('*');
 
     if (updateError) {
       console.error('CRITICAL: Supabase Update Failed:', {
@@ -278,17 +348,21 @@ router.put('/:id', tenantMiddleware.use.bind(tenantMiddleware), async (req, res)
     }
 
     const flow = updatedFlow[0];
+    const assignedUsers = await getOrganizationUsers(orgId, [flow.assigned_to]);
+    const assignedUser = assignedUsers.get(flow.assigned_to);
     const triggerNode = flow.nodes?.find((n: any) => n.type === 'trigger');
     const transformedFlow = {
       ...flow,
+      assigned_to: assignedUser || null,
       lastModified: flow.updated_at,
-      assignedTo: flow.assigned_to?.name || 'Sin asignar',
+      assignedTo: assignedUser?.name || 'Sin asignar',
       matchingStrategy: flow.matching_strategy || flow.matchingStrategy || triggerNode?.data?.matchingStrategy || triggerNode?.data?.matching_strategy || 'strict',
       reactivationTime: flow.reactivation_time || flow.reactivationTime || triggerNode?.data?.reactivationTime || triggerNode?.data?.reactivation_time || 30
     };
 
     res.json(transformedFlow);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('FATAL BACKEND CRASH:', error);
     res.status(500).json({ error: 'Server error', details: error.message });
   }
@@ -314,6 +388,7 @@ router.delete('/:id', tenantMiddleware.use.bind(tenantMiddleware), async (req, r
 
     res.status(204).send();
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in DELETE /flows/:id:', error);
     res.status(500).json({ error: 'Failed to delete flow' });
   }
@@ -338,6 +413,10 @@ router.post('/:id/duplicate', tenantMiddleware.use.bind(tenantMiddleware), async
       return res.status(404).json({ error: 'Original flow not found' });
     }
 
+    if (!(await isValidAssignedTo(originalFlow.assigned_to, orgId))) {
+      return res.status(404).json({ error: 'Assigned user not found in organization' });
+    }
+
     // Create duplicate
     const { data: newFlow, error: duplicateError } = await supabase
       .from('flows')
@@ -356,10 +435,7 @@ router.post('/:id/duplicate', tenantMiddleware.use.bind(tenantMiddleware), async
         nodes: originalFlow.nodes,
         edges: originalFlow.edges
       })
-      .select(`
-        *,
-        assigned_to:users(name, email)
-      `)
+      .select('*')
       .single();
 
     if (duplicateError) {
@@ -367,15 +443,20 @@ router.post('/:id/duplicate', tenantMiddleware.use.bind(tenantMiddleware), async
       return res.status(500).json({ error: 'Failed to duplicate flow' });
     }
 
+    const assignedUsers = await getOrganizationUsers(orgId, [newFlow.assigned_to]);
+    const assignedUser = assignedUsers.get(newFlow.assigned_to);
+
     // Transform the data to match frontend interface
     const transformedFlow = {
       ...newFlow,
+      assigned_to: assignedUser || null,
       lastModified: newFlow.updated_at,
-      assignedTo: newFlow.assigned_to?.name || 'Sin asignar'
+      assignedTo: assignedUser?.name || 'Sin asignar'
     };
 
     res.status(201).json(transformedFlow);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in POST /flows/:id/duplicate:', error);
     res.status(500).json({ error: 'Failed to duplicate flow' });
   }
@@ -433,6 +514,7 @@ router.put('/:id/nodes/:nodeId', tenantMiddleware.use.bind(tenantMiddleware), as
 
     res.json(transformedFlow);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in PUT /flows/:id/nodes/:nodeId:', error);
     res.status(500).json({ error: 'Failed to update node' });
   }
@@ -491,6 +573,7 @@ router.delete('/:id/nodes/:nodeId', tenantMiddleware.use.bind(tenantMiddleware),
 
     res.json(transformedFlow);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in DELETE /flows/:id/nodes/:nodeId:', error);
     res.status(500).json({ error: 'Failed to delete node' });
   }
@@ -551,6 +634,7 @@ router.post('/:id/nodes', tenantMiddleware.use.bind(tenantMiddleware), async (re
 
     res.status(201).json(transformedFlow);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in POST /flows/:id/nodes:', error);
     res.status(500).json({ error: 'Failed to add node' });
   }
@@ -615,6 +699,7 @@ router.put('/:id/edges/:edgeId', tenantMiddleware.use.bind(tenantMiddleware), as
 
     res.json(transformedFlow);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in PUT /flows/:id/edges/:edgeId:', error);
     res.status(500).json({ error: 'Failed to update edge' });
   }
@@ -667,6 +752,7 @@ router.delete('/:id/edges/:edgeId', tenantMiddleware.use.bind(tenantMiddleware),
 
     res.json(transformedFlow);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in DELETE /flows/:id/edges/:edgeId:', error);
     res.status(500).json({ error: 'Failed to delete edge' });
   }
@@ -729,6 +815,7 @@ router.post('/:id/edges', tenantMiddleware.use.bind(tenantMiddleware), async (re
 
     res.status(201).json(transformedFlow);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in POST /flows/:id/edges:', error);
     res.status(500).json({ error: 'Failed to add edge' });
   }
@@ -791,6 +878,7 @@ router.put('/:id/reorder-nodes', tenantMiddleware.use.bind(tenantMiddleware), as
 
     res.json(transformedFlow);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in PUT /flows/:id/reorder-nodes:', error);
     res.status(500).json({ error: 'Failed to reorder nodes' });
   }
@@ -862,6 +950,7 @@ router.post('/create-default', tenantMiddleware.use.bind(tenantMiddleware), asyn
 
     res.json({ message: 'Default flow created successfully', flow });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in create-default flow:', error);
     res.status(500).json({ error: error.message });
   }

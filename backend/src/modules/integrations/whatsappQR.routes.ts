@@ -82,7 +82,7 @@ router.get('/status', async (req, res) => {
 router.post('/init', async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
-    const userId = (req as any).headers['x-user-id']; // We should ideally get this from auth middleware
+    const userId = req.userId;
     
     if (!orgId) return res.status(401).json({ error: 'No organization context' });
 
@@ -138,7 +138,7 @@ router.post('/test-send', async (req, res) => {
 router.post('/logout', async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
-    const userId = (req as any).headers['x-user-id'];
+    const userId = req.userId;
 
     const connection = await getOrgConnection(orgId);
     if (connection && connection.userId) {

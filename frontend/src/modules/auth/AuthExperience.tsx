@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentType } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ComponentType } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion, type Variants } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
@@ -8,19 +8,31 @@ import { AuthLogo, AUTH_YEAR } from './constants';
 import { LoginForm } from './forms/LoginForm';
 import { RegisterForm } from './forms/RegisterForm';
 import { RecoverForm } from './forms/RecoverForm';
+import { InvitationForm } from './forms/InvitationForm';
+import { getPublicOrganizationBranding } from '../../services/api';
 
-type AuthView = 'login' | 'register' | 'recover';
+type AuthView = 'login' | 'register' | 'recover' | 'invitation';
+
+interface PublicOrganization {
+  id: string;
+  name: string;
+  logo_url?: string | null;
+  primary_color?: string | null;
+  secondary_color?: string | null;
+}
 
 const VIEW_BY_PATH: Record<string, AuthView> = {
   '/login': 'login',
   '/register': 'register',
   '/recover-password': 'recover',
+  '/accept-invitation': 'invitation',
 };
 
 const VIEW_ORDER: Record<AuthView, number> = {
   login: 0,
   register: 1,
   recover: 2,
+  invitation: 3,
 };
 
 const formVariants: Variants = {
@@ -41,12 +53,14 @@ const AUTH_FORMS: Record<AuthView, ComponentType> = {
   login: LoginForm,
   register: RegisterForm,
   recover: RecoverForm,
+  invitation: InvitationForm,
 };
 
 export const AuthExperience = () => {
   const location = useLocation();
   const { user, loading } = useAuth();
   const reduce = useReducedMotion();
+  const [organization, setOrganization] = useState<PublicOrganization | null>(null);
 
   const view = VIEW_BY_PATH[location.pathname] ?? 'login';
   const previousView = useRef<AuthView>(view);
@@ -56,14 +70,34 @@ export const AuthExperience = () => {
     previousView.current = view;
   }, [view]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void getPublicOrganizationBranding()
+      .then((data) => {
+        if (!cancelled) setOrganization(data?.organization || null);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    document.title = organization?.name ? `${organization.name} · SparkBot` : 'SparkBot';
+  }, [organization]);
+
   if (loading) return <PageLoader sectionName="Acceso" isInitial />;
-  if (user && view !== 'recover') return <Navigate to="/" replace />;
+  if (user && view !== 'recover' && view !== 'invitation') return <Navigate to="/" replace />;
 
   const ActiveForm = AUTH_FORMS[view];
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative flex min-h-dvh bg-[#f6f7fb] text-slate-900 selection:bg-[#3750f0]/20">
+      <div
+        className="relative flex min-h-dvh bg-[#f6f7fb] text-slate-900 selection:bg-[#3750f0]/20"
+        style={{
+          ...(organization?.primary_color ? { '--accent-500': organization.primary_color } : {}),
+          ...(organization?.secondary_color ? { '--accent-400': organization.secondary_color } : {}),
+        } as CSSProperties}
+      >
         <AuthVisualPanel />
 
         <main className="relative flex min-h-dvh w-full flex-1 flex-col">
@@ -84,6 +118,12 @@ export const AuthExperience = () => {
             </motion.div>
 
             <div className="w-full max-w-[436px]">
+              {organization && view !== 'invitation' && (
+                <div className="mb-3 flex items-center justify-center gap-2.5 text-slate-600">
+                  {organization.logo_url && <img src={organization.logo_url} alt="" className="h-7 w-7 rounded-lg object-contain" />}
+                  <span className="text-sm font-semibold">{organization.name}</span>
+                </div>
+              )}
               <motion.div
                 layout
                 data-auth-card

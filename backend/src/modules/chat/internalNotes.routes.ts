@@ -9,7 +9,7 @@ const router = Router();
 router.post('/', tenantMiddleware, async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
-    const userId = Array.isArray(req.headers['x-user-id']) ? req.headers['x-user-id'][0] : req.headers['x-user-id'] as string;
+    const userId = req.userId;
     const { conversationId, note, isVisibleToAll } = req.body;
 
     if (!orgId) return res.status(400).json({ error: 'Organization ID required' });
@@ -75,7 +75,7 @@ router.get('/:conversationId', tenantMiddleware, async (req: TenantRequest, res:
 router.put('/:noteId', tenantMiddleware, async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
-    const userId = Array.isArray(req.headers['x-user-id']) ? req.headers['x-user-id'][0] : req.headers['x-user-id'] as string;
+    const userId = req.userId;
     const { noteId } = req.params;
     const { note, isVisibleToAll } = req.body;
 
@@ -101,7 +101,7 @@ router.put('/:noteId', tenantMiddleware, async (req: TenantRequest, res: Respons
 router.delete('/:noteId', tenantMiddleware, async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
-    const userId = Array.isArray(req.headers['x-user-id']) ? req.headers['x-user-id'][0] : req.headers['x-user-id'] as string;
+    const userId = req.userId;
     const { noteId } = req.params;
 
     if (!orgId) return res.status(400).json({ error: 'Organization ID required' });

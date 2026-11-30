@@ -13,32 +13,11 @@ const router = Router();
 /**
  * Middleware to verify organization access
  */
-const verifyOrganizationAccess = async (req: Request, res: Response, next: Function) => {
-  try {
-    const organizationId = req.headers['x-organization-id'] as string;
-    const userId = req.headers['x-user-id'] as string;
-
-    if (!organizationId || !userId) {
-      return res.status(401).json({ error: 'Missing organization or user ID' });
-    }
-
-    // Verify user belongs to organization
-    const { data: user } = await supabase
-      .from('users')
-      .select('organization_id')
-      .eq('id', userId)
-      .single();
-
-    if (!user || user.organization_id !== organizationId) {
-      return res.status(403).json({ error: 'User does not belong to this organization' });
-    }
-
-    req.organizationId = organizationId;
-    req.userId = userId;
-    next();
-  } catch (error) {
-    res.status(500).json({ error: 'Error verifying organization access' });
+const verifyOrganizationAccess = (req: Request, res: Response, next: Function) => {
+  if (!req.user?.id || !req.organizationId) {
+    return res.status(401).json({ error: 'Unauthorized' });
   }
+  next();
 };
 
 // Extend Request interface

@@ -1,4 +1,4 @@
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
@@ -24,24 +24,80 @@ const sizeClasses = {
 };
 
 export const Modal = ({ open, onClose, title, subtitle, icon, children, footer, size = 'md', className, decorated = true }: ModalProps) => {
+  const titleId = useId();
+  const subtitleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open) return;
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', handler);
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', handler);
-      document.body.style.overflow = '';
+
+    const getFocusableElements = () => [...(dialogRef.current?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ) || [])].filter((element) => element.getClientRects().length > 0);
+
+    const focusFrame = requestAnimationFrame(() => {
+      const autofocus = dialogRef.current?.querySelector<HTMLElement>('[data-autofocus]');
+      (autofocus || getFocusableElements()[0] || dialogRef.current)?.focus();
+    });
+
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const focusable = getFocusableElements();
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) {
+        event.preventDefault();
+        dialogRef.current?.focus();
+        return;
+      }
+      const activeElement = document.activeElement;
+      const focusIsOutside = !dialogRef.current?.contains(activeElement);
+      if (focusIsOutside) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && (activeElement === first || activeElement === dialogRef.current)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
-  }, [open, onClose]);
+
+    document.addEventListener('keydown', handler);
+    return () => {
+      cancelAnimationFrame(focusFrame);
+      document.removeEventListener('keydown', handler);
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus();
+    };
+  }, [open]);
 
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 animate-in fade-in duration-200">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
-      <div className={cn(
-        'relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full flex flex-col max-h-[90vh] overflow-hidden',
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        aria-describedby={subtitle ? subtitleId : undefined}
+        tabIndex={-1}
+        className={cn(
+        'relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full flex flex-col max-h-[90vh] overflow-hidden focus:outline-none',
         sizeClasses[size],
         className,
       )}>
@@ -84,11 +140,11 @@ export const Modal = ({ open, onClose, title, subtitle, icon, children, footer, 
                   </div>
                 )}
                 <div className="min-w-0">
-                  <h3 className="text-lg font-black text-slate-900 dark:text-white truncate">{title}</h3>
-                  {subtitle && <p className="text-sm text-slate-500 mt-0.5">{subtitle}</p>}
+                  <h3 id={titleId} className="text-lg font-black text-slate-900 dark:text-white truncate">{title}</h3>
+                  {subtitle && <p id={subtitleId} className="text-sm text-slate-500 mt-0.5">{subtitle}</p>}
                 </div>
               </div>
-              <button onClick={onClose} className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+              <button type="button" onClick={onClose} aria-label="Cerrar diálogo" className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                 <X className="w-4 h-4" />
               </button>
             </div>

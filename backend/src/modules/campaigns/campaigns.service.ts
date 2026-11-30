@@ -155,6 +155,47 @@ async function updateProgress(campaignId: string) {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function resolveActiveWhatsAppConnection(connectionId: string, organizationId: string) {
+  const { data: baileysRecord, error: baileysError } = await supabase
+    .from('whatsapp_connections')
+    .select('*')
+    .eq('id', connectionId)
+    .eq('organization_id', organizationId)
+    .eq('status', 'connected')
+    .maybeSingle();
+
+  if (baileysError) throw baileysError;
+
+  if (baileysRecord) {
+    const connection = multiWhatsAppService.getConnection(baileysRecord.id);
+    if (!connection || connection.organizationId !== organizationId || connection.status !== 'connected') {
+      throw new Error('La conexión WhatsApp no está conectada. Verifica el estado del dispositivo.');
+    }
+    return { connection, isCloudApi: false };
+  }
+
+  const { data: platformRecord, error: platformError } = await supabase
+    .from('platform_connections')
+    .select('*')
+    .eq('id', connectionId)
+    .eq('organization_id', organizationId)
+    .eq('status', 'connected')
+    .in('platform_type', ['whatsapp', 'whatsapp_cloud'])
+    .maybeSingle();
+
+  if (platformError) throw platformError;
+  if (!platformRecord) {
+    throw new Error('La conexión WhatsApp no pertenece a esta organización o no está activa');
+  }
+
+  await whatsappCloudService.initializeConnection(platformRecord);
+  const connection = whatsappCloudService.getConnection(platformRecord.id);
+  if (!connection || connection.organizationId !== organizationId || connection.status !== 'connected') {
+    throw new Error('La conexión WhatsApp no está conectada. Verifica el estado del dispositivo.');
+  }
+  return { connection, isCloudApi: true };
+}
+
 export class CampaignsService {
   private activeSends: Map<string, SendState> = new Map();
 
@@ -198,6 +239,10 @@ export class CampaignsService {
     metaTemplateLanguage?: string | null;
     useMarketingApi?: boolean;
   }) {
+    if (data.whatsappConnectionId) {
+      await resolveActiveWhatsAppConnection(data.whatsappConnectionId, data.organizationId);
+    }
+
     const total = data.contacts.length;
     const insertData: any = {
       organization_id: data.organizationId,
@@ -280,6 +325,10 @@ export class CampaignsService {
   }
 
   async updateCampaign(campaignId: string, organizationId: string, updates: any) {
+    if (updates.whatsapp_connection_id) {
+      await resolveActiveWhatsAppConnection(updates.whatsapp_connection_id, organizationId);
+    }
+
     const { data, error } = await supabase
       .from('campaigns')
       .update(updates)
@@ -319,37 +368,16 @@ export class CampaignsService {
       throw new Error('La campaña no tiene una conexión WhatsApp asignada');
     }
 
-    // Try Baileys first
-    let connection = multiWhatsAppService.getConnection(campaign.whatsapp_connection_id);
-    let isCloudApi = false;
-
-    // If not found in Baileys, try Cloud API
-    if (!connection || connection.status !== 'connected') {
-      const { data: platformConn } = await supabase
-        .from('platform_connections')
-        .select('*')
-        .eq('id', campaign.whatsapp_connection_id)
-        .eq('status', 'connected')
-        .single();
-
-      if (platformConn) {
-        await whatsappCloudService.initializeConnection(platformConn);
-        const cloudConn = whatsappCloudService['connections'].get(platformConn.id);
-        if (cloudConn) {
-          connection = cloudConn as any;
-          isCloudApi = true;
-        }
-      }
-    }
-
-    if (!connection || (connection as any).status !== 'connected') {
-      throw new Error('La conexión WhatsApp no está conectada. Verifica el estado del dispositivo.');
-    }
+    const { connection, isCloudApi } = await resolveActiveWhatsAppConnection(
+      campaign.whatsapp_connection_id,
+      organizationId
+    );
 
     await supabase
       .from('campaigns')
       .update({ status: 'sending', started_at: new Date().toISOString(), finished_at: null })
-      .eq('id', campaignId);
+      .eq('id', campaignId)
+      .eq('organization_id', organizationId);
 
     const state: SendState = { campaignId, paused: false, cancelled: false };
     this.activeSends.set(campaignId, state);

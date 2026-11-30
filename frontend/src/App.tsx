@@ -11,6 +11,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { PageLoader } from './components/layout/PageLoader';
 import { NotificationsProvider, setUpNotifications, useNotifications } from 'reapop';
 import { CustomNotification } from './components/ui/CustomNotification';
+import { hasRouteAccess, ROLE_FALLBACK } from './modules/auth/constants';
 
 // Configure reapop notifications
 setUpNotifications({
@@ -40,6 +41,7 @@ const AuthExperience = lazy(() => import('./modules/auth/AuthExperience').then(m
 const TelegramConfig = lazy(() => import('./modules/inbox/pages/TelegramConfig').then(module => ({ default: module.TelegramConfig })));
 const InstagramConfig = lazy(() => import('./modules/inbox/pages/InstagramConfig').then(module => ({ default: module.InstagramConfig })));
 const FacebookConfig = lazy(() => import('./modules/inbox/pages/FacebookConfig').then(module => ({ default: module.FacebookConfig })));
+const MetaOAuthCallback = lazy(() => import('./modules/inbox/pages/MetaOAuthCallback').then(module => ({ default: module.MetaOAuthCallback })));
 const TikTokConfig = lazy(() => import('./modules/inbox/pages/TikTokConfig').then(module => ({ default: module.TikTokConfig })));
 const CRM = lazy(() => import('./modules/crm/pages/CRM').then(module => ({ default: module.CRM })));
 const Pipeline = lazy(() => import('./modules/crm/pages/Pipeline').then(module => ({ default: module.Pipeline })));
@@ -76,37 +78,6 @@ const Cotizaciones = lazy(() => import('./modules/crm/pages/Cotizaciones').then(
 const Campaigns = lazy(() => import('./modules/campaigns/pages/Campaigns').then(module => ({ default: module.Campaigns })));
 const Reminders = lazy(() => import('./modules/reminders/pages/Reminders').then(module => ({ default: module.Reminders })));
 
-// Rutas permitidas por rol (prefijos de segmento). '*' = acceso total.
-const ROLE_ALLOWED_PREFIXES: Record<string, string[]> = {
-  super_admin: ['*'],
-  admin: ['*'],
-  empresa: ['*'],
-  staff: ['/', '/conversations', '/email', '/calendar', '/clients', '/leads', '/support', '/agents', '/knowledge-base', '/notifications'],
-  agent: ['/conversations', '/clients', '/knowledge-base'],
-};
-
-const ROLE_FALLBACK: Record<string, string> = {
-  agent: '/conversations',
-  staff: '/',
-  admin: '/',
-  empresa: '/',
-  super_admin: '/superadmin/companies',
-};
-
-const hasRouteAccess = (role: string, pathname: string): boolean => {
-  const prefixes = ROLE_ALLOWED_PREFIXES[role] || [];
-  if (prefixes.includes('*')) {
-    // admin y super_admin ven todo, excepto que admin no entra al panel superadmin
-    return role === 'admin' ? !pathname.startsWith('/superadmin') : true;
-  }
-  if (pathname === '/') return prefixes.includes('/');
-  const pathSegs = pathname.split('/').filter(Boolean);
-  return prefixes.some((prefix) => {
-    const pSegs = prefix.split('/').filter(Boolean);
-    return pSegs.every((seg, i) => pathSegs[i] === seg);
-  });
-};
-
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading, activeProfile } = useAuth();
   const location = useLocation();
@@ -134,6 +105,7 @@ function AppContent() {
         <Route path="/login" element={null} />
         <Route path="/register" element={null} />
         <Route path="/recover-password" element={null} />
+        <Route path="/accept-invitation" element={null} />
       </Route>
       <Route path="/" element={<Suspense fallback={<PageLoader sectionName="Dashboard" />}><ProtectedRoute><Layout><Dashboard /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/clients" element={<Suspense fallback={<PageLoader sectionName="Clientes" />}><ProtectedRoute><Layout><Users /></Layout></ProtectedRoute></Suspense>} />
@@ -152,6 +124,7 @@ function AppContent() {
       <Route path="/telegram-config" element={<Suspense fallback={<PageLoader sectionName="Telegram" />}><ProtectedRoute><Layout><TelegramConfig /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/instagram-config" element={<Suspense fallback={<PageLoader sectionName="Instagram" />}><ProtectedRoute><Layout><InstagramConfig /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/facebook-config" element={<Suspense fallback={<PageLoader sectionName="Facebook Messenger" />}><ProtectedRoute><Layout><FacebookConfig /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/meta/callback" element={<Suspense fallback={<PageLoader sectionName="Autorización de Meta" />}><ProtectedRoute><Layout><MetaOAuthCallback /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/tiktok-config" element={<Suspense fallback={<PageLoader sectionName="TikTok" />}><ProtectedRoute><Layout><TikTokConfig /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/admin/organizations" element={<Suspense fallback={<PageLoader sectionName="Organizaciones" />}><ProtectedRoute><Layout><Organizations /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/admin/staff" element={<Suspense fallback={<PageLoader sectionName="Personal" />}><ProtectedRoute><Layout><StaffManagement /></Layout></ProtectedRoute></Suspense>} />

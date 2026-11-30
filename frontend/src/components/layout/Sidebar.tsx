@@ -1,16 +1,17 @@
 import { Link, useLocation } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotifications as useNotificationContext } from '../../contexts/NotificationContext';
 import {
   LayoutDashboard, Users, MessageSquare, BarChart3,
-  MessageCircle, CreditCard, TrendingUp, QrCode, Store,
-  ChevronLeft, ChevronRight, ShieldAlert, BadgeInfo, ChevronDown,
-  ShoppingBag, Tag, MessageSquareText, UserCheck, Clock,
-  Bot, Bell, Webhook, CreditCard as PaymentIcon,
-  Activity, Lock, History, Globe, DollarSign, Database,
-  Brain, Mail, Calendar as CalendarIcon, Plus, Minus,
-  FileText, Megaphone, Cloud, Settings,
+  TrendingUp, Share2, Plug, Store,
+  ChevronLeft, ChevronRight, ShieldAlert, ChevronDown,
+  ShoppingBag, Tag, MessageSquareText, UserCheck,
+  Bot, Bell, Webhook,
+  Activity, Lock, History, Globe, DollarSign,
+  Mail, Calendar as CalendarIcon, Plus, Minus,
+  FileText, Megaphone, Cloud, Settings, HelpCircle,
   PanelLeftClose, PanelLeftOpen, Kanban, Goal
 } from 'lucide-react';
 import { SiDialogflow } from 'react-icons/si';
@@ -66,7 +67,6 @@ const sidebarGroups: SidebarGroup[] = [
     items: [
       { icon: Users, label: 'Clientes', path: '/clients' },
       { icon: UserCheck, label: 'Agentes de soporte', path: '/agents' },
-      { icon: Bot, label: 'Base de Conocimiento', path: '/knowledge-base' },
       { icon: Bell, label: 'Recordatorios', path: '/reminders' },
     ]
   },
@@ -90,18 +90,15 @@ const sidebarGroups: SidebarGroup[] = [
       { icon: SiDialogflow, label: 'Constructor de Bots', path: '/flow-manager' },
       { icon: MessageSquareText, label: 'Plantillas de Mensajes', path: '/message-templates' },
       { icon: Cloud, label: 'Templates WhatsApp', path: '/whatsapp-templates' },
-      { icon: UserCheck, label: 'Reglas de Asignación', path: '/assignment-rules' },
-      { icon: Clock, label: 'Horarios de Atención', path: '/business-hours' },
-      { icon: Brain, label: 'Proveedores LLM', path: '/ai/providers' },
     ]
   },
   {
     id: 'channels',
     name: 'Canales & Integraciones',
-    icon: QrCode,
+    icon: Share2,
     items: [
       {
-        icon: QrCode,
+        icon: Plug,
         label: 'Conexiones',
         path: '/connections',
         subItems: [
@@ -125,31 +122,13 @@ const sidebarGroups: SidebarGroup[] = [
   },
   {
     id: 'admin',
-    name: 'Administración & Equipo',
+    name: 'Administración',
     icon: ShieldAlert,
     items: [
       { icon: ShieldAlert, label: 'Organizaciones', path: '/admin/organizations' },
-      { icon: BadgeInfo, label: 'Equipo', path: '/admin/staff' },
       { icon: Lock, label: 'Roles y Permisos', path: '/roles-permissions' },
       { icon: History, label: 'Auditoría', path: '/audit-logs' },
       { icon: BarChart3, label: 'Analíticas', path: '/analytics' },
-    ]
-  },
-  {
-    id: 'billing',
-    name: 'Facturación & Planes',
-    icon: PaymentIcon,
-    items: [
-      {
-        icon: PaymentIcon,
-        label: 'Facturación',
-        path: '/billing',
-        subItems: [
-          { label: 'Planes y Suscripciones', path: '/billing/plans', icon: CreditCard },
-          { label: 'Pagos', path: '/billing/payments', icon: DollarSign },
-          { label: 'Uso/Consumo', path: '/billing/usage', icon: Database },
-        ],
-      },
     ]
   },
   {
@@ -178,7 +157,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
   const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set(['/connections', '/whatsapp-qr']));
 
   // Estado para los grupos abiertos (acordeón)
-  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set(['principal', 'pipelines', 'crm', 'sales', 'automation', 'channels', 'admin', 'billing', 'superadmin']));
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set(['principal', 'pipelines', 'crm', 'sales', 'automation', 'channels', 'admin', 'superadmin']));
 
   // Filtrar grupos e ítems visibles según el rol del usuario
   const getVisibleGroups = (): SidebarGroup[] => {
@@ -188,10 +167,10 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
       .map(group => {
         const filteredItems = group.items.filter(item => {
           if (role === 'agent') {
-            return ['/conversations', '/clients', '/knowledge-base'].includes(item.path);
+            return ['/conversations', '/clients'].includes(item.path);
           }
           if (role === 'staff') {
-            return ['/', '/conversations', '/email', '/calendar', '/clients', '/leads', '/agents', '/knowledge-base', '/notifications'].includes(item.path);
+            return ['/', '/conversations', '/email', '/calendar', '/clients', '/leads', '/agents', '/notifications'].includes(item.path);
           }
           if (role !== 'admin' && role !== 'super_admin') {
             if (item.path === '/admin/organizations') return false;
@@ -204,6 +183,87 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
   };
 
   const visibleGroups = getVisibleGroups();
+  const [collapsedMenu, setCollapsedMenu] = useState<{
+    groupId: string;
+    top: number;
+    left: number;
+  } | null>(null);
+  const collapsedGroupButtons = useRef<Record<string, HTMLButtonElement | null>>({});
+  const collapsedFlyoutRef = useRef<HTMLDivElement>(null);
+  const activeCollapsedGroupId = collapsedMenu?.groupId ?? null;
+  const activeCollapsedGroup = visibleGroups.find(group => group.id === activeCollapsedGroupId);
+
+  useEffect(() => {
+    setCollapsedMenu(null);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!collapsed || isMobileOpen) setCollapsedMenu(null);
+  }, [collapsed, isMobileOpen]);
+
+  useLayoutEffect(() => {
+    if (!collapsedMenu || !collapsedFlyoutRef.current) return;
+
+    const panelHeight = collapsedFlyoutRef.current.offsetHeight;
+    const maxTop = Math.max(12, window.innerHeight - panelHeight - 12);
+    setCollapsedMenu(current => {
+      if (!current || current.top <= maxTop) return current;
+      return { ...current, top: maxTop };
+    });
+  }, [collapsedMenu]);
+
+  useEffect(() => {
+    if (!activeCollapsedGroupId) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      const button = collapsedGroupButtons.current[activeCollapsedGroupId];
+      if (button?.contains(target) || collapsedFlyoutRef.current?.contains(target)) return;
+      setCollapsedMenu(null);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setCollapsedMenu(null);
+      collapsedGroupButtons.current[activeCollapsedGroupId]?.focus();
+    };
+
+    const handleResize = () => setCollapsedMenu(null);
+    const handleScroll = (event: Event) => {
+      if (collapsedFlyoutRef.current?.contains(event.target as Node)) return;
+      setCollapsedMenu(null);
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleResize);
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [activeCollapsedGroupId]);
+
+  const toggleCollapsedGroup = (groupId: string) => {
+    if (activeCollapsedGroupId === groupId) {
+      setCollapsedMenu(null);
+      return;
+    }
+
+    const button = collapsedGroupButtons.current[groupId];
+    if (!button) return;
+
+    const rect = button.getBoundingClientRect();
+    setCollapsedMenu({
+      groupId,
+      top: Math.max(12, rect.top - 6),
+      left: Math.min(Math.max(80, rect.right + 12), window.innerWidth - 268),
+    });
+  };
 
   // Auto-expander el grupo correspondiente a la ruta actual
   useEffect(() => {
@@ -224,6 +284,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
 
   const toggleCollapsed = () => {
     const next = !collapsed;
+    setCollapsedMenu(null);
     setCollapsed(next);
     localStorage.setItem('sidebar-collapsed', String(next));
     onCollapsedChange?.(next);
@@ -280,7 +341,13 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
         label: 'Ajustes',
         path: '/settings',
         icon: Settings,
-        roles: ['super_admin', 'admin', 'empresa'],
+        roles: ['super_admin', 'admin', 'empresa', 'staff', 'agent'],
+      },
+      {
+        label: 'Ayuda',
+        path: '/support',
+        icon: HelpCircle,
+        roles: ['super_admin', 'admin', 'empresa', 'staff'],
       },
       {
         label: 'Centro de Notificaciones',
@@ -309,57 +376,46 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
         `}
         >
           {sideCollapsed ? (
-            <div className="flex flex-col items-center justify-center gap-2 w-full">
-              <button
-                type="button"
-                onClick={toggleCollapsed}
-                title="Expandir sidebar"
-                className="group relative flex items-center justify-center w-9 h-9 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
-              >
-                <div className="flex-shrink-0 w-9 h-9 bg-slate-900 dark:bg-white rounded-xl flex items-center justify-center shadow-md shadow-slate-900/10 dark:shadow-white/5 group-hover:scale-95 transition-transform">
-                  <MessageCircle className="w-4 h-4 text-white dark:text-black" strokeWidth={2.5} />
-                </div>
-                <div className="pointer-events-none absolute left-full ml-3 px-2.5 py-1.5 bg-slate-900 dark:bg-white text-white dark:text-black text-xs font-semibold rounded-lg shadow-xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-50">
-                  Expandir sidebar
-                  <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-slate-900 dark:border-r-white" />
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={toggleCollapsed}
-                title="Expandir sidebar"
-                className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-accent-300 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
-              >
-                <PanelLeftOpen className="w-4 h-4" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              title="Expandir sidebar"
+              aria-label="Expandir sidebar"
+              className="group relative flex h-10 w-10 items-center justify-center rounded-xl transition-transform hover:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1a1a1a]"
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 dark:bg-white/10 p-1.5 shadow-md shadow-slate-900/10 dark:shadow-white/5 overflow-hidden">
+                <img
+                  src="/brand/sparktree-collapsed.png"
+                  alt="SparkTree"
+                  className="h-full w-full object-contain"
+                />
+              </div>
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-slate-950/55 text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
+                <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
+              </span>
+            </button>
           ) : (
             <div className="flex items-center justify-between w-full gap-2">
-              <div className="flex items-center gap-2.5 overflow-hidden flex-1 min-w-0">
-                <div className="flex-shrink-0 w-9 h-9 bg-slate-900 dark:bg-white rounded-xl flex items-center justify-center shadow-md shadow-slate-900/10 dark:shadow-white/5">
-                  <MessageCircle className="w-4 h-4 text-white dark:text-black" strokeWidth={2.5} />
-                </div>
-                <div className="overflow-hidden flex-1 min-w-0">
-                  <h1 className="text-sm font-black text-slate-900 dark:text-white leading-none tracking-tight whitespace-nowrap">
-                    Grupos SC
-                  </h1>
-                  <p className="text-[9px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-[0.15em] whitespace-nowrap mt-1">
-                    Admin Suite
-                  </p>
-                </div>
+              <div className="flex h-14 min-w-0 flex-1 items-center">
+                <img
+                  src="/Logotipo_SparkTree_Systems.svg"
+                  alt="SparkTree Systems"
+                  className="h-full w-full object-contain dark:invert"
+                />
               </div>
               {!mobile && (
                 <button
                   type="button"
                   onClick={toggleCollapsed}
                   title="Colapsar sidebar"
+                  aria-label="Colapsar sidebar"
                   className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-accent-300 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors shrink-0"
                 >
                   <PanelLeftClose className="w-4 h-4" />
                 </button>
               )}
               {mobile && onMobileClose && (
-                <button type="button" onClick={onMobileClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 text-slate-400">
+                <button type="button" onClick={onMobileClose} aria-label="Cerrar menú" className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 text-slate-400">
                   <ChevronLeft className="w-5 h-5" />
                 </button>
               )}
@@ -416,34 +472,32 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
                     </button>
                   </div>
                 ) : (
-                  /* Encabezado en modo colapsado */
-                  <div className="relative group/header flex justify-center py-1">
-                    <div className={`p-1.5 rounded-lg transition-colors ${isGroupActive ? 'bg-accent-500/20 text-accent-400' : 'text-slate-400 hover:text-white'}`}>
-                      <GroupIcon className="w-4 h-4" />
-                    </div>
-                    <div className="pointer-events-none group-hover/header:pointer-events-auto absolute left-full ml-3 top-0 bg-slate-900 dark:bg-slate-800 text-white rounded-xl shadow-2xl p-2.5 w-48 border border-slate-700 opacity-0 group-hover/header:opacity-100 transition-all duration-200 z-50">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-accent-400 mb-1.5 border-b border-slate-700 pb-1 flex items-center gap-1.5">
-                        <GroupIcon className="w-3 h-3" />
-                        {group.name}
-                      </p>
-                      <div className="space-y-1">
-                        {group.items.map(item => (
-                          <Link
-                            key={item.path}
-                            to={item.path}
-                            className="flex items-center gap-2 px-2 py-1 rounded text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-700/60 transition-colors"
-                          >
-                            <item.icon className="w-3.5 h-3.5 text-slate-400" />
-                            <span className="truncate">{item.label}</span>
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
+                  <div className="flex justify-center py-1">
+                    <button
+                      ref={node => { collapsedGroupButtons.current[group.id] = node; }}
+                      type="button"
+                      onClick={() => toggleCollapsedGroup(group.id)}
+                      aria-label={group.name}
+                      aria-expanded={activeCollapsedGroupId === group.id}
+                      aria-controls={activeCollapsedGroupId === group.id ? `sidebar-group-${group.id}` : undefined}
+                      title={group.name}
+                      className={`group/header relative flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1a1a1a] ${activeCollapsedGroupId === group.id
+                        ? 'bg-accent-500 text-white shadow-md shadow-accent-500/20'
+                        : isGroupActive
+                          ? 'bg-accent-500/15 text-accent-500 dark:text-accent-300 hover:bg-accent-500/25'
+                          : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                    >
+                      <GroupIcon className="h-5 w-5" strokeWidth={isGroupActive ? 2.5 : 2} />
+                      {isGroupActive && activeCollapsedGroupId !== group.id && (
+                        <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent-500 ring-2 ring-white dark:ring-[#1a1a1a]" />
+                      )}
+                    </button>
                   </div>
                 )}
 
                 {/* Ítems del Grupo */}
-                {(isGroupOpen || sideCollapsed) && (
+                {!sideCollapsed && isGroupOpen && (
                   <div className={`${sideCollapsed ? 'space-y-1' : 'pl-1 space-y-0.5 border-l-2 border-slate-100 dark:border-slate-800 ml-2 mt-0.5'}`}>
                     {group.items.map((item) => {
                       const Icon = item.icon;
@@ -622,24 +676,40 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
                       ) : null}
                     </>
                   )}
-
-                  {sideCollapsed && (
-                    <div className="pointer-events-none absolute left-full ml-3 px-2.5 py-1.5 bg-slate-900 dark:bg-white text-white dark:text-black text-xs font-semibold rounded-lg shadow-xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-50">
-                      <div className="flex items-center gap-1.5">
-                        <span>{action.label}</span>
-                        {action.badge && action.badge > 0 ? (
-                          <span className="bg-rose-500 text-white text-[9px] font-bold px-1 py-0.5 rounded-full">
-                            {action.badge}
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-slate-900 dark:border-r-white" />
-                    </div>
-                  )}
                 </Link>
               );
             })}
           </div>
+
+          {/* Sesión activa del usuario */}
+          {user && (
+            <div className={`pt-1.5 mt-1 border-t border-slate-200/80 dark:border-white/10 ${sideCollapsed ? 'flex justify-center' : ''}`}>
+              {!sideCollapsed ? (
+                <div className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg bg-slate-50/70 dark:bg-white/[0.03]">
+                  <div className="w-7 h-7 rounded-lg bg-accent-500/10 flex items-center justify-center text-accent-500 text-[10px] font-black shrink-0">
+                    {(user.full_name || user.email || 'U').charAt(0).toUpperCase()}
+                  </div>
+                  <div className="overflow-hidden flex-1 min-w-0">
+                    <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate leading-tight">
+                      {user.full_name || user.email || 'Usuario'}
+                    </p>
+                    <p className="text-[9px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate leading-tight mt-0.5">
+                      {user.email && user.full_name ? user.email : (user.role || 'user')}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className="flex items-center justify-center py-1"
+                  title={user.full_name || user.email || 'Usuario'}
+                >
+                  <div className="w-7 h-7 rounded-lg bg-accent-500/10 flex items-center justify-center text-accent-500 text-[10px] font-black shrink-0 cursor-default">
+                    {(user.full_name || user.email || 'U').charAt(0).toUpperCase()}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </>
     );
@@ -658,15 +728,57 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
         {sidebarContent(false)}
       </aside>
 
+      {/* Menú externo del sidebar colapsado */}
+      {collapsed && !isMobileOpen && activeCollapsedGroup && collapsedMenu && createPortal(
+        <div
+          ref={collapsedFlyoutRef}
+          id={`sidebar-group-${activeCollapsedGroup.id}`}
+          className="fixed z-[80] flex max-h-[calc(100vh-24px)] w-64 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-950/15 dark:border-slate-700 dark:bg-[#202020] dark:shadow-black/40"
+          style={{ top: collapsedMenu.top, left: collapsedMenu.left }}
+        >
+          <div className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-3 dark:border-white/10">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-500/10 text-accent-500 dark:text-accent-300">
+              <activeCollapsedGroup.icon className="h-4 w-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{activeCollapsedGroup.name}</p>
+              <p className="text-xs text-slate-400">{activeCollapsedGroup.items.length} opciones</p>
+            </div>
+          </div>
+          <nav className="custom-scrollbar space-y-1 overflow-y-auto p-2" aria-label={`Menú ${activeCollapsedGroup.name}`}>
+            {activeCollapsedGroup.items.map(item => {
+              const Icon = item.icon;
+              const isActive = isPathOrChildActive(item);
+
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  onClick={() => setCollapsedMenu(null)}
+                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${isActive
+                    ? 'bg-accent-500/10 font-semibold text-accent-600 dark:text-accent-300'
+                    : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                    }`}
+                >
+                  <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-accent-500' : 'text-slate-400'}`} />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>,
+        document.body
+      )}
+
       {/* Mobile sidebar overlay */}
       {isMobileOpen && (
         <>
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 md:hidden"
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[75] md:hidden"
             onClick={onMobileClose}
           />
           <aside
-            className="fixed left-0 top-0 bottom-0 z-50 md:hidden flex flex-col
+            className="fixed left-0 top-0 bottom-0 z-[80] md:hidden flex flex-col
               w-[280px] bg-white dark:bg-[#1a1a1a]
               border-r border-[#E5E7EB] dark:border-[#3a3a3a]
               animate-in slide-in-from-left duration-300"

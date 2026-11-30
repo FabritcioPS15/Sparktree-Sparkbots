@@ -3,6 +3,31 @@ import { supabase } from '../../core/config/supabase';
 
 const router = express.Router();
 
+const EVENT_MUTABLE_FIELDS: Record<string, string> = {
+  title: 'title',
+  time: 'time',
+  duration: 'duration',
+  description: 'description',
+  attendees: 'attendees',
+  type: 'type',
+  color: 'color',
+  event_date: 'event_date',
+  date: 'event_date'
+};
+
+function pickMutableFields(body: unknown): Record<string, any> {
+  const values: Record<string, any> = {};
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return values;
+
+  for (const [inputField, column] of Object.entries(EVENT_MUTABLE_FIELDS)) {
+    if (Object.prototype.hasOwnProperty.call(body, inputField)) {
+      const value = (body as Record<string, unknown>)[inputField];
+      if (value !== undefined) values[column] = value;
+    }
+  }
+  return values;
+}
+
 // GET /api/calendar/events - Get all calendar events for the org
 router.get('/events', async (req, res) => {
   try {
@@ -33,20 +58,20 @@ router.post('/events', async (req, res) => {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
-    const { title, date, time, duration, description, attendees, type, color } = req.body;
+    const values = pickMutableFields(req.body);
 
     const { data, error } = await supabase
       .from('calendar_events')
       .insert({
         organization_id: orgId,
-        title,
-        event_date: date,
-        time: time || '',
-        duration: duration || '',
-        description: description || '',
-        attendees: attendees || '',
-        type: type || 'meeting',
-        color: color || 'blue'
+        title: values.title,
+        event_date: values.event_date,
+        time: values.time || '',
+        duration: values.duration || '',
+        description: values.description || '',
+        attendees: values.attendees || '',
+        type: values.type || 'meeting',
+        color: values.color || 'blue'
       })
       .select()
       .single();
@@ -70,10 +95,9 @@ router.put('/events/:id', async (req, res) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const { id } = req.params;
-    const updates = req.body;
-    if (updates.date) {
-      updates.event_date = updates.date;
-      delete updates.date;
+    const updates = pickMutableFields(req.body);
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'No mutable fields provided' });
     }
 
     const { data, error } = await supabase

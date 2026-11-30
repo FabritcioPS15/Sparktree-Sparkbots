@@ -17,7 +17,7 @@ import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useAuth } from '../../../contexts/AuthContext';
-import { getOrganizations, updateOrganizationPayment, updateOrganizationNotification } from '../../../services/api';
+import { getAdminOrganizations, updateOrganizationPayment, updateOrganizationNotification } from '../../../services/api';
 
 interface Company {
   id: string;
@@ -41,20 +41,28 @@ export const Companies = () => {
   const [showNotifyModal, setShowNotifyModal] = useState(false);
   const [notificationMsg, setNotificationMsg] = useState('');
   const [showPopup, setShowPopup] = useState(false);
+  const [switchingCompanyId, setSwitchingCompanyId] = useState<string | null>(null);
   const { addNotification } = useNotifications();
   const { switchOrganization } = useAuth();
   const navigate = useNavigate();
 
-  const handleEnterCompany = (org: Company) => {
-    switchOrganization(org.id);
-    navigate('/');
-    addNotification({ type: 'success', title: 'Accediendo', message: `Entrando a ${org.name} como Super Admin` });
+  const handleEnterCompany = async (org: Company) => {
+    setSwitchingCompanyId(org.id);
+    try {
+      await switchOrganization(org.id);
+      navigate('/');
+      addNotification({ type: 'success', title: 'Accediendo', message: `Entrando a ${org.name} como Super Admin` });
+    } catch {
+      addNotification({ type: 'error', title: 'Error', message: 'No se pudo cambiar a esta tienda' });
+    } finally {
+      setSwitchingCompanyId(null);
+    }
   };
 
   const fetchCompanies = async () => {
     setLoading(true);
     try {
-      const data = await getOrganizations();
+      const data = await getAdminOrganizations();
       setCompanies(Array.isArray(data) ? data : []);
     } catch {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudieron cargar las empresas' });
@@ -286,7 +294,7 @@ export const Companies = () => {
               {
                 element: (
                   <KebabMenu actions={[
-                    { label: 'Entrar como empresa', icon: <LogIn className="w-3.5 h-3.5" />, onClick: () => handleEnterCompany(org) },
+                    { label: switchingCompanyId === org.id ? 'Entrando...' : 'Entrar como empresa', icon: <LogIn className="w-3.5 h-3.5" />, onClick: () => handleEnterCompany(org), disabled: Boolean(switchingCompanyId) },
                     { label: 'Ver detalle', icon: <Eye className="w-3.5 h-3.5" />, onClick: () => setSelectedCompany(org) },
                     { label: 'Enviar notificación', icon: <Bell className="w-3.5 h-3.5" />, onClick: () => { setSelectedCompany(org); setNotificationMsg(org.admin_notification || ''); setShowPopup(org.show_overdue_popup || false); setShowNotifyModal(true); } },
                   ]} />

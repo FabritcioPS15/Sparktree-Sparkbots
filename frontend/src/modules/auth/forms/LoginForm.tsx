@@ -30,8 +30,8 @@ import {
 import { AUTH_HOME_BY_ROLE, REMEMBER_EMAIL_KEY } from '../constants';
 
 const QUICK_ACCOUNTS = [
-  { label: 'Super Admin', hint: 'Acceso total', email: 'admin+fabpsandoval@gmail.com', icon: Shield },
-  { label: 'Admin Staff', hint: 'Operación diaria', email: 'staff+fabpsandoval@gmail.com', icon: UserCog },
+  { label: 'Super Admin', hint: 'Acceso total', email: 'admin@sparktree.io', icon: Shield },
+  { label: 'Usuario común', hint: 'Operación diaria', email: 'staff@sparktree.io', icon: UserCog },
   { label: 'Empresa Demo', hint: 'Cuenta demo', email: 'empresa@demo.com', icon: Building2 },
   { label: 'Admin Local', hint: 'Entorno local', email: 'admin@localhost', icon: Terminal },
 ];
@@ -61,11 +61,11 @@ export const LoginForm = () => {
     return Object.keys(next).length === 0;
   };
 
-  const finishLogin = async (data: { user: any; organizationId: string }, remembered: boolean, accountEmail: string) => {
+  const finishLogin = async (data: { user: any; organizationId: string; primaryOrganizationId?: string | null }, remembered: boolean, accountEmail: string) => {
     if (remembered) localStorage.setItem(REMEMBER_EMAIL_KEY, accountEmail);
     else localStorage.removeItem(REMEMBER_EMAIL_KEY);
 
-    await setAuthSession(data.user, data.organizationId);
+    await setAuthSession(data.user, data.organizationId, data.access?.permissions || [], data.primaryOrganizationId || data.user.organization_id || null);
     const firstName = (data.user?.full_name || data.user?.name || '').split(' ')[0];
     notify({
       status: 'success',

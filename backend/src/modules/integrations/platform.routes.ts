@@ -3,6 +3,7 @@ import { multiPlatformService } from './platform/multiPlatformService';
 import { whatsappCloudService } from './platform/whatsappCloudService';
 import { supabase } from '../../core/config/supabase';
 import { tenantMiddleware, TenantRequest } from '../../core/middleware/tenant';
+import { sendQuotaError } from '../../billing/quota';
 
 const router = Router();
 
@@ -70,6 +71,7 @@ router.get('/connections', tenantMiddleware, async (req: TenantRequest, res: Res
 
     return res.json((connections || []).map(sanitizeConnection));
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in /platform/connections:', error);
     if (!res.headersSent) res.status(500).json({ error: error.message });
   }
@@ -97,6 +99,7 @@ router.get('/connections/:id', tenantMiddleware, async (req: TenantRequest, res:
     const status = await multiPlatformService.getConnectionStatus(id as string);
     return res.json(status);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in /platform/connections/:id:', error);
     if (!res.headersSent) res.status(500).json({ error: error.message });
   }
@@ -106,7 +109,7 @@ router.get('/connections/:id', tenantMiddleware, async (req: TenantRequest, res:
 router.post('/connections', tenantMiddleware, async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
-    const userId = Array.isArray(req.headers['x-user-id']) ? req.headers['x-user-id'][0] : req.headers['x-user-id'] as string;
+    const userId = req.userId;
     const { platformType, displayName, config } = req.body;
 
     if (!orgId) return res.status(400).json({ error: 'Organization ID required. Add X-Organization-ID header.' });
@@ -149,8 +152,9 @@ router.post('/connections', tenantMiddleware, async (req: TenantRequest, res: Re
     }
 
     const connection = await multiPlatformService.createConnection(userId, platformType, displayName, config);
-    res.json({ message: 'Platform connection created', connection });
+    res.json({ message: 'Platform connection created', connection: sanitizeConnection(connection) });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in /platform/connections POST:', error);
     if (!res.headersSent) res.status(500).json({ error: error.message });
   }
@@ -177,8 +181,13 @@ router.post('/connections/:id/start', tenantMiddleware, async (req: TenantReques
     }
 
     await multiPlatformService.startConnection(id as string);
-    res.json({ message: 'Platform connection started' });
+    const status = await multiPlatformService.getConnectionStatus(id as string);
+    if (status?.status !== 'connected') {
+      return res.status(502).json({ error: 'La plataforma no confirmó la conexión', status });
+    }
+    res.json({ message: 'Platform connection started', status });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in /platform/connections/:id/start:', error);
     if (!res.headersSent) res.status(500).json({ error: error.message });
   }
@@ -189,7 +198,7 @@ router.post('/connections/:id/delete', tenantMiddleware, async (req: TenantReque
   try {
     const { id } = req.params;
     const orgId = req.organizationId;
-    const userId = Array.isArray(req.headers['x-user-id']) ? req.headers['x-user-id'][0] : req.headers['x-user-id'] as string;
+    const userId = req.userId;
 
     if (!orgId) return res.status(400).json({ error: 'Organization ID required. Add X-Organization-ID header.' });
     if (!userId) return res.status(400).json({ error: 'User ID required. Add X-User-ID header.' });
@@ -209,6 +218,7 @@ router.post('/connections/:id/delete', tenantMiddleware, async (req: TenantReque
     await multiPlatformService.deleteConnection(id as string, userId);
     res.json({ message: 'Platform connection deleted' });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in /platform/connections/:id/delete:', error);
     if (!res.headersSent) res.status(500).json({ error: error.message });
   }
@@ -251,6 +261,7 @@ router.patch('/connections/:id/phone', tenantMiddleware, async (req: TenantReque
 
     res.json({ message: 'Phone number updated', connection: updated });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in /platform/connections/:id/phone:', error);
     if (!res.headersSent) res.status(500).json({ error: error.message });
   }
@@ -295,6 +306,7 @@ router.patch('/connections/:id/waba', tenantMiddleware, async (req: TenantReques
 
     res.json({ message: 'WABA ID updated', connection: updated });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in /platform/connections/:id/waba:', error);
     if (!res.headersSent) res.status(500).json({ error: error.message });
   }
@@ -325,6 +337,7 @@ router.get('/connections/:id/marketing-eligibility', tenantMiddleware, async (re
     const eligibility = await whatsappCloudService.getMarketingMessagesEligibility(id);
     res.json(eligibility);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in /platform/connections/:id/marketing-eligibility:', error);
     if (!res.headersSent) res.status(500).json({ error: error.message });
   }
@@ -364,6 +377,7 @@ router.post('/connections/:id/marketing-message', tenantMiddleware, async (req: 
 
     res.json({ message: 'Mensaje de marketing enviado', result });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     const metaError = error?.response?.data?.error?.message || error?.response?.data?.error || error.message;
     console.error('Error in /platform/connections/:id/marketing-message:', metaError);
     if (!res.headersSent) res.status(500).json({ error: metaError });
@@ -374,9 +388,7 @@ router.post('/connections/:id/marketing-message', tenantMiddleware, async (req: 
 router.post('/whatsapp-cloud', tenantMiddleware, async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
-    const userId = (req as any).user?.id
-      || (Array.isArray(req.headers['x-user-id']) ? req.headers['x-user-id'][0] : req.headers['x-user-id'])
-      || (req as any).userId;
+    const userId = req.userId;
     const { phoneNumberId, accessToken, displayName, webhookVerifyToken, phoneNumber, wabaId } = req.body;
 
     if (!orgId) return res.status(400).json({ error: 'Organization ID required.' });
@@ -425,6 +437,7 @@ router.post('/whatsapp-cloud', tenantMiddleware, async (req: TenantRequest, res:
       }
     });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error in /platform/whatsapp-cloud:', error);
     if (!res.headersSent) res.status(500).json({ error: error.message || 'Server error' });
   }
@@ -457,6 +470,7 @@ router.get('/connections/:id/templates', tenantMiddleware, async (req: TenantReq
     const templates = await whatsappCloudService.getMetaTemplates(id);
     return res.json(templates);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('[Platform] Error fetching Meta templates:', error?.response?.data || error.message);
     if (!res.headersSent) res.status(500).json({ error: error?.response?.data?.error?.message || error.message });
   }
@@ -495,6 +509,7 @@ router.post('/connections/:id/templates', tenantMiddleware, async (req: TenantRe
     });
     return res.json({ message: 'Template enviado a Meta para aprobación', template: result });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error creating Meta template:', error?.response?.data || error.message);
     const metaError = error?.response?.data?.error?.error_user_msg || error?.response?.data?.error?.message || error.message;
     if (!res.headersSent) res.status(500).json({ error: metaError });
@@ -524,6 +539,7 @@ router.delete('/connections/:id/templates/:templateName', tenantMiddleware, asyn
     await whatsappCloudService.deleteMetaTemplate(id, templateId, templateName);
     return res.json({ message: `Template "${templateName}" eliminado` });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error deleting Meta template:', error?.response?.data || error.message);
     const metaError = error?.response?.data?.error?.message || error.message;
     if (!res.headersSent) res.status(500).json({ error: metaError });

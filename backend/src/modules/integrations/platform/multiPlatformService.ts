@@ -90,83 +90,125 @@ export class MultiPlatformService {
     userId: string,
     platformType: 'whatsapp' | 'telegram' | 'instagram' | 'tiktok' | 'facebook_messenger' | 'mercadolibre',
     displayName: string,
-    config: Record<string, any>
+    config: Record<string, any>,
+    options?: { organizationId?: string; platformAccountId?: string }
   ) {
     const service = this.services.get(platformType);
     if (!service) {
       throw new Error(`Platform service not found for ${platformType}`);
     }
 
-    // Get organization ID
-    const { data: orgUser } = await supabase
-      .from('users')
-      .select('organization_id')
-      .eq('id', userId)
-      .single();
+    let organizationId = options?.organizationId;
+    if (!organizationId) {
+      const { data: orgUser } = await supabase
+        .from('users')
+        .select('organization_id')
+        .eq('id', userId)
+        .single();
 
-    if (!orgUser) {
-      throw new Error('Usuario no encontrado en organización');
+      if (!orgUser) {
+        throw new Error('Usuario no encontrado en organización');
+      }
+      organizationId = orgUser.organization_id;
     }
 
-    // Create connection record
-    const { data: connection, error } = await supabase
+    let existingQuery = supabase
       .from('platform_connections')
-      .insert({
-        user_id: userId,
-        organization_id: orgUser.organization_id,
-        platform_type: platformType,
-        display_name: displayName,
-        status: 'disconnected',
-        config: config
-      })
-      .select()
-      .single();
+      .select('*')
+      .eq('organization_id', organizationId)
+      .eq('platform_type', platformType);
 
-    if (error) {
-      throw new Error('Error creando conexión: ' + error.message);
+    if (options?.platformAccountId) {
+      existingQuery = existingQuery.eq('platform_account_id', options.platformAccountId);
+    } else {
+      existingQuery = existingQuery.eq('user_id', userId).is('platform_account_id', null);
     }
 
-    // Create platform-specific config
+    const { data: existingConnections } = await existingQuery.order('created_at', { ascending: false }).limit(1);
+    const existingConnection = existingConnections?.[0];
+    const connectionData = {
+      user_id: userId,
+      organization_id: organizationId,
+      platform_type: platformType,
+      display_name: displayName,
+      platform_account_id: options?.platformAccountId || null,
+      status: 'disconnected',
+      config,
+      last_connected_at: null,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { data: connection, error } = existingConnection
+      ? await supabase
+          .from('platform_connections')
+          .update(connectionData)
+          .eq('id', existingConnection.id)
+          .select()
+          .single()
+      : await supabase
+          .from('platform_connections')
+          .insert(connectionData)
+          .select()
+          .single();
+
+    if (error || !connection) {
+      throw new Error('Error creando conexión: ' + (error?.message || 'respuesta vacía'));
+    }
+
+    const saveConfig = async (table: string, values: Record<string, any>) => {
+      const { data: existingConfig } = await supabase
+        .from(table)
+        .select('id')
+        .eq('platform_connection_id', connection.id)
+        .maybeSingle();
+      const payload = { ...values, platform_connection_id: connection.id, updated_at: new Date().toISOString() };
+      const { error: configError } = existingConfig
+        ? await supabase.from(table).update(payload).eq('id', existingConfig.id)
+        : await supabase.from(table).insert(payload);
+      if (configError) throw new Error(`Error guardando configuración de ${platformType}: ${configError.message}`);
+    };
+
     if (platformType === 'telegram') {
-      await supabase.from('telegram_bot_configs').insert({
-        platform_connection_id: connection.id,
+      await saveConfig('telegram_bot_configs', {
         bot_token: config.bot_token,
         bot_username: config.bot_username,
-        webhook_verify_token: config.webhook_verify_token
+        webhook_verify_token: config.webhook_verify_token,
+        webhook_url: config.webhook_url,
       });
     } else if (platformType === 'instagram') {
-      await supabase.from('instagram_configs').insert({
-        platform_connection_id: connection.id,
+      await saveConfig('instagram_configs', {
         instagram_business_account_id: config.instagram_business_account_id,
         facebook_page_id: config.facebook_page_id,
         access_token: config.access_token,
-        webhook_verify_token: config.webhook_verify_token
+        webhook_verify_token: config.webhook_verify_token,
+        webhook_url: config.webhook_url,
+        subscribed_fields: config.subscribed_fields,
       });
     } else if (platformType === 'tiktok') {
-      await supabase.from('tiktok_configs').insert({
-        platform_connection_id: connection.id,
+      await saveConfig('tiktok_configs', {
         advertiser_id: config.advertiser_id,
         access_token: config.access_token,
         refresh_token: config.refresh_token,
-        webhook_secret: config.webhook_secret
+        webhook_secret: config.webhook_secret,
+        webhook_url: config.webhook_url,
       });
     } else if (platformType === 'facebook_messenger') {
-      await supabase.from('facebook_messenger_configs').insert({
-        platform_connection_id: connection.id,
+      await saveConfig('facebook_messenger_configs', {
         page_id: config.page_id,
         page_access_token: config.page_access_token,
         app_id: config.app_id,
         app_secret: config.app_secret,
-        webhook_verify_token: config.webhook_verify_token
+        webhook_verify_token: config.webhook_verify_token,
+        webhook_url: config.webhook_url,
+        subscribed_fields: config.subscribed_fields,
       });
     } else if (platformType === 'mercadolibre') {
-      await supabase.from('mercadolibre_configs').insert({
-        platform_connection_id: connection.id,
+      await saveConfig('mercadolibre_configs', {
         seller_id: config.seller_id,
         access_token: config.access_token,
         refresh_token: config.refresh_token,
         app_id: config.app_id,
-        app_secret: config.app_secret
+        app_secret: config.app_secret,
       });
     }
 
@@ -273,7 +315,11 @@ export class MultiPlatformService {
       throw new Error(`Platform service not found for ${connection.platform_type}`);
     }
 
-    const platformConnection = service.getConnection(connectionId);
+    let platformConnection = service.getConnection(connectionId);
+    if (!platformConnection) {
+      await service.initializeConnection(connection);
+      platformConnection = service.getConnection(connectionId);
+    }
     if (!platformConnection) {
       throw new Error('Platform connection not found in memory');
     }

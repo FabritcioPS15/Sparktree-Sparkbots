@@ -24,8 +24,8 @@ class RateLimiter {
   }
 
   private getDefaultKey(req: Request): string {
-    const userId = req.headers['x-user-id'] as string;
-    const orgId = req.headers['x-organization-id'] as string;
+    const userId = req.userId;
+    const orgId = req.organizationId;
     const ip = req.ip || req.connection.remoteAddress || 'unknown';
     
     return `ratelimit:${orgId || 'no-org'}:${userId || ip}`;

@@ -2,9 +2,63 @@ import express from 'express';
 import { supabase } from '../../core/config/supabase';
 import { multiWhatsAppService } from '../integrations/multiWhatsAppService';
 import { whatsappCloudService } from '../integrations/platform/whatsappCloudService';
+import { multiPlatformService } from '../integrations/platform/multiPlatformService';
 import { auditLogService } from '../audit/auditLogService';
+import { sendQuotaError } from '../../billing/quota';
 
 const router = express.Router();
+
+async function getActivePlatformConnection(
+  connectionId: string,
+  organizationId: string,
+  platformTypes: string[]
+) {
+  const { data, error } = await supabase
+    .from('platform_connections')
+    .select('*')
+    .eq('id', connectionId)
+    .eq('organization_id', organizationId)
+    .eq('status', 'connected')
+    .in('platform_type', platformTypes)
+    .maybeSingle();
+
+  if (error) throw error;
+  return data;
+}
+
+async function getActiveCloudConnection(connectionId: string, organizationId: string) {
+  const data = await getActivePlatformConnection(connectionId, organizationId, ['whatsapp', 'whatsapp_cloud']);
+  if (!data) return null;
+
+  await whatsappCloudService.initializeConnection(data);
+  const connection = whatsappCloudService.getConnection(data.id);
+  if (!connection || connection.organizationId !== organizationId || connection.status !== 'connected') {
+    return null;
+  }
+  return connection;
+}
+
+async function resolveActiveBaileysConnection(connectionId: string | undefined, organizationId: string) {
+  const connections = multiWhatsAppService.getOrganizationConnections(organizationId);
+  const selectedConnectionId = connectionId || connections.find((connection: any) => connection.status === 'connected')?.id;
+
+  if (!selectedConnectionId) return { record: null, connection: null };
+
+  const { data: record, error } = await supabase
+    .from('whatsapp_connections')
+    .select('*')
+    .eq('id', selectedConnectionId)
+    .eq('organization_id', organizationId)
+    .eq('status', 'connected')
+    .maybeSingle();
+
+  if (error) throw error;
+
+  const connection = record
+    ? connections.find((item: any) => item.id === record.id && item.status === 'connected')
+    : null;
+  return { record, connection };
+}
 
 // GET /api/conversations
 router.get('/', async (req, res) => {
@@ -63,12 +117,13 @@ router.get('/', async (req, res) => {
       (async () => {
         const { data: msgs, error: msgsErr } = await supabase
           .from('messages')
-          .select('conversation_id, content')
+          .select('conversation_id, content, created_at, direction')
           .in('conversation_id', convIds)
           .order('created_at', { ascending: false })
           .limit(2000);
 
         const lastMsgMap = new Map<string, string>();
+        const lastInboundMessageMap = new Map<string, string>();
         const unreadMap = new Map<string, number>();
 
         if (msgsErr) {
@@ -78,12 +133,16 @@ router.get('/', async (req, res) => {
             if (!lastMsgMap.has(msg.conversation_id)) {
               lastMsgMap.set(msg.conversation_id, msg.content);
             }
+            if (msg.direction === 'inbound' && !lastInboundMessageMap.has(msg.conversation_id)) {
+              lastInboundMessageMap.set(msg.conversation_id, msg.created_at);
+            }
           }
         }
 
         const missingConvIds = convIds.filter((id: string) => !lastMsgMap.has(id));
-        if (missingConvIds.length > 0) {
-          const fallbackResults = await Promise.all(
+        const missingInboundConvIds = convIds.filter((id: string) => !lastInboundMessageMap.has(id));
+        const [fallbackResults, fallbackInboundResults, unreadResult] = await Promise.all([
+          Promise.all(
             missingConvIds.map(async (convId: string) => {
               const { data } = await supabase
                 .from('messages')
@@ -94,43 +153,61 @@ router.get('/', async (req, res) => {
                 .maybeSingle();
               return { convId, content: data?.content };
             })
-          );
+          ),
+          Promise.all(
+            missingInboundConvIds.map(async (convId: string) => {
+              const { data } = await supabase
+                .from('messages')
+                .select('created_at')
+                .eq('conversation_id', convId)
+                .eq('direction', 'inbound')
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+              return { convId, createdAt: data?.created_at };
+            })
+          ),
+          supabase
+            .from('messages')
+            .select('conversation_id')
+            .in('conversation_id', convIds)
+            .eq('direction', 'inbound')
+            .neq('status', 'read')
+            .limit(10000)
+        ]);
 
-          for (const result of fallbackResults) {
-            if (result.content !== undefined && result.content !== null) {
-              lastMsgMap.set(result.convId, result.content);
-            }
+        for (const result of fallbackResults) {
+          if (result.content !== undefined && result.content !== null) {
+            lastMsgMap.set(result.convId, result.content);
           }
         }
 
-        // Los no-leídos se cuentan aparte para que el límite de la query de
-        // últimos mensajes no altere el badge.
-        const { data: unreadMsgs } = await supabase
-          .from('messages')
-          .select('conversation_id')
-          .in('conversation_id', convIds)
-          .eq('direction', 'inbound')
-          .neq('status', 'read')
-          .limit(10000);
+        for (const result of fallbackInboundResults) {
+          if (result.createdAt) {
+            lastInboundMessageMap.set(result.convId, result.createdAt);
+          }
+        }
 
+        const { data: unreadMsgs } = unreadResult;
         if (unreadMsgs) {
           for (const msg of unreadMsgs) {
             unreadMap.set(msg.conversation_id, (unreadMap.get(msg.conversation_id) || 0) + 1);
           }
         }
 
-        return { lastMsgMap, unreadMap };
+        return { lastMsgMap, lastInboundMessageMap, unreadMap };
       })(),
     ]);
 
     const agentMap = agentsResult;
-    const { lastMsgMap, unreadMap } = messagesResult;
+    const { lastMsgMap, lastInboundMessageMap, unreadMap } = messagesResult;
 
     // 4. Format response
     const formattedConversations = conversations.map((conv: any) => {
       const storedPhone = conv.contacts?.phone_number || '';
       const phoneDigits = storedPhone.replace(/\D/g, '');
-      const isSyntheticPhone = storedPhone.startsWith('lid:') || storedPhone.startsWith('jid:');
+      const isSyntheticPhone = storedPhone.startsWith('lid:') || storedPhone.startsWith('jid:')
+        || storedPhone.startsWith('ig:') || storedPhone.startsWith('fb:');
       const isLidPhone = isSyntheticPhone || storedPhone.endsWith('@lid') || storedPhone.length > 15 || phoneDigits.length > 15;
       const displayPhone = isLidPhone ? '' : storedPhone;
 
@@ -150,6 +227,7 @@ router.get('/', async (req, res) => {
                    (displayPhone && displayPhone.length > 15)
         },
         lastMessageAt: conv.last_message_at,
+        lastInboundMessageAt: lastInboundMessageMap.get(conv.id) || null,
         lastMessageContent: lastMsgMap.get(conv.id) || 'Sin mensajes',
         channel: conv.platform_type || 'whatsapp',
         unreadCount: unreadMap.get(conv.id) || 0,
@@ -163,6 +241,7 @@ router.get('/', async (req, res) => {
 
     res.json(formattedConversations);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('[Conversations API] Error:', error);
     res.status(500).json({ error: 'Failed to fetch conversations' });
   }
@@ -213,6 +292,7 @@ router.get('/:id/messages', async (req, res) => {
 
     res.json(formattedMessages);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     res.status(500).json({ error: 'Failed to fetch messages' });
   }
 });
@@ -264,12 +344,12 @@ router.post('/:id/reactivate-bot', async (req, res) => {
 
     res.json({ success: true, message: 'Bot reactivado' });
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     res.status(500).json({ error: 'Failed to reactivate bot' });
   }
 });
 
-// POST /api/conversations/:id/send  — send a message to a contact via WhatsApp
-// Detecta automáticamente el proveedor: 'whatsapp_cloud' usa Cloud API, resto usa Baileys
+// POST /api/conversations/:id/send — envía por WhatsApp, Instagram o Messenger
 router.post('/:id/send', async (req, res) => {
   try {
     const { id } = req.params;
@@ -289,10 +369,9 @@ router.post('/:id/send', async (req, res) => {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
-    // Get conversation with contact phone and JID
     const { data: conversation, error: convError } = await supabase
       .from('conversations')
-      .select('*, contacts(phone_number, custom_attributes)')
+      .select('*, contacts(phone_number, platform_user_id, custom_attributes)')
       .eq('id', id)
       .eq('organization_id', orgId)
       .single();
@@ -301,15 +380,21 @@ router.post('/:id/send', async (req, res) => {
       return res.status(404).json({ error: 'Conversación no encontrada' });
     }
 
-    // Obtener el número real del contacto de la conversación.
-    // Prioridad: phone_number > whatsapp_jid (de custom_attributes) > external_id de la conversación
+    const isMetaPlatform = conversation.platform_type === 'instagram' || conversation.platform_type === 'facebook_messenger';
+    const metaRecipient = (conversation.contacts as any)?.platform_user_id
+      || (conversation.contacts as any)?.custom_attributes?.instagram_id
+      || (conversation.contacts as any)?.custom_attributes?.facebook_messenger_id;
     const storedPhone = conversation.contacts?.phone_number;
     const contactJid: string | undefined = (conversation.contacts as any)?.custom_attributes?.whatsapp_jid
       || (conversation as any).external_id;
 
     let correctedPhone = '';
 
-    if (storedPhone) {
+    if (isMetaPlatform) {
+      if (!metaRecipient) {
+        return res.status(400).json({ error: 'El contacto no tiene un identificador de Meta registrado.' });
+      }
+    } else if (storedPhone) {
       const cleanPhone = storedPhone.replace(/\D/g, '');
       correctedPhone = cleanPhone;
       console.log(`[Conversations] Using stored phone: ${storedPhone} -> cleaned: ${cleanPhone}`);
@@ -325,13 +410,13 @@ router.post('/:id/send', async (req, res) => {
       console.log(`[Conversations] No phone_number, extracted from JID: ${contactJid} -> ${correctedPhone}`);
     }
 
-    if (!correctedPhone) {
+    if (!isMetaPlatform && !correctedPhone) {
       return res.status(400).json({ 
         error: 'El contacto no tiene número de teléfono registrado. Puede que este contacto aún no haya enviado un mensaje.' 
       });
     }
 
-    console.log(`[Conversations] Sending to: ${correctedPhone} via provider: ${conversation.platform_type || 'baileys'}`);
+    console.log(`[Conversations] Sending via provider: ${conversation.platform_type || 'baileys'}`);
 
     let savedMessage: any;
     let sendResult: any = null;
@@ -339,27 +424,34 @@ router.post('/:id/send', async (req, res) => {
     // ── ROUTER DE PROVEEDOR ──────────────────────────────────────────────────
     // La conexión Cloud API se identifica por la presencia de platform_connection_id
     // (el platform_type puede ser 'whatsapp' o 'whatsapp_cloud').
-    if ((conversation.platform_type === 'whatsapp_cloud' || conversation.platform_type === 'whatsapp') && conversation.platform_connection_id) {
-      // ── Cloud API ──────────────────────────────────────────────────────────
-      let cloudConn = whatsappCloudService.getConnection(conversation.platform_connection_id);
-      if (!cloudConn) {
-        // Inicializar desde la BD en memoria si aún no está cargada (p.ej. tras un reinicio)
-        try {
-          const { data: platformConn } = await supabase
-            .from('platform_connections')
-            .select('*')
-            .eq('id', conversation.platform_connection_id)
-            .single();
-          if (platformConn) {
-            await whatsappCloudService.initializeConnection(platformConn);
-            cloudConn = whatsappCloudService.getConnection(conversation.platform_connection_id);
-          }
-        } catch (initErr) {
-          console.error('[Conversations] Error initializing Cloud connection:', initErr);
-        }
+    if (isMetaPlatform) {
+      if (!conversation.platform_connection_id) {
+        return res.status(503).json({ error: 'La conversación no tiene una conexión de Meta asociada.' });
       }
+      const platformConn = await getActivePlatformConnection(
+        conversation.platform_connection_id,
+        orgId,
+        [conversation.platform_type]
+      );
+      if (!platformConn) {
+        return res.status(404).json({ error: 'La conexión de Meta no pertenece a esta organización o no está activa' });
+      }
+      const adapter = await multiPlatformService.getServiceAdapter(platformConn.id);
+      if (hasLocation) {
+        return res.status(400).json({ error: 'Este canal no permite enviar ubicaciones.' });
+      }
+      if (mediaUrl) {
+        sendResult = await adapter.sendMediaMessage(metaRecipient, mediaUrl, {
+          type: mediaType || 'image',
+          caption: text || caption || '',
+        });
+      } else {
+        sendResult = await adapter.sendTextMessage(metaRecipient, text.trim());
+      }
+    } else if ((conversation.platform_type === 'whatsapp_cloud' || conversation.platform_type === 'whatsapp') && conversation.platform_connection_id) {
+      const cloudConn = await getActiveCloudConnection(conversation.platform_connection_id, orgId);
       if (!cloudConn) {
-        return res.status(503).json({ error: 'La conexión de WhatsApp Cloud API no está disponible.' });
+        return res.status(404).json({ error: 'La conexión de WhatsApp Cloud API no pertenece a esta organización o no está activa' });
       }
       const adapter = whatsappCloudService.createServiceAdapter(cloudConn);
 
@@ -391,18 +483,17 @@ router.post('/:id/send', async (req, res) => {
         sendResult = await adapter.sendTextMessage(correctedPhone, text.trim());
       }
     } else {
-      // ── Baileys ────────────────────────────────────────────────────────────
-      const connections = (multiWhatsAppService as any).getOrganizationConnections(orgId);
       const reqConnId = req.body.whatsapp_connection_id || req.body.connectionId;
-      const activeConn = reqConnId
-        ? (connections.find((c: any) => c.id === reqConnId) || connections.find((c: any) => c.status === 'connected'))
-        : (conversation.platform_connection_id ? (connections.find((c: any) => c.id === conversation.platform_connection_id) || connections.find((c: any) => c.status === 'connected')) : connections.find((c: any) => c.status === 'connected'));
-
+      const selectedConnId = reqConnId || conversation.platform_connection_id || undefined;
+      const { record, connection: activeConn } = await resolveActiveBaileysConnection(selectedConnId, orgId);
+      if (selectedConnId && !record) {
+        return res.status(404).json({ error: 'La conexión WhatsApp no pertenece a esta organización o no está activa' });
+      }
       if (!activeConn) {
         return res.status(503).json({ error: 'WhatsApp no está conectado para esta organización. Por favor conecta el dispositivo primero.' });
       }
 
-      const adapter = (multiWhatsAppService as any).createWaServiceAdapter(activeConn);
+      const adapter = multiWhatsAppService.createWaServiceAdapter(activeConn);
 
       if (hasLocation) {
         if (!adapter.sendLocationMessage) {
@@ -433,6 +524,7 @@ router.post('/:id/send', async (req, res) => {
     // de status (delivered/read/failed) pueda hacer match y actualizar los checks.
     const msgId =
       (sendResult as any)?.messages?.[0]?.id ||
+      (sendResult as any)?.message_id ||
       (sendResult as any)?.id ||
       (sendResult as any)?.key?.id ||
       null;
@@ -456,7 +548,10 @@ router.post('/:id/send', async (req, res) => {
         contact_id: conversation.contact_id,
         direction: 'outbound',
         type: hasLocation ? 'location' : mediaUrl ? dbMediaType : 'text',
-        whatsapp_message_id: msgId,
+        platform_type: conversation.platform_type,
+        platform_connection_id: isMetaPlatform ? conversation.platform_connection_id : null,
+        whatsapp_message_id: isMetaPlatform ? null : msgId,
+        platform_message_id: isMetaPlatform ? msgId : null,
         content: hasLocation
           ? JSON.stringify({
               type: 'location',
@@ -518,6 +613,7 @@ router.post('/:id/send', async (req, res) => {
       status: 'sent'
     });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error sending message:', error);
     res.status(500).json({ error: error.message || 'Error al enviar el mensaje' });
   }
@@ -542,8 +638,46 @@ router.post('/start', async (req, res) => {
       ? '51' + cleanPhone
       : cleanPhone;
 
-    // Buscar o crear el contacto
-    const { data: contact } = await supabase
+    let conversationPlatformType = 'whatsapp';
+    let platformConnectionId: string | null = null;
+    let messageContent = '';
+    let sendMessage: () => Promise<any>;
+
+    if (provider === 'whatsapp_cloud' && connectionId) {
+      if (!templateName) {
+        return res.status(400).json({ error: 'Se requiere un template para iniciar conversaciones con Cloud API' });
+      }
+
+      const cloudConn = await getActiveCloudConnection(connectionId, orgId);
+      if (!cloudConn) {
+        return res.status(404).json({ error: 'La conexión Cloud API no pertenece a esta organización o no está activa' });
+      }
+
+      const adapter = whatsappCloudService.createServiceAdapter(cloudConn);
+      sendMessage = () => adapter.sendTemplateMessage!(normalizedPhone, templateName, languageCode || 'es', components || []);
+      conversationPlatformType = 'whatsapp_cloud';
+      platformConnectionId = cloudConn.id;
+      messageContent = `[Template: ${templateName}]`;
+    } else {
+      if (!text) {
+        return res.status(400).json({ error: 'Se requiere un mensaje de texto para iniciar la conversación' });
+      }
+
+      const { record, connection: activeConn } = await resolveActiveBaileysConnection(connectionId, orgId);
+      if (connectionId && !record) {
+        return res.status(404).json({ error: 'La conexión WhatsApp no pertenece a esta organización o no está activa' });
+      }
+      if (!activeConn) {
+        return res.status(503).json({ error: 'WhatsApp (Baileys) no está conectado' });
+      }
+
+      const adapter = multiWhatsAppService.createWaServiceAdapter(activeConn);
+      sendMessage = () => adapter.sendTextMessage(normalizedPhone, text.trim());
+      platformConnectionId = activeConn.id || null;
+      messageContent = text.trim();
+    }
+
+    const { data: contact, error: contactError } = await supabase
       .from('contacts')
       .upsert({
         organization_id: orgId,
@@ -554,52 +688,11 @@ router.post('/start', async (req, res) => {
       .select()
       .single();
 
-    if (!contact) {
+    if (contactError || !contact) {
       return res.status(500).json({ error: 'No se pudo crear el contacto' });
     }
 
-    let conversationPlatformType = 'whatsapp';
-    let platformConnectionId: string | null = null;
-    let messageContent = '';
-
-    if (provider === 'whatsapp_cloud' && connectionId) {
-      // ── Iniciar con Cloud API (template obligatorio) ──────────────────────
-      if (!templateName) {
-        return res.status(400).json({ error: 'Se requiere un template para iniciar conversaciones con Cloud API' });
-      }
-
-      const cloudConn = whatsappCloudService.getConnection(connectionId);
-      if (!cloudConn) {
-        return res.status(503).json({ error: 'Conexión Cloud API no encontrada' });
-      }
-
-      const adapter = whatsappCloudService.createServiceAdapter(cloudConn);
-      await adapter.sendTemplateMessage!(normalizedPhone, templateName, languageCode || 'es', components || []);
-
-      conversationPlatformType = 'whatsapp_cloud';
-      platformConnectionId = connectionId;
-      messageContent = `[Template: ${templateName}]`;
-    } else {
-      // ── Iniciar con Baileys (texto libre) ─────────────────────────────────
-      if (!text) {
-        return res.status(400).json({ error: 'Se requiere un mensaje de texto para iniciar la conversación' });
-      }
-
-      const connections = (multiWhatsAppService as any).getOrganizationConnections(orgId);
-      const activeConn = connectionId
-        ? (connections.find((c: any) => c.id === connectionId) || connections.find((c: any) => c.status === 'connected'))
-        : connections.find((c: any) => c.status === 'connected');
-
-      if (!activeConn) {
-        return res.status(503).json({ error: 'WhatsApp (Baileys) no está conectado' });
-      }
-
-      const adapter = (multiWhatsAppService as any).createWaServiceAdapter(activeConn);
-      await adapter.sendTextMessage(normalizedPhone, text.trim());
-
-      platformConnectionId = activeConn.id || null;
-      messageContent = text.trim();
-    }
+    await sendMessage();
 
     // Buscar conversación existente o crear una nueva
     let { data: conversation } = await supabase
@@ -608,6 +701,7 @@ router.post('/start', async (req, res) => {
       .eq('organization_id', orgId)
       .eq('contact_id', contact.id)
       .eq('platform_type', conversationPlatformType)
+      .eq('platform_connection_id', platformConnectionId)
       .maybeSingle();
 
     if (!conversation) {
@@ -634,6 +728,8 @@ router.post('/start', async (req, res) => {
         contact_id: contact.id,
         direction: 'outbound',
         type: 'text',
+        platform_type: conversationPlatformType,
+        platform_connection_id: platformConnectionId,
         content: messageContent,
         status: 'sent',
       });
@@ -641,7 +737,8 @@ router.post('/start', async (req, res) => {
       await supabase
         .from('conversations')
         .update({ last_message_at: new Date().toISOString() })
-        .eq('id', conversation.id);
+        .eq('id', conversation.id)
+        .eq('organization_id', orgId);
     }
 
     res.json({
@@ -650,6 +747,7 @@ router.post('/start', async (req, res) => {
       contact,
     });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     console.error('[Conversations/start] Error:', error);
     res.status(500).json({ error: error.message || 'Error al iniciar la conversación' });
   }
@@ -670,6 +768,7 @@ router.delete('/:id', async (req, res) => {
     if (error) throw error;
     res.json({ success: true });
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error deleting conversation:', error);
     res.status(500).json({ error: 'Failed to delete conversation' });
   }
@@ -703,6 +802,7 @@ router.get('/contacts', async (req, res) => {
 
     res.json(contacts || []);
   } catch (error) {
+    if (sendQuotaError(res, error)) return;
     console.error('Error fetching contacts:', error);
     res.status(500).json({ error: 'Failed to fetch contacts' });
   }

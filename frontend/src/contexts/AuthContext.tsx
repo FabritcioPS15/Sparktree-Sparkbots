@@ -1,11 +1,12 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { getCurrentSession, logout as logoutRequest, selectOrganization as selectOrganizationRequest } from '../services/api';
 
 interface User {
   id: string;
   email: string;
   full_name: string;
   role: string;
-  organization_id: string;
+  organization_id: string | null;
 }
 
 interface Profile {
@@ -14,100 +15,170 @@ interface Profile {
   avatar?: string;
 }
 
+interface SessionPayload {
+  user: User;
+  organizationId: string;
+  primaryOrganizationId?: string | null;
+  access?: { role: string; permissions: string[] };
+}
+
 interface AuthContextType {
   user: User | null;
   organizationId: string | null;
+  primaryOrganizationId: string | null;
+  permissions: string[];
   activeProfile: Profile | null;
   loading: boolean;
-  login: (user: User, organizationId: string) => Promise<void>;
+  login: (user: User, organizationId: string, permissions?: string[], primaryOrganizationId?: string | null) => Promise<void>;
   logout: () => void;
   selectProfile: (profile: Profile) => void;
   clearProfile: () => void;
-  switchOrganization: (organizationId: string) => void;
+  switchOrganization: (organizationId: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const readSavedSession = () => {
+  const saved = localStorage.getItem('sparkbot_session');
+  if (!saved) return null;
+  try {
+    return JSON.parse(saved);
+  } catch {
+    localStorage.removeItem('sparkbot_session');
+    return null;
+  }
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [organizationId, setOrganizationId] = useState<string | null>(null);
+  const [primaryOrganizationId, setPrimaryOrganizationId] = useState<string | null>(null);
+  const [permissions, setPermissions] = useState<string[]>([]);
   const [activeProfile, setActiveProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Restore session from localStorage
-    const savedSession = localStorage.getItem('sparkbot_session');
-    if (savedSession) {
+    let cancelled = false;
+
+    const restoreSession = async () => {
       try {
-        const { user: savedUser, organizationId: savedOrgId, activeProfile: savedProfile } = JSON.parse(savedSession);
-        if (savedUser && savedUser.id) {
-          setUser(savedUser);
-          setOrganizationId(savedOrgId || savedUser.organization_id || null);
-          if (savedProfile) setActiveProfile(savedProfile);
-        } else {
-          localStorage.removeItem('sparkbot_session');
-        }
-      } catch (e) {
-        console.error('Failed to restore session', e);
-        localStorage.removeItem('sparktree_session');
+        const session = await getCurrentSession() as SessionPayload;
+        if (cancelled) return;
+        if (!session.user?.id || !session.organizationId) throw new Error('Sesión incompleta');
+
+        const savedProfile = readSavedSession()?.activeProfile || null;
+        const nextPrimaryOrganizationId = session.primaryOrganizationId || session.user.organization_id || null;
+        setUser(session.user);
+        setOrganizationId(session.organizationId);
+        setPrimaryOrganizationId(nextPrimaryOrganizationId);
+        setPermissions(session.access?.permissions || []);
+        setActiveProfile(savedProfile);
+        localStorage.setItem('sparkbot_session', JSON.stringify({
+          user: session.user,
+          organizationId: session.organizationId,
+          primaryOrganizationId: nextPrimaryOrganizationId,
+          activeProfile: savedProfile,
+        }));
+      } catch {
+        localStorage.removeItem('sparkbot_session');
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-    }
-    setLoading(false);
+    };
+
+    void restoreSession();
+    return () => { cancelled = true; };
   }, []);
 
-  const login = async (user: User, organizationId: string) => {
-    setUser(user);
-    setOrganizationId(organizationId);
+  const login = async (nextUser: User, nextOrganizationId: string, nextPermissions: string[] = [], nextPrimaryOrganizationId: string | null = nextUser.organization_id) => {
+    setUser(nextUser);
+    setOrganizationId(nextOrganizationId);
+    setPrimaryOrganizationId(nextPrimaryOrganizationId);
+    setPermissions(nextPermissions);
+    setActiveProfile(null);
 
-    localStorage.setItem('sparkbot_session', JSON.stringify({ 
-      user, 
-      organizationId,
-      activeProfile: null
+    localStorage.setItem('sparkbot_session', JSON.stringify({
+      user: nextUser,
+      organizationId: nextOrganizationId,
+      primaryOrganizationId: nextPrimaryOrganizationId,
+      activeProfile: null,
     }));
   };
 
   const logout = () => {
-    console.log('Logging out...');
+    void logoutRequest().catch((error) => {
+      console.warn('No se pudo notificar el cierre de sesión al backend', error);
+    });
+
     setUser(null);
     setOrganizationId(null);
+    setPrimaryOrganizationId(null);
+    setPermissions([]);
     setActiveProfile(null);
-    localStorage.removeItem('sparktree_session');
-    
-    // Forzar la redirección al login
-    setTimeout(() => {
-      window.location.href = '/login';
-    }, 100);
+    localStorage.removeItem('sparkbot_session');
+    window.location.replace('/login');
   };
 
   const selectProfile = (profile: Profile) => {
     setActiveProfile(profile);
-    const savedSession = localStorage.getItem('sparkbot_session');
+    const savedSession = readSavedSession();
     if (savedSession) {
-      const parsed = JSON.parse(savedSession);
-      localStorage.setItem('sparkbot_session', JSON.stringify({ ...parsed, activeProfile: profile }));
+      localStorage.setItem('sparkbot_session', JSON.stringify({ ...savedSession, activeProfile: profile }));
     }
   };
 
   const clearProfile = () => {
     setActiveProfile(null);
-    const savedSession = localStorage.getItem('sparkbot_session');
+    const savedSession = readSavedSession();
     if (savedSession) {
-      const parsed = JSON.parse(savedSession);
-      localStorage.setItem('sparkbot_session', JSON.stringify({ ...parsed, activeProfile: null }));
+      localStorage.setItem('sparkbot_session', JSON.stringify({ ...savedSession, activeProfile: null }));
     }
   };
 
-  const switchOrganization = (orgId: string) => {
-    setOrganizationId(orgId);
-    const savedSession = localStorage.getItem('sparktree_session');
-    if (savedSession) {
-      const parsed = JSON.parse(savedSession);
-      localStorage.setItem('sparktree_session', JSON.stringify({ ...parsed, organizationId: orgId }));
+  const switchOrganization = async (orgId: string) => {
+    if (orgId === organizationId) return;
+    const previousSession = readSavedSession();
+
+    localStorage.setItem('sparkbot_session', JSON.stringify({
+      ...(previousSession || {}),
+      organizationId: orgId,
+    }));
+
+    try {
+      const session = await selectOrganizationRequest(orgId) as SessionPayload;
+      if (!session.user?.id || !session.organizationId) throw new Error('Sesión incompleta');
+      setUser(session.user);
+      setOrganizationId(session.organizationId);
+      setPrimaryOrganizationId(session.primaryOrganizationId || session.user.organization_id || null);
+      setPermissions(session.access?.permissions || []);
+      setActiveProfile(null);
+      localStorage.setItem('sparkbot_session', JSON.stringify({
+        user: session.user,
+        organizationId: session.organizationId,
+        primaryOrganizationId: session.primaryOrganizationId || session.user.organization_id || null,
+        activeProfile: null,
+      }));
+    } catch (error) {
+      if (previousSession) localStorage.setItem('sparkbot_session', JSON.stringify(previousSession));
+      else localStorage.removeItem('sparkbot_session');
+      throw error;
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, organizationId, activeProfile, loading, login, logout, selectProfile, clearProfile, switchOrganization }}>
+    <AuthContext.Provider value={{
+      user,
+      organizationId,
+      primaryOrganizationId,
+      permissions,
+      activeProfile,
+      loading,
+      login,
+      logout,
+      selectProfile,
+      clearProfile,
+      switchOrganization,
+    }}>
       {children}
     </AuthContext.Provider>
   );
@@ -116,7 +187,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
+    throw new Error('useAuth must be used within AuthProvider');
   }
   return context;
 };

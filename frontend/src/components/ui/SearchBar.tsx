@@ -3,6 +3,8 @@ import { Search, X, ChevronRight } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { searchModules, ModuleSynonym } from '../../utils/searchSynonyms';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../contexts/AuthContext';
+import { hasRouteAccess } from '../../modules/auth/constants';
 
 export interface SearchBarProps extends React.InputHTMLAttributes<HTMLInputElement> {
   onClear?: () => void;
@@ -16,17 +18,19 @@ export const SearchBar = React.forwardRef<HTMLInputElement, SearchBarProps>(
     const [showDropdown, setShowDropdown] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const role = user?.role || 'empresa';
 
     useEffect(() => {
       if (showSuggestions && value && String(value).trim().length >= 2) {
-        const results = searchModules(String(value));
+        const results = searchModules(String(value)).filter((module) => hasRouteAccess(role, module.path));
         setSuggestions(results);
         setShowDropdown(results.length > 0);
       } else {
         setSuggestions([]);
         setShowDropdown(false);
       }
-    }, [value, showSuggestions]);
+    }, [value, showSuggestions, role]);
 
     useEffect(() => {
       const handleClickOutside = (event: MouseEvent) => {
@@ -58,7 +62,7 @@ export const SearchBar = React.forwardRef<HTMLInputElement, SearchBarProps>(
           placeholder={placeholder}
           value={value}
           onChange={onChange}
-          onFocus={() => showSuggestions && value && setSuggestions(searchModules(String(value)))}
+          onFocus={() => showSuggestions && value && setSuggestions(searchModules(String(value)).filter((module) => hasRouteAccess(role, module.path)))}
           className={cn(
             "w-full pl-10 pr-4 py-2.5 dark:bg-dark-card border border-gray-200 dark:border-white/5 rounded-xl focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all text-gray-900 dark:text-white text-sm",
             onClear && "pr-10",

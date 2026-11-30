@@ -87,7 +87,7 @@ router.get('/status', tenantMiddleware, async (req: TenantRequest, res: Response
 router.post('/init', tenantMiddleware, async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
-    const userId = req.headers['x-user-id'] as string;
+    const userId = req.userId;
     
     if (!orgId) return res.status(400).json({ error: 'Organization ID required. Add X-Organization-ID header.' });
 

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { supabase } from '../../../core/config/supabase';
+import { billingService } from '../../billing/billing.service';
 import { handleIncomingMessage } from '../../bots/engine/flow-core';
 import { BasePlatformService, PlatformConnection, PlatformMessage, PlatformServiceAdapter } from './basePlatformService';
 
@@ -191,8 +192,10 @@ export class MercadoLibreService extends BasePlatformService {
   }
 
   createServiceAdapter(connection: PlatformConnection): PlatformServiceAdapter {
+    const reserveMessage = () => billingService.consumeUsage(connection.organizationId, { messages: 1 });
     return {
       sendTextMessage: async (to: string, body: string, options?: any) => {
+        await reserveMessage();
         const { data: mlConfig } = await supabase
           .from('mercadolibre_configs')
           .select('*')
@@ -218,6 +221,7 @@ export class MercadoLibreService extends BasePlatformService {
       },
 
       sendButtonMessage: async (to: string, bodyText: string, buttons: any[], options?: any) => {
+        await reserveMessage();
         const { data: mlConfig } = await supabase
           .from('mercadolibre_configs')
           .select('*')
@@ -255,6 +259,7 @@ export class MercadoLibreService extends BasePlatformService {
       },
 
       sendMediaMessage: async (to: string, url: string, options?: any) => {
+        await reserveMessage();
         const { data: mlConfig } = await supabase
           .from('mercadolibre_configs')
           .select('*')

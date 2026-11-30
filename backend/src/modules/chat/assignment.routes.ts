@@ -1,5 +1,5 @@
 import { Router, Response } from 'express';
-import { assignmentService } from './assignmentService';
+import { assignmentService, AssignmentValidationError } from './assignmentService';
 import { supabase } from '../../core/config/supabase';
 import { tenantMiddleware, TenantRequest } from '../../core/middleware/tenant';
 import { auditLogService } from '../audit/auditLogService';
@@ -52,7 +52,8 @@ router.post('/assign', tenantMiddleware, async (req: TenantRequest, res: Respons
     res.json({ message: 'Conversation assigned successfully', conversation: result });
   } catch (error: any) {
     console.error('Error in /assignment/assign:', error);
-    res.status(500).json({ error: error.message });
+    const status = error instanceof AssignmentValidationError ? error.statusCode : 500;
+    res.status(status).json({ error: error.message });
   }
 });
 
@@ -160,7 +161,7 @@ router.post('/unassign', tenantMiddleware, async (req: TenantRequest, res: Respo
 router.post('/transfer', tenantMiddleware, async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
-    const fromUserId = req.headers['x-user-id'] as string;
+    const fromUserId = req.userId;
     const { conversationId, toUserId, reason } = req.body;
 
     if (!orgId) return res.status(400).json({ error: 'Organization ID required' });
@@ -204,7 +205,8 @@ router.post('/transfer', tenantMiddleware, async (req: TenantRequest, res: Respo
     res.json({ message: 'Conversation transferred successfully', conversation: result });
   } catch (error: any) {
     console.error('Error in /assignment/transfer:', error);
-    res.status(500).json({ error: error.message });
+    const status = error instanceof AssignmentValidationError ? error.statusCode : 500;
+    res.status(status).json({ error: error.message });
   }
 });
 
@@ -212,7 +214,7 @@ router.post('/transfer', tenantMiddleware, async (req: TenantRequest, res: Respo
 router.post('/transfer-department', tenantMiddleware, async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
-    const fromUserId = req.headers['x-user-id'] as string;
+    const fromUserId = req.userId;
     const { conversationId, departmentId, reason } = req.body;
 
     if (!orgId) return res.status(400).json({ error: 'Organization ID required' });
@@ -242,7 +244,8 @@ router.post('/transfer-department', tenantMiddleware, async (req: TenantRequest,
     res.json({ message: 'Conversation transferred to department successfully', conversation: result });
   } catch (error: any) {
     console.error('Error in /assignment/transfer-department:', error);
-    res.status(500).json({ error: error.message });
+    const status = error instanceof AssignmentValidationError ? error.statusCode : 500;
+    res.status(status).json({ error: error.message });
   }
 });
 
@@ -266,7 +269,7 @@ router.get('/workload/:userId', tenantMiddleware, async (req: TenantRequest, res
 router.post('/availability', tenantMiddleware, async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
-    const userId = Array.isArray(req.headers['x-user-id']) ? req.headers['x-user-id'][0] : req.headers['x-user-id'] as string;
+    const userId = req.userId;
     const { isAvailable } = req.body;
 
     if (!orgId) return res.status(400).json({ error: 'Organization ID required' });
@@ -285,7 +288,7 @@ router.post('/availability', tenantMiddleware, async (req: TenantRequest, res: R
 router.post('/online-status', tenantMiddleware, async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
-    const userId = Array.isArray(req.headers['x-user-id']) ? req.headers['x-user-id'][0] : req.headers['x-user-id'] as string;
+    const userId = req.userId;
     const { isOnline } = req.body;
 
     if (!orgId) return res.status(400).json({ error: 'Organization ID required' });

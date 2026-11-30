@@ -32,24 +32,11 @@ export const StaffManagement = () => {
   const [newUser, setNewUser] = useState<CreateUserDTO>({
     email: '',
     full_name: '',
-    role: 'admin',
+    role: 'staff',
     organization_id: '',
-    password: 'password123'
+    password: ''
   });
   const { addNotification } = useNotifications();
-
-  // Funciones para datos de usuarios (similar a Clients)
-  const getUserRole = (user: SystemUser) => {
-    // Mapeo real de roles basado en el rol del usuario
-    const roleMapping: { [key in UserRole]?: string } = {
-      'super_admin': 'Super Admin',
-      'admin': 'Administrador',
-      'empresa': 'Empresa',
-      'staff': 'Staff',
-      'agent': 'Agente'
-    };
-    return roleMapping[user.role] || 'Staff';
-  };
 
   const getUserUsageTime = (user: SystemUser) => {
     if (!user.created_at) return { hours: 0, days: 0 };
@@ -95,7 +82,7 @@ export const StaffManagement = () => {
       await adminService.createUser(newUser);
       addNotification({ type: 'success', title: 'Usuario creado', message: `"${newUser.full_name}" fue agregado al equipo.` });
       setIsModalOpen(false);
-      setNewUser({ ...newUser, email: '', full_name: '' });
+      setNewUser({ ...newUser, email: '', full_name: '', password: '' });
       fetchData();
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo crear el usuario.' });
@@ -173,11 +160,10 @@ export const StaffManagement = () => {
           'super_admin': { variant: 'danger', label: 'Super Admin' },
           'admin': { variant: 'primary', label: 'Admin' },
           'empresa': { variant: 'success', label: 'Empresa' },
-          'staff': { variant: 'info', label: 'Staff' },
+          'staff': { variant: 'info', label: 'Usuario Staff' },
           'agent': { variant: 'default', label: 'Agente' },
         };
-        const role = getUserRole(user)?.toLowerCase() || 'agent';
-        const cfg = roleMap[role] || roleMap.agent;
+        const cfg = roleMap[user.role] || roleMap.agent;
         return (
           <Badge variant={cfg.variant} size="xs" shape="rounded" icon={<Crown className="w-2.5 h-2.5" />}>
             {cfg.label}
@@ -259,7 +245,7 @@ export const StaffManagement = () => {
                 { value: 'super_admin', label: 'Super Admin', icon: Crown },
                 { value: 'admin', label: 'Administrador', icon: ShieldCheck },
                 { value: 'empresa', label: 'Empresa', icon: Building },
-                { value: 'staff', label: 'Staff', icon: UserCog },
+                { value: 'staff', label: 'Usuario Staff', icon: UserCog },
                 { value: 'agent', label: 'Agente', icon: Headphones },
               ]}
             />
@@ -327,7 +313,7 @@ export const StaffManagement = () => {
                 onChange={v => editingUser ? setEditingUser({ ...editingUser, role: v as UserRole }) : setNewUser({ ...newUser, role: v as UserRole })}
                 options={[
                   { value: 'agent', label: 'Agente' },
-                  { value: 'staff', label: 'Staff' },
+                  { value: 'staff', label: 'Usuario Staff' },
                   { value: 'empresa', label: 'Empresa' },
                   { value: 'admin', label: 'Administrador' },
                   { value: 'super_admin', label: 'Sistema' },
@@ -371,8 +357,8 @@ export const StaffManagement = () => {
             { role: 'super_admin', title: 'Super Admin', desc: 'Acceso total al sistema', perms: ['Global', 'Todas las orgs', 'Config'], color: 'text-red-500 bg-red-50 dark:bg-red-500/10' },
             { role: 'admin', title: 'Administrador', desc: 'Gestión completa de organización', perms: ['Usuarios', 'Config', 'Reportes'], color: 'text-amber-500 bg-amber-50 dark:bg-amber-500/10' },
             { role: 'empresa', title: 'Empresa', desc: 'Acceso a datos de negocio', perms: ['Clientes', 'Reportes', 'Campañas'], color: 'text-blue-500 bg-blue-50 dark:bg-blue-500/10' },
-            { role: 'staff', title: 'Staff', desc: 'Soporte técnico y flujos', perms: ['Soporte', 'Flujos', 'Usuarios'], color: 'text-emerald-500 bg-emerald-50 dark:bg-emerald-500/10' },
-            { role: 'agent', title: 'Agente', desc: 'Atención básica a clientes', perms: ['Chat', 'Atención', 'Básico'], color: 'text-slate-500 bg-slate-50 dark:bg-slate-500/10' },
+            { role: 'staff', title: 'Usuario Staff', desc: 'Operación y atención diaria', perms: ['Chat', 'Clientes', 'Leads', 'Ajustes'], color: 'text-emerald-500 bg-emerald-50 dark:bg-emerald-500/10' },
+            { role: 'agent', title: 'Agente', desc: 'Atención básica a clientes', perms: ['Chat', 'Clientes', 'Conocimiento', 'Ajustes'], color: 'text-slate-500 bg-slate-50 dark:bg-slate-500/10' },
           ].map((r) => (
             <div key={r.role} className="flex items-start gap-3 p-3 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
               <div className={`shrink-0 w-8 h-8 flex items-center justify-center rounded-lg text-[10px] font-bold ${r.color}`}>

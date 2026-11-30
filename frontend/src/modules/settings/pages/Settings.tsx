@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   Settings as SettingsIcon, Save, CheckCircle, User, Building2, MessageSquare, Mail,
   CreditCard, Users, ShieldCheck, Shield, Brain, BookOpen, PlugZap, ArrowRight,
-  ExternalLink, Plus, Trash2,
+  ExternalLink, Plus, Trash2, Clock, LogOut,
 } from 'lucide-react';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } from 'react-icons/fa';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -15,19 +15,25 @@ import { PageBody } from '../../../components/layout/PageBody';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { LIST_HEADER, LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import {
-  getKnowledgeBases, getSettings, getSubscription, getTeamUsers, recoverPassword, saveSettings,
+  getKnowledgeBases, getSubscription, recoverPassword,
 } from '../../../services/api';
+import { WorkspaceBranding } from '../components/WorkspaceBranding';
+import { TeamManagement } from '../components/TeamManagement';
 import type { PlatformType } from '../../../contexts/ConnectionsContext';
 
 type SectionId =
-  | 'profile' | 'workspace' | 'chat' | 'email' | 'billing' | 'users'
+  | 'profile' | 'workspace' | 'chat' | 'email' | 'billing' | 'users' | 'business-hours'
   | 'security-profile' | 'security-workspace' | 'ai' | 'knowledge' | 'integrations';
 
 interface NavItem {
   id: SectionId;
   label: string;
   icon: ComponentType<{ className?: string }>;
+  roles?: string[];
+  permission?: string;
 }
+
+const WORKSPACE_ROLES = ['super_admin', 'admin', 'empresa'];
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
@@ -37,30 +43,31 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Espacio de trabajo',
     items: [
-      { id: 'workspace', label: 'Configuración del espacio', icon: Building2 },
-      { id: 'chat', label: 'Configuración de chat', icon: MessageSquare },
-      { id: 'email', label: 'Configuración de correo', icon: Mail },
-      { id: 'billing', label: 'Facturación', icon: CreditCard },
-      { id: 'users', label: 'Gestión de usuarios', icon: Users },
+      { id: 'workspace', label: 'Configuración del espacio', icon: Building2, roles: WORKSPACE_ROLES },
+      { id: 'chat', label: 'Configuración de chat', icon: MessageSquare, roles: WORKSPACE_ROLES },
+      { id: 'email', label: 'Configuración de correo', icon: Mail, roles: WORKSPACE_ROLES },
+      { id: 'business-hours', label: 'Horarios de atención', icon: Clock, roles: WORKSPACE_ROLES },
+      { id: 'billing', label: 'Facturación', icon: CreditCard, roles: WORKSPACE_ROLES },
+      { id: 'users', label: 'Gestión de usuarios', icon: Users, permission: 'team.read' },
     ],
   },
   {
     label: 'Seguridad',
     items: [
       { id: 'security-profile', label: 'Seguridad del perfil', icon: ShieldCheck },
-      { id: 'security-workspace', label: 'Seguridad del espacio', icon: Shield },
+      { id: 'security-workspace', label: 'Seguridad del espacio', icon: Shield, roles: WORKSPACE_ROLES },
     ],
   },
   {
     label: 'IA',
     items: [
-      { id: 'ai', label: 'Configuraciones de IA', icon: Brain },
-      { id: 'knowledge', label: 'Fuentes de conocimiento', icon: BookOpen },
+      { id: 'ai', label: 'Configuraciones de IA', icon: Brain, roles: WORKSPACE_ROLES },
+      { id: 'knowledge', label: 'Fuentes de conocimiento', icon: BookOpen, roles: WORKSPACE_ROLES },
     ],
   },
   {
     label: 'Integraciones y canales',
-    items: [{ id: 'integrations', label: 'Centro de integraciones', icon: PlugZap }],
+    items: [{ id: 'integrations', label: 'Centro de integraciones', icon: PlugZap, roles: WORKSPACE_ROLES }],
   },
 ];
 
@@ -217,86 +224,6 @@ const ProfileSection = ({ user }: { user: ReturnType<typeof useAuth>['user'] }) 
 };
 
 /* -------------------------------- Espacio ---------------------------------- */
-
-const WorkspaceSection = ({ organizationId }: { organizationId: string | null }) => {
-  const { addNotification } = useNotifications();
-  const [name, setName] = useState('');
-  const [systemStatus, setSystemStatus] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    let mounted = true;
-    getSettings()
-      .then((data) => {
-        if (!mounted) return;
-        setName(data?.botName || '');
-        setSystemStatus(data?.systemStatus || null);
-      })
-      .catch(() => {})
-      .finally(() => { if (mounted) setLoading(false); });
-    return () => { mounted = false; };
-  }, []);
-
-  const handleSave = async () => {
-    if (!name.trim()) return;
-    setSaving(true);
-    try {
-      await saveSettings({ botName: name.trim() });
-      addNotification({ type: 'success', title: 'Espacio actualizado', message: 'La configuración del espacio se guardó.' });
-    } catch {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo guardar la configuración del espacio.' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="space-y-4">
-      <SectionCard title="Datos del espacio" description="Identidad del espacio de trabajo compartido por tu equipo.">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Field label="Nombre del espacio">
-            <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={loading ? 'Cargando...' : 'Nombre de tu empresa'} className={inputClass} />
-          </Field>
-          <Field label="Estado del sistema">
-            <div className="h-[46px] px-4 flex items-center rounded-xl bg-gray-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800">
-              <span className={`inline-flex items-center gap-2 text-sm font-bold capitalize ${systemStatus ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
-                <span className={`w-2 h-2 rounded-full ${systemStatus ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                {systemStatus || 'Sin datos'}
-              </span>
-            </div>
-          </Field>
-          <Field label="ID de organización">
-            <button
-              type="button"
-              onClick={() => {
-                if (!organizationId) return;
-                navigator.clipboard?.writeText(organizationId);
-                addNotification({ type: 'info', title: 'Copiado', message: 'El ID de la organización se copió al portapapeles.' });
-              }}
-              className="w-full px-4 py-3 rounded-xl bg-gray-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-left text-sm font-mono text-slate-600 dark:text-slate-300 hover:border-accent-500/40 transition-colors"
-              title="Copiar ID"
-            >
-              {organizationId || 'Sin organización'}
-            </button>
-          </Field>
-          <Field label="Canales conectados">
-            <Link to="/settings?tab=integrations" className="h-[46px] px-4 flex items-center justify-between rounded-xl bg-gray-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-sm font-bold text-slate-600 dark:text-slate-300 hover:border-accent-500/40 transition-colors">
-              Centro de integraciones
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </Field>
-        </div>
-        <div className="flex justify-end pt-6">
-          <button type="button" onClick={handleSave} disabled={saving || loading || !name.trim()} className={primaryButtonClass}>
-            <Save size={16} />
-            {saving ? 'Guardando...' : 'Guardar espacio'}
-          </button>
-        </div>
-      </SectionCard>
-    </div>
-  );
-};
 
 /* ---------------------------------- Chat ----------------------------------- */
 
@@ -484,64 +411,31 @@ const BillingSection = ({ organizationId }: { organizationId: string | null }) =
   );
 };
 
+const BusinessHoursSection = () => (
+  <SectionCard
+    title="Horarios de atención"
+    description="Días laborales, horas de apertura y respuestas fuera de horario."
+    action={<Link to="/business-hours" className={linkButtonClass}>Gestionar horarios <ArrowRight className="w-3.5 h-3.5" /></Link>}
+  >
+    <div className="flex items-start gap-3 rounded-xl bg-gray-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 p-4">
+      <span className="w-9 h-9 rounded-xl bg-accent-500/10 text-accent-500 flex items-center justify-center shrink-0">
+        <Clock className="w-4 h-4" />
+      </span>
+      <div className="min-w-0">
+        <p className={LIST_PRIMARY}>Disponibilidad de atención</p>
+        <p className={`${LIST_SECONDARY} mt-0.5`}>Configura cuándo el equipo atiende y qué responde el sistema fuera de ese horario.</p>
+      </div>
+    </div>
+  </SectionCard>
+);
+
 /* --------------------------------- Usuarios -------------------------------- */
-
-interface TeamUser {
-  id: string;
-  name: string;
-  email: string;
-  role: string;
-}
-
-const UsersSection = () => {
-  const [team, setTeam] = useState<TeamUser[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let mounted = true;
-    getTeamUsers()
-      .then((users) => { if (mounted) setTeam(users as TeamUser[]); })
-      .finally(() => { if (mounted) setLoading(false); });
-    return () => { mounted = false; };
-  }, []);
-
-  return (
-    <SectionCard
-      title="Gestión de usuarios"
-      description="Miembros de tu espacio de trabajo."
-      action={<Link to="/admin/staff" className={linkButtonClass}>Gestionar equipo <ArrowRight className="w-3.5 h-3.5" /></Link>}
-    >
-      {loading ? (
-        <p className={`${LIST_SECONDARY} py-6 text-center`}>Cargando usuarios...</p>
-      ) : team.length === 0 ? (
-        <div className="py-8 text-center space-y-2">
-          <Users className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600" />
-          <p className={LIST_SECONDARY}>No hay usuarios registrados en este espacio.</p>
-        </div>
-      ) : (
-        <ul className="divide-y divide-gray-100 dark:divide-white/5">
-          {team.map((member) => (
-            <li key={member.id} className="flex items-center gap-3 py-3">
-              <span className="w-8 h-8 rounded-full bg-accent-500/10 text-accent-500 flex items-center justify-center text-xs font-black shrink-0">
-                {(member.name || member.email || '?').charAt(0).toUpperCase()}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className={`${LIST_PRIMARY} truncate`}>{member.name || 'Sin nombre'}</p>
-                <p className={`${LIST_SECONDARY} truncate`}>{member.email}</p>
-              </div>
-              <span className={`${LIST_SECONDARY} capitalize shrink-0`}>{member.role || '—'}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </SectionCard>
-  );
-};
 
 /* -------------------------------- Seguridad -------------------------------- */
 
 const SecurityProfileSection = ({ user }: { user: ReturnType<typeof useAuth>['user'] }) => {
   const { addNotification } = useNotifications();
+  const { logout } = useAuth();
   const [sending, setSending] = useState(false);
 
   const sendResetLink = async () => {
@@ -571,7 +465,16 @@ const SecurityProfileSection = ({ user }: { user: ReturnType<typeof useAuth>['us
         </div>
       </SectionCard>
 
-      <SectionCard title="Sesión" description="Datos de la cuenta con la que estás conectado.">
+      <SectionCard
+        title="Sesión"
+        description="Cierra la sesión actual para ingresar con otro usuario."
+        action={
+          <button type="button" onClick={logout} className="inline-flex items-center gap-2 whitespace-nowrap px-4 py-2.5 rounded-xl border border-red-200 dark:border-red-500/20 text-[11px] font-black uppercase tracking-widest text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 transition-all">
+            <LogOut className="w-4 h-4" />
+            Cerrar sesión
+          </button>
+        }
+      >
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <dt className={LIST_HEADER}>Usuario</dt>
@@ -704,36 +607,46 @@ const KnowledgeSection = () => {
   }, []);
 
   return (
-    <SectionCard
-      title="Fuentes de conocimiento"
-      description="Documentos que alimentan las respuestas de tus agentes de IA."
-      action={<Link to="/knowledge-bases" className={linkButtonClass}>Gestionar fuentes <ArrowRight className="w-3.5 h-3.5" /></Link>}
-    >
-      {loading ? (
-        <p className={`${LIST_SECONDARY} py-6 text-center`}>Cargando fuentes...</p>
-      ) : bases.length === 0 ? (
-        <div className="py-8 text-center space-y-2">
-          <BookOpen className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600" />
-          <p className={LIST_SECONDARY}>Sin fuentes de conocimiento registradas.</p>
-        </div>
-      ) : (
-        <ul className="divide-y divide-gray-100 dark:divide-white/5">
-          {bases.map((base) => (
-            <li key={base.id} className="flex items-center justify-between gap-3 py-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-accent-500/10 text-accent-500 flex items-center justify-center shrink-0">
-                  <BookOpen className="w-4 h-4" />
+    <div className="space-y-4">
+      <SectionCard
+        title="Fuentes de conocimiento"
+        description="Documentos que alimentan las respuestas de tus agentes de IA."
+        action={<Link to="/knowledge-bases" className={linkButtonClass}>Gestionar fuentes <ArrowRight className="w-3.5 h-3.5" /></Link>}
+      >
+        {loading ? (
+          <p className={`${LIST_SECONDARY} py-6 text-center`}>Cargando fuentes...</p>
+        ) : bases.length === 0 ? (
+          <div className="py-8 text-center space-y-2">
+            <BookOpen className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600" />
+            <p className={LIST_SECONDARY}>Sin fuentes de conocimiento registradas.</p>
+          </div>
+        ) : (
+          <ul className="divide-y divide-gray-100 dark:divide-white/5">
+            {bases.map((base) => (
+              <li key={base.id} className="flex items-center justify-between gap-3 py-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-accent-500/10 text-accent-500 flex items-center justify-center shrink-0">
+                    <BookOpen className="w-4 h-4" />
+                  </span>
+                  <span className={`${LIST_PRIMARY} truncate`}>{base.name}</span>
+                </div>
+                <span className={LIST_SECONDARY}>
+                  {typeof base.documentCount === 'number' ? `${base.documentCount} documentos` : '—'}
                 </span>
-                <span className={`${LIST_PRIMARY} truncate`}>{base.name}</span>
-              </div>
-              <span className={LIST_SECONDARY}>
-                {typeof base.documentCount === 'number' ? `${base.documentCount} documentos` : '—'}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </SectionCard>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCard>
+
+      <SectionCard
+        title="Base de Conocimiento"
+        description="Artículos y contenido para respuestas de atención y soporte."
+        action={<Link to="/knowledge-base" className={linkButtonClass}>Gestionar artículos <ArrowRight className="w-3.5 h-3.5" /></Link>}
+      >
+        <p className={LIST_SECONDARY}>Organiza la información que utilizan los agentes para responder a tus clientes.</p>
+      </SectionCard>
+    </div>
   );
 };
 
@@ -814,10 +727,15 @@ const IntegrationsSection = () => {
 /* ---------------------------------- Página --------------------------------- */
 
 export const Settings = () => {
-  const { user, organizationId } = useAuth();
+  const { user, organizationId, permissions } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const role = user?.role || 'agent';
+  const canManageWorkspace = WORKSPACE_ROLES.includes(role);
+  const navGroups = NAV_GROUPS
+    .map((group) => ({ ...group, items: group.items.filter((item) => (!item.roles || item.roles.includes(role)) || Boolean(item.permission && permissions.includes(item.permission))) }))
+    .filter((group) => group.items.length > 0);
   const requested = searchParams.get('tab') as SectionId | null;
-  const active: SectionId = NAV_GROUPS.some((g) => g.items.some((i) => i.id === requested)) ? requested! : 'profile';
+  const active: SectionId = navGroups.some((g) => g.items.some((i) => i.id === requested)) ? requested! : 'profile';
 
   const setActive = (id: SectionId) => {
     setSearchParams({ tab: id }, { replace: true });
@@ -825,11 +743,12 @@ export const Settings = () => {
 
   const renderSection = () => {
     switch (active) {
-      case 'workspace': return <WorkspaceSection organizationId={organizationId} />;
+      case 'workspace': return <WorkspaceBranding organizationId={organizationId} />;
       case 'chat': return <ChatSection />;
       case 'email': return <EmailSection user={user} />;
+      case 'business-hours': return <BusinessHoursSection />;
       case 'billing': return <BillingSection organizationId={organizationId} />;
-      case 'users': return <UsersSection />;
+      case 'users': return <TeamManagement organizationId={organizationId} />;
       case 'security-profile': return <SecurityProfileSection user={user} />;
       case 'security-workspace': return <SecurityWorkspaceSection organizationId={organizationId} />;
       case 'ai': return <AISection />;
@@ -844,14 +763,14 @@ export const Settings = () => {
       <PageHeader
         title="Configuración"
         highlight="Ajustes"
-        description="Perfil, espacio de trabajo, seguridad, IA e integraciones en un solo lugar."
+        description={canManageWorkspace ? 'Perfil, espacio de trabajo, seguridad, IA e integraciones en un solo lugar.' : 'Tu perfil y las opciones de seguridad de tu cuenta.'}
         icon={SettingsIcon}
       />
 
       <PageBody>
         <div className="grid grid-cols-1 lg:grid-cols-[254px_minmax(0,1fr)] gap-4 lg:gap-6 items-start">
           <aside className="hidden lg:block sticky top-0 bg-white dark:bg-dark-card/60 rounded-2xl border border-gray-100 dark:border-white/5 shadow-sm p-2">
-            {NAV_GROUPS.map((group) => (
+            {navGroups.map((group) => (
               <div key={group.label} className="mb-1.5 last:mb-0">
                 <p className="px-3 pt-2 pb-1 text-[9px] font-black uppercase tracking-widest text-slate-400">{group.label}</p>
                 {group.items.map((item) => {
@@ -879,7 +798,7 @@ export const Settings = () => {
 
           <div className="lg:hidden -mx-1 overflow-x-auto custom-scrollbar">
             <div className="flex gap-1.5 px-1 pb-1 w-max">
-              {NAV_GROUPS.flatMap((group) => group.items).map((item) => {
+              {navGroups.flatMap((group) => group.items).map((item) => {
                 const Icon = item.icon;
                 const isActive = active === item.id;
                 return (

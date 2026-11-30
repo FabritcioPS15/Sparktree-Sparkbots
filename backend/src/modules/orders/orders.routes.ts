@@ -3,6 +3,29 @@ import { supabase } from '../../core/config/supabase';
 
 const router = express.Router();
 
+const ORDER_MUTABLE_FIELDS: Record<string, string> = {
+  customer: 'customer',
+  items: 'items',
+  total: 'total',
+  status: 'status',
+  channel: 'channel',
+  order_date: 'order_date',
+  date: 'order_date'
+};
+
+function pickMutableFields(body: unknown): Record<string, any> {
+  const values: Record<string, any> = {};
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return values;
+
+  for (const [inputField, column] of Object.entries(ORDER_MUTABLE_FIELDS)) {
+    if (Object.prototype.hasOwnProperty.call(body, inputField)) {
+      const value = (body as Record<string, unknown>)[inputField];
+      if (value !== undefined) values[column] = value;
+    }
+  }
+  return values;
+}
+
 // GET /api/orders - Get all orders for the org
 router.get('/', async (req, res) => {
   try {
@@ -33,18 +56,18 @@ router.post('/', async (req, res) => {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
-    const { customer, items, total, status, date, channel } = req.body;
+    const values = pickMutableFields(req.body);
 
     const { data, error } = await supabase
       .from('orders')
       .insert({
         organization_id: orgId,
-        customer,
-        items: items || 0,
-        total: total || 0,
-        status: status || 'pending',
-        order_date: date || new Date().toISOString().split('T')[0],
-        channel: channel || 'WhatsApp'
+        customer: values.customer,
+        items: values.items || 0,
+        total: values.total || 0,
+        status: values.status || 'pending',
+        order_date: values.order_date || new Date().toISOString().split('T')[0],
+        channel: values.channel || 'WhatsApp'
       })
       .select()
       .single();
@@ -68,8 +91,10 @@ router.put('/:id', async (req, res) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const { id } = req.params;
-    const updates = req.body;
-    if (updates.date !== undefined) { updates.order_date = updates.date; delete updates.date; }
+    const updates = pickMutableFields(req.body);
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'No mutable fields provided' });
+    }
 
     const { data, error } = await supabase
       .from('orders')

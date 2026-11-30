@@ -86,12 +86,6 @@ export const moduleSynonyms: ModuleSynonym[] = [
     path: '/message-templates',
     label: 'Plantillas'
   },
-  // Reglas de Asignación
-  {
-    keywords: ['regla', 'reglas', 'asignacion', 'asignaciones', 'rutas', 'routing', 'distribucion'],
-    path: '/assignment-rules',
-    label: 'Reglas Asignación'
-  },
   // Horarios de Atención
   {
     keywords: ['horario', 'horarios', 'atencion', 'disponibilidad', 'schedule', 'business hours', 'hora', 'horas'],

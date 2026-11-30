@@ -18,6 +18,7 @@ export interface PlatformConnection {
   status: 'disconnected' | 'connecting' | 'connected' | 'error' | 'pending' | 'error_sync';
   phone_number?: string;
   username?: string;
+  platform_account_id?: string;
   connected_at?: string;
   last_sync_at?: string;
 }
@@ -83,8 +84,9 @@ export const ConnectionsProvider = ({ children }: { children: ReactNode }) => {
         display_name: conn.displayName || conn.display_name || 'Conexión',
         status: conn.status,
         phone_number: conn.phone_number || conn.config?.phone_number || undefined,
-        username: conn.botUsername || conn.username || conn.platformAccountId || conn.platform_account_id,
-        connected_at: conn.lastConnectedAt || conn.connected_at
+        username: conn.botUsername || conn.username || conn.config?.username || conn.platformAccountId || conn.platform_account_id,
+        platform_account_id: conn.platformAccountId || conn.platform_account_id,
+        connected_at: conn.lastConnectedAt || conn.last_connected_at || conn.connected_at
       }));
 
       // Combine both lists

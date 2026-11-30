@@ -37,7 +37,7 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
-    const userId = (req as any).user?.id || (req as any).userId || req.headers['x-user-id'];
+    const userId = req.userId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
     if (!userId) return res.status(400).json({ error: 'User ID is required' });
 
@@ -110,6 +110,22 @@ router.put('/:id', async (req, res) => {
     const { id } = req.params;
     const { name, description, status, items } = req.body;
 
+    const { data: existingCatalog, error: lookupError } = await supabase
+      .from('catalogs')
+      .select('id')
+      .eq('id', id)
+      .eq('organization_id', orgId)
+      .maybeSingle();
+
+    if (lookupError) {
+      console.error('Error fetching catalog for update:', lookupError);
+      return res.status(500).json({ error: 'Failed to update catalog' });
+    }
+
+    if (!existingCatalog) {
+      return res.status(404).json({ error: 'Catalog not found' });
+    }
+
     const { error: catalogError } = await supabase
       .from('catalogs')
       .update({ name, description, status })
@@ -156,6 +172,7 @@ router.put('/:id', async (req, res) => {
       .from('catalogs')
       .select('*, catalog_items(*)')
       .eq('id', id)
+      .eq('organization_id', orgId)
       .single();
 
     if (finalError) {

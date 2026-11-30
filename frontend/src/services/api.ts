@@ -4,6 +4,7 @@ const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 const api = axios.create({
   baseURL: API_URL,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -14,12 +15,9 @@ api.interceptors.request.use((config) => {
   const savedSession = localStorage.getItem('sparkbot_session');
   if (savedSession) {
     try {
-      const { user, organizationId } = JSON.parse(savedSession);
-      if (organizationId) {
+      const { organizationId } = JSON.parse(savedSession);
+      if (organizationId && !/^\/auth\/(login|register|accept-invitation)$/.test(config.url || '')) {
         config.headers['X-Organization-ID'] = organizationId;
-      }
-      if (user?.id) {
-        config.headers['X-User-ID'] = user.id;
       }
     } catch (e) {
       console.error('Interceptor: Failed to parse session', e);
@@ -322,7 +320,7 @@ export const getActiveConnectionsForFlow = async (flowId: string) => {
   }
 };
 
-export const getOrganizations = async () => {
+export const getAdminOrganizations = async () => {
   try {
     const response = await api.get('/admin/organizations');
     return response.data;
@@ -470,6 +468,43 @@ export const deletePlatformConnection = async (id: string) => {
     console.error('Error deleting platform connection:', error);
     throw error;
   }
+};
+
+export type MetaPlatform = 'instagram' | 'facebook_messenger';
+
+export interface MetaOAuthPage {
+  id: string;
+  name: string;
+  picture?: string;
+  instagramAccount?: {
+    id: string;
+    username?: string;
+    name?: string;
+    picture?: string;
+  };
+}
+
+export const getMetaOAuthConfig = async () => {
+  const response = await api.get('/meta/oauth/config');
+  return response.data as { configured: boolean; redirectUri?: string; error?: string };
+};
+
+export const authorizeMetaConnection = async (platform: MetaPlatform) => {
+  const response = await api.get('/meta/oauth/authorize', { params: { platform } });
+  return response.data as { authorizeUrl: string };
+};
+
+export const getMetaOAuthGrant = async (grantToken: string) => {
+  const response = await api.post('/meta/oauth/grant', { grantToken });
+  return response.data as { platform: MetaPlatform; pages: MetaOAuthPage[] };
+};
+
+export const completeMetaOAuthConnection = async (grantToken: string, pageId: string) => {
+  const response = await api.post('/meta/oauth/complete', { grantToken, pageId });
+  return response.data as {
+    message: string;
+    connection: { id: string; platformType: MetaPlatform; displayName: string; platformAccountId: string; status: string };
+  };
 };
 
 export const getMarketingMessagesEligibility = async (id: string) => {
@@ -813,7 +848,107 @@ export const checkLimits = async (tenantId: string) => {
   }
 };
 
+export const getNotifications = async (filters: { category?: string; scope?: string; read?: string; limit?: number; offset?: number } = {}) => {
+  const response = await api.get('/notifications', { params: filters });
+  return response.data;
+};
+
+export const publishNotification = async (data: any) => {
+  const response = await api.post('/notifications/publish', data);
+  return response.data;
+};
+
+export const setNotificationRead = async (id: string, read: boolean) => {
+  const response = await api.patch(`/notifications/${id}/${read ? 'read' : 'unread'}`);
+  return response.data;
+};
+
+export const markAllNotificationsRead = async () => {
+  const response = await api.post('/notifications/read-all');
+  return response.data;
+};
+
+export const deleteNotification = async (id: string) => {
+  const response = await api.delete(`/notifications/${id}`);
+  return response.data;
+};
+
+export const clearNotifications = async () => {
+  const response = await api.delete('/notifications');
+  return response.data;
+};
+
+export const getPublicOrganizationBranding = async () => {
+  const response = await api.get('/auth/organizations/public');
+  return response.data;
+};
+
+export const getPublicPlans = async () => {
+  const response = await api.get('/auth/plans');
+  return response.data;
+};
+
+export const getCurrentOrganization = async () => {
+  const response = await api.get('/organizations/current');
+  return response.data;
+};
+
+export const updateOrganizationBranding = async (data: any) => {
+  const response = await api.patch('/organizations/branding', data);
+  return response.data;
+};
+
+export const getOrganizationMembers = async () => {
+  const response = await api.get('/organizations/members');
+  return response.data;
+};
+
+export const updateOrganizationMemberRole = async (userId: string, role: string) => {
+  const response = await api.patch(`/organizations/members/${userId}`, { role });
+  return response.data;
+};
+
+export const getOrganizationInvitations = async () => {
+  const response = await api.get('/organizations/invitations');
+  return response.data;
+};
+
+export const createOrganizationInvitation = async (data: { email: string; role: string }) => {
+  const response = await api.post('/organizations/invitations', data);
+  return response.data;
+};
+
+export const revokeOrganizationInvitation = async (id: string) => {
+  const response = await api.delete(`/organizations/invitations/${id}`);
+  return response.data;
+};
+
+export const previewOrganizationInvitation = async (token: string) => {
+  const response = await api.get(`/auth/invitation/${token}`);
+  return response.data;
+};
+
+export const acceptOrganizationInvitation = async (data: { token: string; fullName: string; password?: string }) => {
+  const response = await api.post('/auth/accept-invitation', data);
+  return response.data;
+};
+
 // Auth endpoints
+export const getCurrentSession = async () => {
+  const response = await api.get('/auth/me');
+  return response.data;
+};
+
+export const getOrganizations = async () => {
+  const response = await api.get('/auth/organizations');
+  return response.data;
+};
+
+export const selectOrganization = async (organizationId: string) => {
+  const response = await api.post('/auth/organizations/select', { organizationId });
+  return response.data;
+};
+
 export const login = async (email: string, password: string) => {
   try {
     const response = await api.post('/auth/login', { email, password });
@@ -824,7 +959,7 @@ export const login = async (email: string, password: string) => {
   }
 };
 
-export const register = async (data: { email: string; password: string; name: string; organizationName?: string }) => {
+export const register = async (data: { email: string; password: string; name: string; organizationName: string; organizationSlug?: string; planId?: string; trialDays?: number }) => {
   try {
     const response = await api.post('/auth/register', data);
     return response.data;

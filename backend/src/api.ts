@@ -43,8 +43,14 @@ import campaignRoutes from './modules/campaigns/campaigns.routes';
 import reminderRoutes from './modules/reminders/reminders.routes';
 import messageTemplateRoutes from './modules/templates/messageTemplates.routes';
 import auditRoutes from './modules/audit/audit.routes';
+import accessRoutes from './access/access.routes';
+import notificationRoutes from './modules/notifications/notification.routes';
+import organizationRoutes from './modules/onboarding/organization.routes';
+import publicOrganizationRoutes from './modules/onboarding/public.routes';
+import metaOAuthRoutes, { metaOAuthCallback } from './modules/integrations/meta/oauth.routes';
 
 import { securityHeaders, globalRateLimit, apiRateLimit, authRateLimit } from './security/middleware/security.middleware';
+import { sendQuotaError } from './billing/quota';
 
 // Load environment variables
 dotenv.config();
@@ -159,7 +165,14 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({
+  limit: '10mb',
+  verify: (req, _res, buffer) => {
+    if ((req as Request).path === '/api/webhooks/instagram' || (req as Request).path === '/api/webhooks/facebook_messenger') {
+      (req as any).rawBody = buffer;
+    }
+  },
+}));
 app.use(express.urlencoded({ extended: true }));
 
 // Prevention of ERR_HTTP_HEADERS_SENT after timeout
@@ -198,6 +211,7 @@ app.use((req, res, next) => {
 
 // Request timeout middleware (RNF-02: 3-second response time, configurable via env)
 app.use((req, res, next) => {
+  if (req.path.startsWith('/api/meta/oauth/')) return next();
   const timeoutMs = parseInt(process.env.REQUEST_TIMEOUT_MS || '10000', 10);
   const timeout = setTimeout(() => {
     if (!res.headersSent) {
@@ -239,15 +253,20 @@ app.use((req, res, next) => {
     '/api/reminders'
   ];
   const isNoisy = noisyRoutes.some(route => req.originalUrl.startsWith(route)) && req.method === 'GET';
+  const isSensitive = req.path.startsWith('/api/meta/oauth/')
+    || req.path.startsWith('/api/webhooks')
+    || req.path === '/api/platform/connections'
+    || req.path.startsWith('/api/auth/');
+  const logUrl = req.path === '/api/meta/oauth/callback' ? req.path : req.originalUrl;
 
-  if (!isNoisy) {
+  if (!isNoisy && !isSensitive) {
     const time = new Date().toLocaleTimeString('es-ES', { hour12: false });
     const mColor = methodColors[req.method] || '\x1b[37m'; // White default
     const bodyStr = Object.keys(req.body || {}).length > 0
       ? `\n${dimColor}↳ Body: ${JSON.stringify(req.body).substring(0, 200)}${resetColor}`
       : '';
 
-    console.log(`${dimColor}[${time}]${resetColor} ${mColor}${req.method.padEnd(6)}${resetColor} ${req.originalUrl}${bodyStr}`);
+    console.log(`${dimColor}[${time}]${resetColor} ${mColor}${req.method.padEnd(6)}${resetColor} ${logUrl}${bodyStr}`);
   }
 
   // Start timing for Prometheus metrics
@@ -281,21 +300,30 @@ app.get('/metrics', async (req: Request, res: Response) => {
 });
 
 // API Routes
-app.use('/api/auth', authRateLimit, authRoutes);
+app.use('/api/auth', authRateLimit, authRoutes, publicOrganizationRoutes);
 
 // Auth and Tenant Middleware (Applied to all following /api routes)
 import { authenticateToken } from './core/middleware/auth';
 import { tenantMiddleware } from './core/middleware/tenant';
+import { attachAccessContext, requirePermission } from './access/access.middleware';
 
 // Webhook routes (no auth required - Meta sends no auth headers)
 app.get('/api/webhook', verifyWebhook);
 app.post('/api/webhook', handleIncomingWebhook);
 app.use('/api/webhooks', webhookRoutes);
+app.get('/api/meta/oauth/callback', metaOAuthCallback);
 
 // Enforce authentication + tenant isolation + API rate limit on every /api request
 app.use('/api', apiRateLimit);
 app.use('/api', authenticateToken);
 app.use('/api', tenantMiddleware);
+app.use('/api', attachAccessContext);
+app.use('/api/billing', requirePermission('billing.read'));
+app.use('/api/audit-logs', requirePermission('settings.manage'));
+app.use('/api/access', accessRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/organizations', organizationRoutes);
+app.use('/api/meta/oauth', metaOAuthRoutes);
 
 app.use('/api/users', userRoutes);
 app.use('/api/conversations', conversationRoutes);
@@ -355,6 +383,7 @@ app.use((err: any, req: Request, res: Response, next: NextFunction) => {
   if (res.headersSent) {
     return next(err);
   }
+  if (sendQuotaError(res, err)) return;
 
   // Record metrics for error responses
   const duration = (Date.now() - ((req as any).startTime || Date.now())) / 1000;

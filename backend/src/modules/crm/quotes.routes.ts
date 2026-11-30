@@ -3,6 +3,38 @@ import { supabase } from '../../core/config/supabase';
 
 const router = express.Router();
 
+const QUOTE_MUTABLE_FIELDS: Record<string, string> = {
+  number: 'number',
+  client_name: 'client_name',
+  client_email: 'client_email',
+  client_phone: 'client_phone',
+  quote_date: 'quote_date',
+  expiry_date: 'expiry_date',
+  status: 'status',
+  tax_rate: 'tax_rate',
+  discount: 'discount',
+  notes: 'notes',
+  clientName: 'client_name',
+  clientEmail: 'client_email',
+  clientPhone: 'client_phone',
+  date: 'quote_date',
+  expiryDate: 'expiry_date',
+  taxRate: 'tax_rate'
+};
+
+function pickMutableFields(body: unknown): Record<string, any> {
+  const values: Record<string, any> = {};
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return values;
+
+  for (const [inputField, column] of Object.entries(QUOTE_MUTABLE_FIELDS)) {
+    if (Object.prototype.hasOwnProperty.call(body, inputField)) {
+      const value = (body as Record<string, unknown>)[inputField];
+      if (value !== undefined) values[column] = value;
+    }
+  }
+  return values;
+}
+
 // GET /api/quotes - Get all quotes (with items) for the org
 router.get('/', async (req, res) => {
   try {
@@ -32,25 +64,27 @@ router.post('/', async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
+    if (!req.userId) return res.status(401).json({ error: 'Unauthorized' });
 
-    const { number, clientName, clientEmail, clientPhone, date, expiryDate, status, items, taxRate, discount, notes, createdBy, history } = req.body;
+    const values = pickMutableFields(req.body);
+    const items = req.body?.items;
 
     const { data: quote, error: quoteError } = await supabase
       .from('quotes')
       .insert({
         organization_id: orgId,
-        number,
-        client_name: clientName,
-        client_email: clientEmail,
-        client_phone: clientPhone,
-        quote_date: date || new Date().toISOString().split('T')[0],
-        expiry_date: expiryDate,
-        status: status || 'draft',
-        tax_rate: taxRate || 0,
-        discount: discount || 0,
-        notes: notes || '',
-        created_by: createdBy || 'Admin',
-        history: history || []
+        number: values.number,
+        client_name: values.client_name,
+        client_email: values.client_email,
+        client_phone: values.client_phone,
+        quote_date: values.quote_date || new Date().toISOString().split('T')[0],
+        expiry_date: values.expiry_date,
+        status: values.status || 'draft',
+        tax_rate: values.tax_rate || 0,
+        discount: values.discount || 0,
+        notes: values.notes || '',
+        created_by: req.userId,
+        history: []
       })
       .select()
       .single();
@@ -95,40 +129,64 @@ router.put('/:id', async (req, res) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const { id } = req.params;
-    const { items, ...rest } = req.body;
+    const updates = pickMutableFields(req.body);
+    const items = req.body?.items;
+    const replaceItems = Array.isArray(items);
 
-    const updates: any = { ...rest };
-    if (updates.clientName !== undefined) { updates.client_name = updates.clientName; delete updates.clientName; }
-    if (updates.clientEmail !== undefined) { updates.client_email = updates.clientEmail; delete updates.clientEmail; }
-    if (updates.clientPhone !== undefined) { updates.client_phone = updates.clientPhone; delete updates.clientPhone; }
-    if (updates.date !== undefined) { updates.quote_date = updates.date; delete updates.date; }
-    if (updates.expiryDate !== undefined) { updates.expiry_date = updates.expiryDate; delete updates.expiryDate; }
-    if (updates.taxRate !== undefined) { updates.tax_rate = updates.taxRate; delete updates.taxRate; }
-    if (updates.createdBy !== undefined) { updates.created_by = updates.createdBy; delete updates.createdBy; }
-
-    const { data: quote, error: quoteError } = await supabase
-      .from('quotes')
-      .update(updates)
-      .eq('id', id)
-      .eq('organization_id', orgId)
-      .select()
-      .single();
-
-    if (quoteError) {
-      console.error('Error updating quote:', quoteError);
-      return res.status(500).json({ error: 'Failed to update quote' });
+    if (Object.keys(updates).length === 0 && !replaceItems) {
+      return res.status(400).json({ error: 'No mutable fields provided' });
     }
 
+    let quote: any;
+    if (Object.keys(updates).length > 0) {
+      const { data, error: quoteError } = await supabase
+        .from('quotes')
+        .update(updates)
+        .eq('id', id)
+        .eq('organization_id', orgId)
+        .select()
+        .maybeSingle();
+
+      if (quoteError) {
+        console.error('Error updating quote:', quoteError);
+        return res.status(500).json({ error: 'Failed to update quote' });
+      }
+      quote = data;
+    } else {
+      const { data, error: quoteError } = await supabase
+        .from('quotes')
+        .select('*')
+        .eq('id', id)
+        .eq('organization_id', orgId)
+        .maybeSingle();
+
+      if (quoteError) {
+        console.error('Error fetching quote:', quoteError);
+        return res.status(500).json({ error: 'Failed to update quote' });
+      }
+      quote = data;
+    }
+
+    if (!quote) return res.status(404).json({ error: 'Quote not found' });
+
     let insertedItems: any[] = [];
-    if (Array.isArray(items)) {
-      await supabase.from('quote_items').delete().eq('quote_id', id);
+    if (replaceItems) {
+      const { error: deleteError } = await supabase
+        .from('quote_items')
+        .delete()
+        .eq('quote_id', id);
+
+      if (deleteError) {
+        console.error('Error deleting quote items:', deleteError);
+        return res.status(500).json({ error: 'Failed to update quote items' });
+      }
 
       if (items.length > 0) {
         const itemRows = items.map((i: any) => ({
           quote_id: id,
           description: i.description,
-          quantity: i.quantity || 1,
-          unit_price: i.unitPrice || 0
+          quantity: i.quantity ?? 1,
+          unit_price: i.unitPrice ?? i.unit_price ?? 0
         }));
 
         const { data, error } = await supabase

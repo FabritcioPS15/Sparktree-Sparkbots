@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Brain, Check, X, Eye, EyeOff, Trash2, RefreshCw, AlertTriangle, Settings2, Server } from 'lucide-react';
+import { Brain, Check, X, Eye, EyeOff, Trash2, RefreshCw, AlertTriangle, Settings2, Server, Sparkles, Bot } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
-import { SiOpenai, SiAnthropic } from 'react-icons/si';
+import { SiAnthropic } from 'react-icons/si';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageBody } from '../../../components/layout/PageBody';
 import { PageContainer } from '../../../components/layout/PageContainer';
@@ -55,7 +55,7 @@ const providerMeta: Record<LLMProvider, {
 }> = {
   openai: {
     name: 'OpenAI',
-    icon: SiOpenai,
+    icon: Sparkles,
     gradient: 'from-emerald-500 to-teal-600',
     shadow: 'shadow-emerald-500/20',
     models: ['gpt-4o', 'gpt-4-turbo', 'gpt-4', 'gpt-3.5-turbo'],
@@ -69,7 +69,7 @@ const providerMeta: Record<LLMProvider, {
   },
   llama: {
     name: 'Llama (Meta)',
-    icon: SiOpenai,
+    icon: Bot,
     gradient: 'from-purple-500 to-violet-600',
     shadow: 'shadow-purple-500/20',
     models: ALL_LLAMA_MODELS,

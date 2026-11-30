@@ -1,74 +1,120 @@
-/* =============================================================================
-   NOTIFICATION CONTEXT - Sistema de notificaciones en tiempo real
-   =============================================================================
-   
-   Propósito:
-   - Gestionar notificaciones del sistema en tiempo real
-   - Detectar nuevos mensajes de clientes potenciales
-   - Proporcionar interfaz unificada para alertas
-   - Mantener estado de lectura/no lectura
-   
-   Características:
-   - Verificación automática cada 15 segundos
-   - Filtrado por clientes potenciales (leads)
-   - Componente de campana con contador
-   - Dropdown con lista de notificaciones
-   - Acciones directas desde notificaciones
-   - Persistencia de estado de lectura
-   
-   Dependencies:
-   - API services: Para obtener conversaciones y leads
-   - React hooks: Para gestión de estado y efectos
-   - Lucide icons: Para iconografía
-   ============================================================================= */
-
-import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
-import { Bell, AlertTriangle, CheckCircle, Info } from 'lucide-react';
-import { getConversations, getLeads } from '../services/api';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Bell, AlertTriangle, CheckCircle, Info, ArrowRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { clearNotifications as clearStoredNotifications, deleteNotification as deleteStoredNotification, getConversations, getLeads, getNotifications, markAllNotificationsRead, setNotificationRead } from '../services/api';
 import { useNotifications as useReapopNotifications } from 'reapop';
 import { useAuth } from './AuthContext';
+import { LIST_CELL, LIST_PRIMARY, LIST_SECONDARY } from '../components/ui/listStyles';
 
-// =============================================================================
-// TIPOS E INTERFACES
-// =============================================================================
+export type NotificationKind = 'info' | 'success' | 'warning' | 'error';
 
-/**
- * Interfaz para una notificación individual
- */
-interface Notification {
-  id: string; // Identificador único
-  type: 'info' | 'success' | 'warning' | 'error'; // Tipo de notificación
-  title: string; // Título breve y descriptivo
-  message: string; // Mensaje detallado
-  timestamp: Date; // Fecha y hora de creación
-  read: boolean; // Estado de lectura
-  action?: { // Acción opcional al hacer click
-    label: string;
-    onClick: () => void;
-  };
+export interface NotificationAction {
+  label: string;
+  path: string;
 }
 
-/**
- * Interfaz para el contexto de notificaciones
- */
+export interface Notification {
+  id: string;
+  dedupeKey?: string;
+  type: NotificationKind;
+  category: string;
+  scope: 'user' | 'organization';
+  title: string;
+  message: string;
+  timestamp: Date;
+  read: boolean;
+  expiresAt?: string | null;
+  audience?: Record<string, unknown>;
+  action?: NotificationAction;
+  persisted?: boolean;
+}
+
+export type NotificationInput = Omit<Notification, 'id' | 'timestamp' | 'read' | 'dedupeKey' | 'persisted'> & {
+  dedupeKey?: string;
+  category?: string;
+  scope?: 'user' | 'organization';
+};
+
 interface NotificationContextType {
-  notifications: Notification[]; // Lista de todas las notificaciones
-  addNotification: (notification: Omit<Notification, 'id' | 'timestamp' | 'read'>) => void; // Añadir notificación
-  markAsRead: (id: string) => void; // Marcar como leída
-  clearNotifications: () => void; // Limpiar todas
-  unreadCount: number; // Contador de no leídas
+  notifications: Notification[];
+  refreshNotifications: () => Promise<void>;
+  addNotification: (notification: NotificationInput) => void;
+  markAsRead: (id: string) => void;
+  markAsUnread: (id: string) => void;
+  markAllAsRead: () => void;
+  removeNotification: (id: string) => void;
+  clearNotifications: () => void;
+  unreadCount: number;
 }
-
-// =============================================================================
-// CONTEXT Y PROVIDER
-// =============================================================================
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
+const MAX_STORED_NOTIFICATIONS = 500;
 
-/**
- * Hook personalizado para acceder al contexto de notificaciones
- * @throws Error si no se encuentra el provider
- */
+const loadNotifications = (storageKey: string): Notification[] => {
+  try {
+    const stored = localStorage.getItem(storageKey);
+    if (!stored) return [];
+    const parsed = JSON.parse(stored);
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed
+      .filter((item) => item && typeof item.id === 'string' && typeof item.title === 'string' && typeof item.message === 'string')
+      .map((item) => {
+        const timestamp = new Date(item.timestamp);
+        return {
+          id: item.id,
+          dedupeKey: typeof item.dedupeKey === 'string' ? item.dedupeKey : undefined,
+          type: ['info', 'success', 'warning', 'error'].includes(item.type) ? item.type : 'info',
+          category: typeof item.category === 'string' ? item.category : 'general',
+          scope: item.scope === 'organization' ? 'organization' : 'user',
+          title: item.title,
+          message: item.message,
+          timestamp: Number.isNaN(timestamp.getTime()) ? new Date() : timestamp,
+          read: Boolean(item.read),
+          expiresAt: typeof item.expiresAt === 'string' ? item.expiresAt : null,
+          audience: item.audience && typeof item.audience === 'object' ? item.audience : undefined,
+          persisted: item.persisted === true,
+          action: item.action && typeof item.action.label === 'string' && typeof item.action.path === 'string'
+            ? { label: item.action.label, path: item.action.path }
+            : undefined,
+        };
+      })
+      .filter((notification) => !notification.expiresAt || new Date(notification.expiresAt).getTime() > Date.now())
+      .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
+      .slice(0, MAX_STORED_NOTIFICATIONS);
+  } catch {
+    return [];
+  }
+};
+
+const mapServerNotification = (item: any): Notification => ({
+  id: item.id,
+  dedupeKey: item.dedupeKey || undefined,
+  type: ['info', 'success', 'warning', 'error'].includes(item.severity) ? item.severity : 'info',
+  category: item.category || 'general',
+  scope: item.scope === 'organization' ? 'organization' : 'user',
+  title: item.title,
+  message: item.message,
+  timestamp: new Date(item.timestamp),
+  read: Boolean(item.read),
+  expiresAt: item.expiresAt || null,
+  audience: item.audience,
+  action: item.action,
+  persisted: true,
+});
+
+const mergeNotifications = (...groups: Notification[][]): Notification[] => {
+  const merged = new Map<string, Notification>();
+  for (const group of groups) {
+    for (const notification of group) merged.set(notification.id, notification);
+  }
+  return [...merged.values()]
+    .filter((notification) => !notification.expiresAt || new Date(notification.expiresAt).getTime() > Date.now())
+    .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
+    .slice(0, MAX_STORED_NOTIFICATIONS);
+};
+
 export const useNotifications = () => {
   const context = useContext(NotificationContext);
   if (!context) {
@@ -81,172 +127,217 @@ interface NotificationProviderProps {
   children: ReactNode;
 }
 
-/**
- * Provider principal del sistema de notificaciones
- * - Configura verificación automática de mensajes
- * - Gestiona estado de notificaciones
- * - Filtra por clientes potenciales
- */
 export const NotificationProvider: React.FC<NotificationProviderProps> = ({ children }) => {
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const notificationsRef = useRef<Notification[]>([]);
+  const loadedStorageKey = useRef<string | null>(null);
+  const skipNextPersist = useRef(false);
+  const { user, organizationId } = useAuth();
   const { notify } = useReapopNotifications();
+  const storageKey = user
+    ? `sparkbot_notifications:${user.id}:${organizationId || user.organization_id || 'global'}`
+    : null;
 
-  /**
-   * Añade una nueva notificación al sistema
-   * @param notification Datos de la notificación (sin id, timestamp ni read)
-   */
-  const addNotification = (notification: Omit<Notification, 'id' | 'timestamp' | 'read'>) => {
+  const replaceNotifications = useCallback((next: Notification[]) => {
+    notificationsRef.current = next;
+    setNotifications(next);
+  }, []);
+
+  const syncNotifications = useCallback(async () => {
+    if (!storageKey) return;
+    try {
+      const response = await getNotifications({ limit: 200 });
+      const serverNotifications = Array.isArray(response) ? response.map(mapServerNotification) : [];
+      replaceNotifications(mergeNotifications(serverNotifications, notificationsRef.current.filter((notification) => !notification.persisted)));
+    } catch (error) {
+      console.error('No se pudieron sincronizar las notificaciones:', error);
+    }
+  }, [replaceNotifications, storageKey]);
+
+  useEffect(() => {
+    if (!storageKey) {
+      notificationsRef.current = [];
+      loadedStorageKey.current = null;
+      skipNextPersist.current = true;
+      setNotifications([]);
+      return;
+    }
+
+    const stored = loadNotifications(storageKey);
+    notificationsRef.current = stored;
+    loadedStorageKey.current = storageKey;
+    skipNextPersist.current = true;
+    setNotifications(stored);
+    void syncNotifications();
+    const interval = setInterval(() => void syncNotifications(), 60000);
+    return () => clearInterval(interval);
+  }, [storageKey, syncNotifications]);
+
+  useEffect(() => {
+    if (!storageKey || loadedStorageKey.current !== storageKey) return;
+    if (skipNextPersist.current) {
+      skipNextPersist.current = false;
+      return;
+    }
+    const serialized = notifications.slice(0, MAX_STORED_NOTIFICATIONS).map((notification) => ({
+      ...notification,
+      timestamp: notification.timestamp.toISOString(),
+    }));
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(serialized));
+    } catch {
+      console.error('No se pudieron guardar las notificaciones.');
+    }
+  }, [notifications, storageKey]);
+
+  const updateNotifications = useCallback((updater: (current: Notification[]) => Notification[]) => {
+    replaceNotifications(updater(notificationsRef.current));
+  }, [replaceNotifications]);
+
+  const addNotification = (notification: NotificationInput) => {
+    if (notification.dedupeKey && notificationsRef.current.some((item) => item.dedupeKey === notification.dedupeKey)) {
+      return;
+    }
+
     const newNotification: Notification = {
       ...notification,
+      category: notification.category || 'general',
+      scope: notification.scope || 'user',
       id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       timestamp: new Date(),
       read: false,
+      persisted: false,
     };
+    replaceNotifications([newNotification, ...notificationsRef.current].slice(0, MAX_STORED_NOTIFICATIONS));
 
-    setNotifications(prev => [newNotification, ...prev]);
-    
-    // Disparar toast global usando Reapop
     notify({
       title: notification.title,
       message: notification.message,
-      status: notification.type as 'success' | 'error' | 'warning' | 'info',
+      status: notification.type,
       dismissible: true,
       dismissAfter: 6000,
-      buttons: notification.action ? [
-        {
-          name: notification.action.label,
-          primary: true,
-          onClick: notification.action.onClick
-        }
-      ] : []
+      buttons: notification.action ? [{
+        name: notification.action.label,
+        primary: true,
+        onClick: () => { window.location.href = notification.action!.path; },
+      }] : [],
     });
+  };
 
-    // Auto-remove after 10 seconds for non-important notifications
-    if (notification.type !== 'error' && notification.type !== 'warning') {
-      setTimeout(() => {
-        markAsRead(newNotification.id);
-      }, 10000);
+  const setReadState = (id: string, read: boolean) => {
+    const target = notificationsRef.current.find((notification) => notification.id === id);
+    if (!target) return;
+    const previous = notificationsRef.current;
+    updateNotifications((current) => current.map((notification) =>
+      notification.id === id ? { ...notification, read } : notification
+    ));
+    if (target.persisted) {
+      void setNotificationRead(id, read).catch((error) => {
+        console.error('No se pudo actualizar la notificación:', error);
+        replaceNotifications(previous);
+      });
     }
   };
 
-  /**
-   * Marca una notificación específica como leída
-   * @param id ID de la notificación a marcar
-   */
-  const markAsRead = (id: string) => {
-    setNotifications(prev =>
-      prev.map(n => n.id === id ? { ...n, read: true } : n)
-    );
+  const markAsRead = (id: string) => setReadState(id, true);
 
-    // Remove read notifications after 1 second
-    setTimeout(() => {
-      setNotifications(prev => prev.filter(n => n.id !== id));
-    }, 1000);
+  const markAsUnread = (id: string) => setReadState(id, false);
+
+  const markAllAsRead = () => {
+    const previous = notificationsRef.current;
+    const hasStored = previous.some((notification) => notification.persisted && !notification.read);
+    updateNotifications((current) => current.map((notification) => ({ ...notification, read: true })));
+    if (hasStored) {
+      void markAllNotificationsRead().catch((error) => {
+        console.error('No se pudieron marcar las notificaciones:', error);
+        replaceNotifications(previous);
+      });
+    }
   };
 
-  /**
-   * Elimina todas las notificaciones del sistema
-   */
+  const removeNotification = (id: string) => {
+    const target = notificationsRef.current.find((notification) => notification.id === id);
+    if (!target) return;
+    const previous = notificationsRef.current;
+    updateNotifications((current) => current.filter((notification) => notification.id !== id));
+    if (target.persisted) {
+      void deleteStoredNotification(id).catch((error) => {
+        console.error('No se pudo eliminar la notificación:', error);
+        replaceNotifications(previous);
+      });
+    }
+  };
+
   const clearNotifications = () => {
-    setNotifications([]);
+    const previous = notificationsRef.current;
+    const hasStored = previous.some((notification) => notification.persisted);
+    replaceNotifications([]);
+    if (hasStored) {
+      void clearStoredNotifications().catch((error) => {
+        console.error('No se pudo limpiar el historial:', error);
+        replaceNotifications(previous);
+      });
+    }
   };
-
-  /**
-   * Contador de notificaciones no leídas
-   */
-  const unreadCount = notifications.filter(n => !n.read).length;
-
-  // =============================================================================
-  // VERIFICACIÓN AUTOMÁTICA DE MENSAJES
-  // =============================================================================
-
-  /**
-   * Efecto para verificar nuevos mensajes periódicamente
-   * - Se ejecuta cada 30 segundos
-   * - Filtra por clientes potenciales
-   * - Genera notificaciones automáticamente
-   */
-  const { user } = useAuth();
 
   useEffect(() => {
-    if (!user) return; // No pollear si no hay sesión activa
+    if (!user) return;
     let lastLatestMessageTime: string | null = null;
     const handoffAlerted = new Set<string>();
 
-    /**
-     * Verifica si hay nuevos mensajes de leads
-     * - Obtiene lista de leads actuales
-     * - Compara con última verificación
-     * - Crea notificaciones para nuevos mensajes
-     */
     const checkNewMessages = async () => {
       try {
-        // Obtener leads para filtrado
-        const responseLeads = await getLeads().catch(() => []);
-        const leads = Array.isArray(responseLeads) ? responseLeads : [];
-        const leadPhones = new Set(leads.map((l: any) => l.phone_number || l.phone));
+        const leadsResponse = await getLeads().catch(() => []);
+        const leads = Array.isArray(leadsResponse) ? leadsResponse : [];
+        const leadPhones = new Set(leads.map((lead: any) => lead.phone_number || lead.phone).filter(Boolean));
+        const conversationsResponse = await getConversations();
+        const conversations = Array.isArray(conversationsResponse) ? conversationsResponse : [];
+        const latestConversation = [...conversations].sort((a: any, b: any) =>
+          new Date(b.lastMessageAt || 0).getTime() - new Date(a.lastMessageAt || 0).getTime()
+        )[0];
+        const latestTime = latestConversation?.lastMessageAt;
 
-        // Obtener conversaciones
-        const convs = await getConversations();
+        if (lastLatestMessageTime && latestTime && new Date(latestTime) > new Date(lastLatestMessageTime)) {
+          const conversationId = latestConversation._id || latestConversation.id;
+          const phoneNumber = latestConversation.contactId?.phoneNumber;
 
-        if (convs && convs.length > 0) {
-          const latestConv = convs[0];
-          const latestTime = latestConv.lastMessageAt;
-
-          // Verificar si hay mensaje más reciente que la última verificación
-          if (lastLatestMessageTime && latestTime && new Date(latestTime) > new Date(lastLatestMessageTime)) {
-            const phoneNumber = latestConv.contactId?.phoneNumber;
-            
-            // Solo notificar si es de un cliente potencial
-            if (phoneNumber && leadPhones.has(phoneNumber)) {
-              const hasName = latestConv.contactId?.name && latestConv.contactId.name !== 'Sin nombre';
-              const contactInfo = hasName
-                ? latestConv.contactId.name
-                : phoneNumber;
-
-              // Crear notificación
-              addNotification({
-                type: 'info',
-                title: 'Interacción de Cliente Potencial',
-                message: `${contactInfo} ha enviado un nuevo mensaje.`,
-                action: {
-                  label: 'Ver Chat',
-                  onClick: () => {
-                    window.location.href = `/conversations/${latestConv._id}`;
-                  }
-                }
-              });
-            }
-          }
-
-          // Actualizar timestamp de última verificación
-          if (latestTime) {
-            lastLatestMessageTime = latestTime;
+          if (phoneNumber && leadPhones.has(phoneNumber)) {
+            const contactName = latestConversation.contactId?.name;
+            const contactInfo = contactName && contactName !== 'Sin nombre' ? contactName : phoneNumber;
+            addNotification({
+              dedupeKey: `message:${conversationId}:${latestTime}`,
+              type: 'info',
+              title: 'Interacción de Cliente Potencial',
+              message: `${contactInfo} ha enviado un nuevo mensaje.`,
+              action: {
+                label: 'Ver Chat',
+                path: `/conversations/${conversationId}`,
+              },
+            });
           }
         }
 
-        // ── Alerta de asistente humano ──────────────────────────────────────────
-        // Cuando un cliente solicita un humano, el bot fija contacts.bot_state='handoff'
-        // (devuelto como conv.botState). Se dispara una alerta en la campana (una sola vez
-        // por conversación) para que un agente atienda el chat.
-        const handoffConvs = (Array.isArray(convs) ? convs : []).filter(
-          (c: any) => c.botState === 'handoff' && c._id && !handoffAlerted.has(c._id)
+        if (latestTime) lastLatestMessageTime = latestTime;
+
+        const handoffConversations = conversations.filter((conversation: any) =>
+          conversation.botState === 'handoff' && (conversation._id || conversation.id) && !handoffAlerted.has(conversation._id || conversation.id)
         );
-        for (const hc of handoffConvs) {
-          handoffAlerted.add(hc._id);
-          const phoneNumber = hc.contactId?.phoneNumber;
-          const hasName = hc.contactId?.name && hc.contactId.name !== 'Sin nombre';
-          const contactInfo = hasName ? hc.contactId.name : (phoneNumber || 'Un cliente');
+
+        for (const conversation of handoffConversations) {
+          const conversationId = conversation._id || conversation.id;
+          handoffAlerted.add(conversationId);
+          const phoneNumber = conversation.contactId?.phoneNumber;
+          const contactName = conversation.contactId?.name;
+          const contactInfo = contactName && contactName !== 'Sin nombre' ? contactName : (phoneNumber || 'Un cliente');
           addNotification({
+            dedupeKey: `handoff:${conversationId}`,
             type: 'warning',
             title: 'Solicitud de asistente humano',
             message: `${contactInfo} pide hablar con un agente.`,
             action: {
               label: 'Atender',
-              onClick: () => {
-                window.location.href = `/conversations/${hc._id}`;
-              }
-            }
+              path: `/conversations/${conversationId}`,
+            },
           });
         }
       } catch (error) {
@@ -254,10 +345,8 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
       }
     };
 
-    // Configurar verificación periódica (cada 30 segundos para reducir carga del servidor)
-    const startPolling = () => setInterval(checkNewMessages, 30000);
-    let interval: ReturnType<typeof setInterval> | undefined = startPolling();
-    checkNewMessages(); // Verificación inicial
+    let interval: ReturnType<typeof setInterval> | undefined = setInterval(checkNewMessages, 30000);
+    checkNewMessages();
 
     const onVisibility = () => {
       if (document.hidden) {
@@ -265,152 +354,162 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
         interval = undefined;
       } else if (!interval) {
         checkNewMessages();
-        interval = startPolling();
+        interval = setInterval(checkNewMessages, 30000);
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
 
-    // Cleanup al desmontar
     return () => {
       if (interval) clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [user]); // Reiniciar cuando el usuario cambia (login/logout)
+  }, [user, organizationId]);
+
+  const unreadCount = notifications.filter((notification) => !notification.read).length;
 
   return (
     <NotificationContext.Provider value={{
       notifications,
+      refreshNotifications: syncNotifications,
       addNotification,
       markAsRead,
+      markAsUnread,
+      markAllAsRead,
+      removeNotification,
       clearNotifications,
-      unreadCount
+      unreadCount,
     }}>
       {children}
     </NotificationContext.Provider>
   );
 };
 
-// =============================================================================
-// COMPONENTE DE CAMPANA DE NOTIFICACIONES
-// =============================================================================
+const renderNotificationIcon = (type: NotificationKind) => {
+  if (type === 'success') return <CheckCircle className="h-4 w-4 text-emerald-500" />;
+  if (type === 'warning') return <AlertTriangle className="h-4 w-4 text-amber-500" />;
+  if (type === 'error') return <AlertTriangle className="h-4 w-4 text-red-500" />;
+  return <Info className="h-4 w-4 text-blue-500" />;
+};
 
-/**
- * Componente de campana de notificaciones para el header
- * - Muestra contador de notificaciones no leídas
- * - Despliega dropdown con lista de notificaciones
- * - Permite interactuar con notificaciones individuales
- */
 export const NotificationBell: React.FC = () => {
-  const { notifications, markAsRead, unreadCount } = useNotifications();
+  const { notifications, markAsRead, markAllAsRead, unreadCount } = useNotifications();
   const [isOpen, setIsOpen] = useState(false);
+  const [panelPosition, setPanelPosition] = useState({ top: 0, left: 0, width: 320 });
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const navigate = useNavigate();
+
+  const updatePanelPosition = useCallback(() => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const width = Math.min(320, window.innerWidth - 24);
+    setPanelPosition({
+      top: rect.bottom + 8,
+      left: Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12)),
+      width,
+    });
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
+    updatePanelPosition();
+    window.addEventListener('scroll', updatePanelPosition, true);
+    window.addEventListener('resize', updatePanelPosition);
+    return () => {
+      window.removeEventListener('scroll', updatePanelPosition, true);
+      window.removeEventListener('resize', updatePanelPosition);
+    };
+  }, [isOpen, updatePanelPosition]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      const clickedPanel = target instanceof Element && target.closest('[data-notification-panel]');
+      if (ref.current && !ref.current.contains(target) && !clickedPanel) setIsOpen(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isOpen]);
 
-  /**
-   * Maneja el click en una notificación
-   * - Marca como leída
-   * - Ejecuta acción si existe
-   * - Cierra el dropdown
-   */
-  const handleNotificationClick = (notification: any) => {
+  const handleNotificationClick = (notification: Notification) => {
     markAsRead(notification.id);
-    if (notification.action) {
-      notification.action.onClick();
-    }
+    if (notification.action) navigate(notification.action.path);
     setIsOpen(false);
   };
 
   return (
     <div className="relative" ref={ref}>
-      {/* Botón de la campana */}
       <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="p-2 rounded-lg text-slate-500 hover:bg-white dark:hover:bg-[#242424] hover:text-slate-700 dark:hover:text-slate-300 transition-all relative"
+        ref={triggerRef}
+        type="button"
+        onClick={() => setIsOpen((open) => !open)}
+        className="relative rounded-lg p-2 text-slate-500 transition-all hover:bg-white hover:text-slate-700 dark:hover:bg-[#242424] dark:hover:text-slate-300"
         aria-label={`Notificaciones${unreadCount > 0 ? ` (${unreadCount} no leídas)` : ''}`}
+        aria-expanded={isOpen}
       >
-        <Bell className="w-4 h-4" />
-        
-        {/* Badge de contador */}
+        <Bell className="h-4 w-4" />
         {unreadCount > 0 && (
-          <span 
-            className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center font-bold animate-pulse"
-            aria-label={`${unreadCount} notificaciones no leídas`}
-          >
+          <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-xs font-bold text-white">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
       </button>
 
-      {/* Dropdown de notificaciones */}
-      {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-gray-900 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-800 overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200">
-          {/* Cabecera del dropdown */}
-          <div className="p-4 border-b border-gray-200 dark:border-gray-800">
-            <div className="flex items-center justify-between">
-              <h3 className="font-black text-gray-900 dark:text-white text-sm">
-                Notificaciones
-              </h3>
-              <span className="text-xs font-bold text-gray-500 dark:text-gray-400">
-                {unreadCount} no leídas
-              </span>
+      {isOpen && createPortal(
+        <div
+          data-notification-panel
+          style={{ position: 'fixed', top: panelPosition.top, left: panelPosition.left, width: panelPosition.width, zIndex: 80 }}
+          className="flex max-h-[calc(100vh-5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+        >
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-700">
+            <div>
+              <h3 className={LIST_PRIMARY}>Notificaciones</h3>
+              <p className={`${LIST_SECONDARY} mt-0.5`}>Últimas alertas</p>
             </div>
+            <span className={`${LIST_SECONDARY} rounded-full bg-slate-100 px-2 py-1 font-bold dark:bg-slate-800`}>
+              {unreadCount} sin leer
+            </span>
           </div>
-          
-          {/* Lista de notificaciones */}
+
           {notifications.length > 0 ? (
-            <div className="max-h-96 overflow-y-auto">
-              {notifications.slice(0, 10).map((notification) => (
+            <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar">
+              {notifications.slice(0, 8).map((notification) => (
                 <div
                   key={notification.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => handleNotificationClick(notification)}
-                  className={`p-4 border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer ${
-                    !notification.read ? 'bg-blue-50/50 dark:bg-blue-900/10' : ''
-                  }`}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      handleNotificationClick(notification);
+                    }
+                  }}
+                  className={`cursor-pointer border-b border-slate-100 p-4 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-white/5 ${!notification.read ? 'bg-blue-50/60 dark:bg-blue-500/5' : ''}`}
                 >
                   <div className="flex items-start gap-3">
-                    {/* Icono según tipo */}
-                    <div className="mt-0.5">
-                      {notification.type === 'success' && <CheckCircle className="w-4 h-4 text-accent-500" />}
-                      {notification.type === 'warning' && <AlertTriangle className="w-4 h-4 text-amber-500" />}
-                      {notification.type === 'error' && <AlertTriangle className="w-4 h-4 text-red-500" />}
-                      {notification.type === 'info' && <Info className="w-4 h-4 text-blue-500" />}
-                    </div>
-                    
-                    {/* Contenido de la notificación */}
-                    <div className="flex-1 min-w-0">
-                      <p className="font-black text-gray-900 dark:text-white text-sm">
-                        {notification.title}
+                    <div className="mt-0.5 shrink-0">{renderNotificationIcon(notification.type)}</div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start gap-2">
+                        <p className={`${LIST_PRIMARY} min-w-0 flex-1`}>{notification.title}</p>
+                        {!notification.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-500" aria-label="No leída" />}
+                      </div>
+                      <p className={`${LIST_SECONDARY} mt-1 leading-relaxed`}>{notification.message}</p>
+                      <p className={`${LIST_SECONDARY} mt-2 opacity-70`}>
+                        {notification.timestamp.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })} · {notification.timestamp.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
                       </p>
-                      <p className="text-gray-600 dark:text-gray-300 text-xs mt-1">
-                        {notification.message}
-                      </p>
-                      <p className="text-gray-400 dark:text-gray-500 text-xs mt-2">
-                        {notification.timestamp.toLocaleTimeString('es-ES', {
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        })}
-                      </p>
-                      
-                      {/* Botón de acción si existe */}
                       {notification.action && (
                         <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            notification.action!.onClick();
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            handleNotificationClick(notification);
                           }}
-                          className="mt-2 text-xs font-black text-accent-500 hover:text-accent-600 transition-colors"
+                          className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-accent-600 hover:text-accent-700 dark:text-accent-400"
                         >
                           {notification.action.label}
+                          <ArrowRight className="h-3.5 w-3.5" />
                         </button>
                       )}
                     </div>
@@ -420,39 +519,35 @@ export const NotificationBell: React.FC = () => {
             </div>
           ) : (
             <div className="p-8 text-center">
-              <div className="w-12 h-12 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-3">
-                <Bell className="w-6 h-6 text-gray-400" />
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800">
+                <Bell className="h-6 w-6 text-slate-400" />
               </div>
-              <p className="text-gray-500 dark:text-gray-400 text-sm font-medium">
-                No tienes notificaciones
-              </p>
-              <p className="text-gray-400 dark:text-gray-500 text-xs mt-1">
-                Las notificaciones aparecerán aquí
-              </p>
+              <p className={`${LIST_PRIMARY}`}>No tienes notificaciones</p>
+              <p className={`${LIST_SECONDARY} mt-1`}>Las alertas aparecerán aquí</p>
             </div>
           )}
-          
-          {/* Acción global */}
-          {notifications.length > 0 && (
-            <div className="p-3 border-t border-gray-200 dark:border-gray-800">
-              <button
-                onClick={() => {
-                  // Marcar todas como leídas
-                  notifications.forEach(n => markAsRead(n.id));
-                  setIsOpen(false);
-                }}
-                className="w-full py-2 text-xs font-black text-accent-500 hover:text-accent-600 transition-colors"
-              >
-                Marcar todas como leídas
-              </button>
-            </div>
-          )}
-        </div>
+
+          <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-slate-200 p-3 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={markAllAsRead}
+              disabled={unreadCount === 0}
+              className="rounded-lg px-2 py-2 text-xs font-bold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200"
+            >
+              Marcar leídas
+            </button>
+            <button
+              type="button"
+              onClick={() => { navigate('/notifications'); setIsOpen(false); }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-bold text-accent-600 transition-colors hover:bg-accent-500/5 dark:text-accent-400"
+            >
+              Ver todas
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
 };
-
-/* =============================================================================
-   FIN DEL NOTIFICATION CONTEXT
-   ============================================================================= */

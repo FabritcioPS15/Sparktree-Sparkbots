@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { supabase } from '../../../core/config/supabase';
+import { billingService } from '../../billing/billing.service';
 import { handleIncomingMessage } from '../../bots/engine/flow-core';
 import { BasePlatformService, PlatformConnection, PlatformMessage, PlatformServiceAdapter } from './basePlatformService';
 
@@ -220,8 +221,10 @@ export class TelegramService extends BasePlatformService {
   }
 
   createServiceAdapter(connection: PlatformConnection): PlatformServiceAdapter {
+    const reserveMessage = () => billingService.consumeUsage(connection.organizationId, { messages: 1 });
     return {
       sendTextMessage: async (to: string, body: string, options?: any) => {
+        await reserveMessage();
         const { data: botConfig } = await supabase
           .from('telegram_bot_configs')
           .select('bot_token')
@@ -243,6 +246,7 @@ export class TelegramService extends BasePlatformService {
       },
 
       sendButtonMessage: async (to: string, bodyText: string, buttons: any[], options?: any) => {
+        await reserveMessage();
         const { data: botConfig } = await supabase
           .from('telegram_bot_configs')
           .select('bot_token')
@@ -281,6 +285,7 @@ export class TelegramService extends BasePlatformService {
       },
 
       sendMediaMessage: async (to: string, url: string, options?: any) => {
+        await reserveMessage();
         const { data: botConfig } = await supabase
           .from('telegram_bot_configs')
           .select('bot_token')

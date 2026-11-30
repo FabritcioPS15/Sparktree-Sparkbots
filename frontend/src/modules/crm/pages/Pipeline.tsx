@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Kanban, Plus, DollarSign, Edit, Trash2, Building2, Goal } from 'lucide-react';
+import { Kanban, Plus, DollarSign, Edit, Trash2, Building2, Goal, Columns3, Rows3, List, Clock } from 'lucide-react';
 import { KebabMenu } from '../../../components/ui/KebabMenu';
+import { DataTable } from '../../../components/ui/DataTable';
+import { LIST_CELL, LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import dayjs from 'dayjs';
 import { getCrmPipeline, createCrmDeal, updateCrmDeal, deleteCrmDeal, getCrmClients } from '../../../services/api';
@@ -13,9 +15,12 @@ import { Modal } from '../../../components/ui/Modal';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { useNotifications } from '../../../contexts/NotificationContext';
 
+type PipelineView = 'horizontal' | 'vertical' | 'all';
+
 export const Pipeline = () => {
   const [pipeline, setPipeline] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
+  const [viewMode, setViewMode] = useState<PipelineView>('horizontal');
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingDeal, setEditingDeal] = useState<any>(null);
@@ -104,6 +109,127 @@ export const Pipeline = () => {
     }
   };
 
+  const stageOptions = pipeline.map((stage) => ({ value: stage.id, label: stage.name }));
+  const allDeals = pipeline.flatMap((stage) =>
+    (stage.deals || []).map((deal: any) => ({
+      ...deal,
+      stageName: stage.name,
+      stageColor: stage.color,
+    }))
+  ).sort((a, b) =>
+    new Date(b.updated_at || b.created_at || 0).getTime() -
+    new Date(a.updated_at || a.created_at || 0).getTime()
+  );
+  const totalValue = allDeals.reduce((sum: number, deal: any) => sum + Number(deal.value || 0), 0);
+  const formatCurrency = (value: any) => `S/. ${Number(value || 0).toLocaleString('es-PE')}`;
+  const formatDate = (value?: string) => value ? new Date(value).toLocaleDateString('es-ES') : 'Sin fecha';
+
+  const renderDealCard = (deal: any) => (
+    <div
+      key={deal.id}
+      className="bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700 hover:shadow-md transition-shadow"
+    >
+      <div className="flex items-start justify-between gap-2 mb-2">
+        <h4 className={LIST_PRIMARY}>{deal.name}</h4>
+        <KebabMenu actions={[
+          { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => handleEdit(deal) },
+          { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal.id), variant: 'danger' },
+        ]} />
+      </div>
+
+      {deal.crm_clients && (
+        <div className="flex items-center gap-2 mb-2 text-slate-500 dark:text-slate-400">
+          <Building2 className="w-3.5 h-3.5 shrink-0" />
+          <span className={`${LIST_SECONDARY} truncate`}>
+            {deal.crm_clients.company || deal.crm_clients.name}
+          </span>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-3 mb-2">
+        <div className="flex items-center gap-1 text-slate-900 dark:text-white">
+          <DollarSign className="w-3.5 h-3.5 text-accent-500 shrink-0" />
+          <span className={`${LIST_CELL} font-bold`}>{formatCurrency(deal.value)}</span>
+        </div>
+        <span className={LIST_SECONDARY}>{deal.probability}%</span>
+      </div>
+
+      {deal.expected_close_date && (
+        <div className={`${LIST_SECONDARY} flex items-center gap-1.5`}>
+          <Clock className="w-3.5 h-3.5 shrink-0" />
+          Cierre: {formatDate(deal.expected_close_date)}
+        </div>
+      )}
+
+      <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700">
+        <Dropdown
+          value={deal.stage}
+          onChange={(v) => handleMoveDeal(deal.id, v)}
+          options={stageOptions}
+        />
+      </div>
+    </div>
+  );
+
+  const columns = [
+    {
+      key: 'deal',
+      header: 'Deal',
+      render: (_: any, deal: any) => (
+        <div>
+          <p className={LIST_PRIMARY}>{deal.name}</p>
+          <p className={`${LIST_SECONDARY} mt-0.5`}>Creado: {formatDate(deal.created_at)}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'client',
+      header: 'Cliente',
+      render: (_: any, deal: any) => deal.crm_clients?.company || deal.crm_clients?.name || 'Sin cliente',
+    },
+    {
+      key: 'stage',
+      header: 'Etapa',
+      render: (_: any, deal: any) => (
+        <span className="inline-flex items-center gap-2">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: deal.stageColor }} />
+          {deal.stageName}
+        </span>
+      ),
+    },
+    {
+      key: 'value',
+      header: 'Valor',
+      render: (_: any, deal: any) => <span className="font-bold text-slate-900 dark:text-white">{formatCurrency(deal.value)}</span>,
+    },
+    {
+      key: 'probability',
+      header: 'Probabilidad',
+      render: (_: any, deal: any) => `${deal.probability}%`,
+    },
+    {
+      key: 'expected_close_date',
+      header: 'Fecha de cierre',
+      render: (_: any, deal: any) => formatDate(deal.expected_close_date),
+    },
+    {
+      key: 'updated_at',
+      header: 'Última actualización',
+      render: (_: any, deal: any) => formatDate(deal.updated_at),
+    },
+    {
+      key: 'actions',
+      header: '',
+      className: 'w-12',
+      render: (_: any, deal: any) => (
+        <KebabMenu actions={[
+          { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => handleEdit(deal) },
+          { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal.id), variant: 'danger' },
+        ]} />
+      ),
+    },
+  ];
+
   if (loading) {
     return (
       <PageContainer>
@@ -134,102 +260,125 @@ export const Pipeline = () => {
       />
 
       <PageBody scrollable={true}>
-        <div className="flex gap-4 overflow-x-auto pb-4">
-          {pipeline.map((stage) => (
-            <div key={stage.id} className="flex-shrink-0 w-80 dark:bg-gray-800 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                  <div 
-                    className="w-3 h-3 rounded-full"
-                    style={{ backgroundColor: stage.color }}
-                  />
-                  <h3 className="font-bold text-gray-900 dark:text-white">{stage.name}</h3>
-                </div>
-                <span className="text-xs font-bold text-gray-500 bg-white dark:bg-gray-700 px-2 py-1 rounded-full">
-                  {stage.deals.length}
-                </span>
-              </div>
+        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div
+            role="group"
+            aria-label="Vista del pipeline"
+            className="flex w-full items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:w-auto"
+          >
+            {[
+              { id: 'horizontal' as const, label: 'Horizontal', icon: Columns3 },
+              { id: 'vertical' as const, label: 'Vertical', icon: Rows3 },
+              { id: 'all' as const, label: 'Todos', icon: List },
+            ].map((option) => {
+              const Icon = option.icon;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => setViewMode(option.id)}
+                  aria-pressed={viewMode === option.id}
+                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-bold transition-all sm:flex-none sm:gap-2 sm:px-3 ${
+                    viewMode === option.id
+                      ? 'bg-accent-500/10 text-accent-600 dark:text-accent-400'
+                      : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
 
-              <div className="space-y-3">
-                {stage.deals.map((deal: any) => (
-                  <div
-                    key={deal.id}
-                    className="bg-white dark:bg-gray-900 rounded-lg p-4 shadow-sm border border-gray-200 dark:border-gray-700 hover:shadow-md transition-shadow cursor-pointer"
-                    draggable
-                    onDragEnd={() => {
-                      // Handle drag and drop
-                    }}
-                  >
-                    <div className="flex items-start justify-between mb-2">
-                      <h4 className="font-medium text-gray-900 dark:text-white text-sm">{deal.name}</h4>
-                      <KebabMenu actions={[
-                        { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => handleEdit(deal) },
-                        { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal.id), variant: 'danger' },
-                      ]} />
-                    </div>
-
-                    {deal.crm_clients && (
-                      <div className="flex items-center gap-2 mb-2">
-                        <Building2 className="w-3 h-3 text-gray-500" />
-                        <span className="text-xs text-gray-600 dark:text-gray-400">
-                          {deal.crm_clients.company || deal.crm_clients.name}
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-1">
-                        <DollarSign className="w-3 h-3 text-accent-500" />
-                        <span className="text-sm font-bold text-gray-900 dark:text-white">
-                          S/. {deal.value?.toLocaleString() || 0}
-                        </span>
-                      </div>
-                      <span className="text-xs text-gray-500">{deal.probability}%</span>
-                    </div>
-
-                    {deal.expected_close_date && (
-                      <div className="text-xs text-gray-500">
-                        Cierre: {new Date(deal.expected_close_date).toLocaleDateString('es-ES')}
-                      </div>
-                    )}
-
-                    {/* Stage selector */}
-                    <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
-                      <Dropdown
-                        value={deal.stage}
-                        onChange={(v) => handleMoveDeal(deal.id, v)}
-                        options={[
-                          { value: 'prospecting', label: 'Prospectación' },
-                          { value: 'qualification', label: 'Calificación' },
-                          { value: 'proposal', label: 'Propuesta' },
-                          { value: 'negotiation', label: 'Negociación' },
-                          { value: 'closed_won', label: 'Ganado' },
-                          { value: 'closed_lost', label: 'Perdido' },
-                        ]}
-                      />
-                    </div>
-                  </div>
-                ))}
-
-                {stage.deals.length === 0 && (
-                  <div className="text-center py-8 text-gray-400 text-sm">
-                    No hay deals en esta etapa
-                  </div>
-                )}
-              </div>
-
-              {/* Stage total */}
-              <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-500">Total etapa:</span>
-                  <span className="font-bold text-gray-900 dark:text-white">
-                    S/. {stage.deals.reduce((sum: number, deal: any) => sum + (deal.value || 0), 0).toLocaleString()}
-                  </span>
-                </div>
-              </div>
-            </div>
-          ))}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
+            <span>{allDeals.length} deals</span>
+            <span>Valor total: <strong className="text-slate-900 dark:text-white">{formatCurrency(totalValue)}</strong></span>
+          </div>
         </div>
+
+        {viewMode === 'all' ? (
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+            <DataTable
+              columns={columns}
+              data={allDeals}
+              emptyMessage="Todavía no hay deals registrados"
+            />
+          </div>
+        ) : viewMode === 'horizontal' ? (
+          <div className="flex gap-4 overflow-x-auto pb-4">
+            {pipeline.map((stage) => {
+              const deals = stage.deals || [];
+              const stageTotal = deals.reduce((sum: number, deal: any) => sum + Number(deal.value || 0), 0);
+              return (
+                <div key={stage.id} className="w-[19rem] flex-shrink-0 rounded-2xl border border-slate-200 bg-slate-100/70 p-4 dark:border-slate-700 dark:bg-slate-800/60 sm:w-80">
+                  <div className="mb-4 flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: stage.color }} />
+                      <h3 className={LIST_PRIMARY}>{stage.name}</h3>
+                    </div>
+                    <span className={`${LIST_SECONDARY} rounded-full bg-white px-2 py-1 font-bold dark:bg-slate-700`}>
+                      {deals.length}
+                    </span>
+                  </div>
+
+                  <div className="space-y-3">
+                    {deals.map(renderDealCard)}
+                    {deals.length === 0 && (
+                      <div className={`py-8 text-center ${LIST_SECONDARY}`}>
+                        No hay deals en esta etapa
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className={LIST_SECONDARY}>Total etapa:</span>
+                      <span className="text-sm font-bold text-slate-900 dark:text-white">{formatCurrency(stageTotal)}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {pipeline.map((stage, index) => {
+              const deals = stage.deals || [];
+              const stageTotal = deals.reduce((sum: number, deal: any) => sum + Number(deal.value || 0), 0);
+              return (
+                <section key={stage.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100/70 dark:border-slate-700 dark:bg-slate-800/60">
+                  <div className="flex flex-col gap-3 border-b border-slate-200 p-4 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-xs font-black text-slate-500 shadow-sm dark:bg-slate-700 dark:text-slate-300">
+                        {index + 1}
+                      </span>
+                      <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: stage.color }} />
+                      <h3 className={LIST_PRIMARY}>{stage.name}</h3>
+                      <span className={`${LIST_SECONDARY} rounded-full bg-white px-2 py-1 font-bold dark:bg-slate-700`}>
+                        {deals.length}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 sm:justify-end">
+                      <span className={LIST_SECONDARY}>Total etapa</span>
+                      <span className="text-sm font-bold text-slate-900 dark:text-white">{formatCurrency(stageTotal)}</span>
+                    </div>
+                  </div>
+
+                  {deals.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-3 p-4 lg:grid-cols-2 2xl:grid-cols-3">
+                      {deals.map(renderDealCard)}
+                    </div>
+                  ) : (
+                    <div className={`px-4 py-8 text-center ${LIST_SECONDARY}`}>
+                      No hay deals en esta etapa
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        )}
 
         {/* Modal */}
         <Modal
@@ -275,14 +424,7 @@ export const Pipeline = () => {
               <Dropdown
                 value={formData.stage}
                 onChange={(v) => setFormData({ ...formData, stage: v })}
-                options={[
-                  { value: 'prospecting', label: 'Prospectación' },
-                  { value: 'qualification', label: 'Calificación' },
-                  { value: 'proposal', label: 'Propuesta' },
-                  { value: 'negotiation', label: 'Negociación' },
-                  { value: 'closed_won', label: 'Ganado' },
-                  { value: 'closed_lost', label: 'Perdido' }
-                ]}
+                options={stageOptions}
               />
             </div>
             <div className="grid grid-cols-2 gap-4">

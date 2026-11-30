@@ -4,7 +4,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getConversations, getConversationMessages, deleteConversation, deleteUser, getCatalogs, getTeamUsers, assignAgentToConversation } from '../../../services/api';
 import api from '../../../services/api';
 import {
-  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, Clock, BookmarkPlus
+  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, CheckCircle2, XCircle, BookmarkPlus
 } from 'lucide-react';
 import { TbMessages, TbMessageCirclePlus, TbPlugConnected } from "react-icons/tb";
 
@@ -35,6 +35,7 @@ const normalizeChannel = (channel?: string) => {
   const channelMapping: Record<string, string> = {
     'wa': 'whatsapp',
     'wsp': 'whatsapp',
+    'whatsapp_cloud': 'whatsapp',
     'ig': 'instagram',
     'tg': 'telegram',
     'facebook_messenger': 'messenger',
@@ -44,6 +45,31 @@ const normalizeChannel = (channel?: string) => {
   if (!channel) return 'whatsapp';
   const normalized = String(channel).toLowerCase().trim();
   return channelMapping[normalized] || normalized;
+};
+
+const getWhatsAppWindowStatus = (conversation: any, now = Date.now()) => {
+  const isWhatsApp = normalizeChannel(conversation?.channel) === 'whatsapp';
+  const lastInboundMessageTime = conversation?.lastInboundMessageAt
+    ? new Date(conversation.lastInboundMessageAt)
+    : null;
+  const hasTimestamp = Boolean(lastInboundMessageTime && !Number.isNaN(lastInboundMessageTime.getTime()));
+  const hoursRemaining = hasTimestamp
+    ? Math.max(0, 24 - (now - lastInboundMessageTime!.getTime()) / (1000 * 60 * 60))
+    : null;
+  const isOpen = hasTimestamp && now - lastInboundMessageTime!.getTime() < 24 * 60 * 60 * 1000;
+
+  return {
+    isWhatsApp,
+    hasTimestamp,
+    isOpen,
+    hoursRemaining,
+  };
+};
+
+const formatWindowRemaining = (hours: number) => {
+  if (hours >= 24) return '24 h';
+  if (hours >= 1) return `${Math.floor(hours)} h`;
+  return `${Math.max(1, Math.floor(hours * 60))} min`;
 };
 
 const QUICK_REPLIES_STORAGE_KEY = 'sparkbot_quick_replies';
@@ -264,6 +290,7 @@ export const Conversations = () => {
   const [selectedConv, setSelectedConv] = useState<any | null>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [windowClock, setWindowClock] = useState(Date.now());
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
   const [whatsappConnections, setWhatsappConnections] = useState<any[]>([]);
@@ -289,6 +316,11 @@ export const Conversations = () => {
   const [showMobileChat, setShowMobileChat] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [confirmDeleteConv, setConfirmDeleteConv] = useState<{ id: string; contactId?: string } | null>(null);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setWindowClock(Date.now()), 60000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -427,7 +459,12 @@ export const Conversations = () => {
       const data = await getConversations();
       const conversationsArray = Array.isArray(data) ? data : [];
 
-      const newHash = JSON.stringify(conversationsArray.map((c: any) => ({ id: c._id, last: c.lastMessageAt, unread: c.unreadCount })));
+      const newHash = JSON.stringify(conversationsArray.map((c: any) => ({
+        id: c._id,
+        last: c.lastMessageAt,
+        lastInbound: c.lastInboundMessageAt,
+        unread: c.unreadCount
+      })));
       if (newHash === lastConversationsHash.current && lastConversationsHash.current !== '') {
         return true;
       }
@@ -1963,6 +2000,11 @@ export const Conversations = () => {
     return channelMap[channel] || { icon: null, color: 'bg-gray-500', label: channel };
   };
 
+  const activeSelectedConversation = selectedConv
+    ? allConversations.find((conversation) => conversation._id === selectedConv._id) || selectedConv
+    : null;
+  const selectedWindowStatus = getWhatsAppWindowStatus(activeSelectedConversation, windowClock);
+
   if (loading) return <PageLoader sectionName="Conversaciones" />;
 
   return (
@@ -1976,15 +2018,6 @@ export const Conversations = () => {
           <div className="flex items-center justify-between mb-5">
             <h1 className="text-xl font-black text-gray-900 dark:text-white tracking-tight">Conversaciones</h1>
             <div className="flex items-center gap-1.5">
-              <button
-                onClick={() => navigate('/connections')}
-                className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-400 hover:bg-accent-50 hover:text-accent-400 transition-all group relative"
-              >
-                <Tooltip content="Gestionar conexiones">
-                  <TbPlugConnected className="w-5 h-5" />
-                </Tooltip>
-              </button>
-
               <button
                 onClick={openNewConversationModal}
                 className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-400 text-[9px] font-black uppercase hover:bg-accent-50 hover:text-accent-500 transition-all group relative"
@@ -2239,21 +2272,11 @@ export const Conversations = () => {
             const ChannelIcon = channelBadge.icon;
             const preview = getConversationPreview(conv.lastMessageContent);
 
-            // Check 24-hour window for WhatsApp
-            const isWhatsApp = normalizeChannel(conv.channel) === 'whatsapp';
-            const lastMessageTime = conv.lastMessageAt ? new Date(conv.lastMessageAt) : null;
-            const now = new Date();
-            const hoursSinceLastMessage = lastMessageTime ? (now.getTime() - lastMessageTime.getTime()) / (1000 * 60 * 60) : null;
-            const isWithin24Hours = hoursSinceLastMessage !== null && hoursSinceLastMessage < 24;
-            const hoursRemaining = hoursSinceLastMessage !== null ? Math.max(0, 24 - hoursSinceLastMessage) : null;
-
-            // Format time remaining
-            const formatTimeRemaining = (hours: number): string => {
-              if (hours >= 24) return '24h';
-              if (hours >= 1) return `${Math.floor(hours)}h`;
-              const minutes = Math.floor(hours * 60);
-              return `${minutes}m`;
-            };
+            const windowStatus = getWhatsAppWindowStatus(conv, windowClock);
+            const isWindowClosed = windowStatus.isWhatsApp && windowStatus.hasTimestamp && !windowStatus.isOpen;
+            const windowLabel = windowStatus.isOpen
+              ? `Ventana de 24 horas abierta · ${formatWindowRemaining(windowStatus.hoursRemaining!)} restantes`
+              : 'Ventana de 24 horas cerrada';
 
             return (
               <div
@@ -2267,8 +2290,12 @@ export const Conversations = () => {
                   }
                 }}
                 className={`flex items-start gap-2.5 md:gap-3 p-2 md:p-2.5 cursor-pointer transition-all duration-300 relative group rounded-2xl border ${isSelected
-                  ? 'bg-white dark:bg-dark-card border-accent-500/10 shadow-md scale-[1.01] z-10'
-                  : 'bg-white dark:bg-dark-card border-gray-50 dark:border-white/5 md:bg-transparent md:border-transparent shadow-sm md:shadow-none hover:shadow-sm md:hover:shadow-none hover:border-gray-100 dark:hover:border-white/10 md:hover:bg-gray-50 dark:hover:bg-white/5'
+                  ? isWindowClosed
+                    ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-300 dark:border-rose-500/30 shadow-md scale-[1.01] z-10'
+                    : 'bg-white dark:bg-dark-card border-accent-500/10 shadow-md scale-[1.01] z-10'
+                  : isWindowClosed
+                    ? 'bg-rose-50/70 dark:bg-rose-500/5 border-rose-200/70 dark:border-rose-500/20 shadow-sm md:shadow-none hover:border-rose-300 dark:hover:border-rose-500/30'
+                    : 'bg-white dark:bg-dark-card border-gray-50 dark:border-white/5 md:bg-transparent md:border-transparent shadow-sm md:shadow-none hover:shadow-sm md:hover:shadow-none hover:border-gray-100 dark:hover:border-white/10 md:hover:bg-gray-50 dark:hover:bg-white/5'
                   }`}
               >
                 {/* Active Indicator */}
@@ -2331,12 +2358,20 @@ export const Conversations = () => {
                     </p>
 
                     <div className="flex items-center gap-1.5 flex-shrink-0">
-                      {isWhatsApp && hoursRemaining !== null && (
-                        <Tooltip content={isWithin24Hours ? `Ventana de 24 horas abierta - ${formatTimeRemaining(hoursRemaining)} restantes` : 'Ventana de 24 horas cerrada'}>
-                          <div className={`badge badge-sm ${isWithin24Hours ? 'badge-success' : 'badge-danger'}`}>
-                            <Clock className="w-2.5 h-2.5" />
-                            <span>{isWithin24Hours ? formatTimeRemaining(hoursRemaining) : 'Cerrado'}</span>
-                          </div>
+                      {windowStatus.isWhatsApp && windowStatus.hasTimestamp && (
+                        <Tooltip content={windowLabel}>
+                          <span
+                            aria-label={windowLabel}
+                            className={`inline-flex h-5 w-5 items-center justify-center rounded-full ${
+                              windowStatus.isOpen
+                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {windowStatus.isOpen
+                              ? <CheckCircle2 className="h-3.5 w-3.5" />
+                              : <XCircle className="h-3.5 w-3.5" />}
+                          </span>
                         </Tooltip>
                       )}
                       {conv.unreadCount > 0 && (
@@ -2707,7 +2742,7 @@ export const Conversations = () => {
                         : `rounded-[1.25rem] shadow-sm overflow-hidden ${isMe
                           ? 'bg-white dark:bg-[#202020] text-gray-900 dark:text-gray-100 rounded-br-[4px] border border-gray-100/50 dark:border-white/5'
                           : 'bg-gradient-to-br from-accent-500 to-accent-600 text-white rounded-bl-[4px] shadow-accent-500/10 border border-accent-400/20'
-                          } ${isImageOnly ? 'p-1' : isLocationOnly ? 'p-2' : media && (media.type === 'image' || media.type === 'video') ? 'p-1.5 pb-2.5' : 'px-4 py-2.5'}`
+                        } ${isImageOnly ? 'p-1' : isLocationOnly ? 'p-2' : media && (media.type === 'image' || media.type === 'video') ? 'p-1.5 pb-2.5' : 'px-4 py-2.5'}`
                         }`}>
                         {location ? (
                           <a
@@ -2957,6 +2992,32 @@ export const Conversations = () => {
                       ))
                     )}
                   </div>
+                </div>
+              )}
+
+              {selectedWindowStatus.isWhatsApp && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className={`mb-2 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${
+                    selectedWindowStatus.isOpen
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300'
+                      : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300'
+                  }`}
+                >
+                  {selectedWindowStatus.isOpen
+                    ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                    : <XCircle className="mt-0.5 h-4 w-4 shrink-0" />}
+                  <p className="min-w-0 leading-relaxed">
+                    <span className="font-bold">
+                      Ventana de 24 horas {selectedWindowStatus.isOpen ? 'abierta' : 'cerrada'}
+                    </span>
+                    <span className="opacity-80">
+                      {selectedWindowStatus.isOpen && selectedWindowStatus.hoursRemaining !== null
+                        ? ` · Quedan ${formatWindowRemaining(selectedWindowStatus.hoursRemaining)} para responder libremente.`
+                        : ' · Usa una plantilla aprobada por Meta para enviar un mensaje.'}
+                    </span>
+                  </p>
                 </div>
               )}
 

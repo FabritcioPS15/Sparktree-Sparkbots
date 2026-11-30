@@ -5,6 +5,7 @@ interface HeaderButtonProps {
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
   variant?: 'primary' | 'secondary' | 'ghost';
   disabled?: boolean;
+  type?: 'button' | 'submit' | 'reset';
   icon?: React.ReactNode;
   className?: string;
   title?: string;
@@ -15,6 +16,7 @@ export const HeaderButton: React.FC<HeaderButtonProps> = ({
   onClick,
   variant = 'secondary',
   disabled = false,
+  type,
   icon,
   className = '',
   title,
@@ -33,6 +35,7 @@ export const HeaderButton: React.FC<HeaderButtonProps> = ({
 
   return (
     <button
+      type={type}
       onClick={onClick}
       disabled={disabled}
       title={title}

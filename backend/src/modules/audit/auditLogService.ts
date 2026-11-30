@@ -4,7 +4,7 @@ export interface AuditLogEntry {
   organizationId: string;
   userId?: string | null;
   userEmail?: string;
-  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'LOGIN' | 'ASSIGN' | 'UNASSIGN' | 'TRANSFER' | 'REACTIVATE_BOT' | 'EXPORT' | 'OTHER';
+  action: 'CREATE' | 'REGISTER' | 'UPDATE' | 'DELETE' | 'LOGIN' | 'ASSIGN' | 'UNASSIGN' | 'TRANSFER' | 'REACTIVATE_BOT' | 'EXPORT' | 'OTHER';
   resourceType?: string;
   resourceId?: string;
   details?: string;

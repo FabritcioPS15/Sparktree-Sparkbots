@@ -1,5 +1,6 @@
 import express from 'express';
 import { adminService } from './adminService';
+import { sendQuotaError } from '../../billing/quota';
 
 const router = express.Router();
 
@@ -20,6 +21,7 @@ router.get('/organizations', isSuperAdmin, async (req, res) => {
     const orgs = await adminService.getOrganizations();
     res.json(orgs);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     res.status(500).json({ error: error.message });
   }
 });
@@ -33,6 +35,7 @@ router.post('/organizations', isSuperAdmin, async (req, res) => {
     const org = await adminService.createOrganization(name, plan);
     res.status(201).json(org);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     res.status(500).json({ error: error.message });
   }
 });
@@ -44,6 +47,7 @@ router.put('/organizations/:id', isSuperAdmin, async (req, res) => {
     const org = await adminService.updateOrganization(req.params.id, name, plan);
     res.json(org);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     res.status(500).json({ error: error.message });
   }
 });
@@ -54,6 +58,7 @@ router.delete('/organizations/:id', isSuperAdmin, async (req, res) => {
     await adminService.deleteOrganization(req.params.id);
     res.json({ success: true });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     res.status(500).json({ error: error.message });
   }
 });
@@ -66,6 +71,7 @@ router.get('/users', isSuperAdmin, async (req, res) => {
     const users = await adminService.getUsers();
     res.json(users);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     res.status(500).json({ error: error.message });
   }
 });
@@ -89,6 +95,7 @@ router.post('/users', isSuperAdmin, async (req, res) => {
     
     res.status(201).json(user);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     res.status(500).json({ error: error.message });
   }
 });
@@ -105,6 +112,7 @@ router.put('/users/:id', isSuperAdmin, async (req, res) => {
     });
     res.json(user);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     res.status(500).json({ error: error.message });
   }
 });
@@ -115,6 +123,7 @@ router.delete('/users/:id', isSuperAdmin, async (req, res) => {
     await adminService.deleteUser(req.params.id);
     res.json({ success: true });
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     res.status(500).json({ error: error.message });
   }
 });
@@ -126,6 +135,7 @@ router.put('/organizations/:id/payment', isSuperAdmin, async (req, res) => {
     const org = await adminService.updateOrganizationPayment(req.params.id, paymentStatus);
     res.json(org);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     res.status(500).json({ error: error.message });
   }
 });
@@ -141,6 +151,7 @@ router.put('/organizations/:id/notification', isSuperAdmin, async (req, res) => 
     );
     res.json(org);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     res.status(500).json({ error: error.message });
   }
 });
@@ -151,6 +162,7 @@ router.get('/organizations/notifications', isSuperAdmin, async (req, res) => {
     const notifications = await adminService.getOrganizationNotifications();
     res.json(notifications);
   } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
     res.status(500).json({ error: error.message });
   }
 });

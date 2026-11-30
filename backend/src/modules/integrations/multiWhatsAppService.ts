@@ -11,6 +11,7 @@ import pino from 'pino';
 import path from 'path';
 import fs from 'fs';
 import { supabase } from '../../core/config/supabase';
+import { billingService } from '../billing/billing.service';
 import { handleIncomingMessage } from '../bots/engine/flow-core';
 import { sessionPersistenceService } from './sessionPersistenceService';
 import { messageQueueService } from '../../shared/services/messageQueueService';
@@ -311,9 +312,9 @@ export class MultiWhatsAppService {
       // Baileys las emite por separado; sin esto el mensaje se quedaba en ✓.
       connection.socket.ev.on('messages.update', async (updates: any[]) => {
         for (const item of updates || []) {
-          const status = Number(item?.update?.status);
-          if (item?.key?.id && Number.isFinite(status)) {
-            await this.persistMessageStatus(connection, item.key.id, status);
+          const rawStatus = item?.update?.status;
+          if (item?.key?.id && typeof rawStatus === 'number' && Number.isInteger(rawStatus)) {
+            await this.persistMessageStatus(connection, item.key.id, rawStatus);
           }
         }
       });
@@ -565,8 +566,9 @@ export class MultiWhatsAppService {
   }
 
   /**
-   * Persiste el estado (sent/delivered/read) de un mensaje saliente a partir
-   * de los acuses de Baileys. Evita retroceder estados (p.ej. read → delivered).
+   * Persiste el estado (sent/delivered/read/failed) de un mensaje saliente a partir
+   * de los acuses de Baileys. Las transiciones evitan que un ACK tardío marque
+   * como fallido un mensaje que ya fue entregado o leído.
    */
   private async persistMessageStatus(
     connection: WhatsAppConnection,
@@ -581,11 +583,12 @@ export class MultiWhatsAppService {
       allowedFrom = ['sending', 'pending'];
     } else if (status === proto.WebMessageInfo.Status.DELIVERY_ACK) {
       dbStatus = 'delivered';
-      allowedFrom = ['sending', 'pending', 'sent'];
+      allowedFrom = ['sending', 'pending', 'sent', 'failed'];
     } else if (status === proto.WebMessageInfo.Status.READ || status === proto.WebMessageInfo.Status.PLAYED) {
       dbStatus = 'read';
     } else if (status === proto.WebMessageInfo.Status.ERROR) {
       dbStatus = 'failed';
+      allowedFrom = ['sending', 'pending', 'sent'];
     }
 
     if (!dbStatus) return;
@@ -929,12 +932,15 @@ export class MultiWhatsAppService {
   }
 
   public createWaServiceAdapter(connection: WhatsAppConnection) {
+    const reserveMessage = () => billingService.consumeUsage(connection.organizationId, { messages: 1 });
     return {
       sendTextMessage: async (to: string, body: string, options?: { jid?: string }) => {
+        await reserveMessage();
         const jid = options?.jid || (to.includes('@') ? to : `${to}@s.whatsapp.net`);
         return await connection.socket?.sendMessage(jid, { text: body });
       },
       sendLocationMessage: async (to: string, location: { latitude: number; longitude: number; name?: string; address?: string }, options?: { jid?: string }) => {
+        await reserveMessage();
         const jid = options?.jid || (to.includes('@') ? to : `${to}@s.whatsapp.net`);
         return await connection.socket?.sendMessage(jid, {
           location: {
@@ -946,6 +952,7 @@ export class MultiWhatsAppService {
         });
       },
       sendButtonMessage: async (to: string, bodyText: string, buttons: any[], options?: { jid?: string; showBackButton?: boolean; backButtonLabel?: string; listButtonLabel?: string }) => {
+        await reserveMessage();
         const jid = options?.jid || (to.includes('@') ? to : `${to}@s.whatsapp.net`);
 
         const buttonMapping: { [key: string]: string } = {};
@@ -1006,6 +1013,7 @@ export class MultiWhatsAppService {
         };
       },
       sendMediaMessage: async (to: string, url: string, options?: any) => {
+        await reserveMessage();
         const jid = options?.jid || (to.includes('@') ? to : `${to}@s.whatsapp.net`);
         const ext = url.split('.').pop()?.toLowerCase() || '';
         const type = options?.type || (['png', 'jpg', 'jpeg'].includes(ext) ? 'image' : 'document');
@@ -1025,6 +1033,7 @@ export class MultiWhatsAppService {
         return await connection.socket?.sendMessage(jid, { document: { url }, caption: options?.caption });
       },
       sendImageMessage: async (to: string, base64Data: string, caption?: string) => {
+        await reserveMessage();
         const jid = to.includes('@') ? to : `${to}@s.whatsapp.net`;
         const buffer = Buffer.from(base64Data, 'base64');
         return await connection.socket?.sendMessage(jid, { image: buffer, caption: caption || undefined });

@@ -3,6 +3,33 @@ import { supabase } from '../../core/config/supabase';
 
 const router = express.Router();
 
+const PROMOTION_MUTABLE_FIELDS: Record<string, string> = {
+  code: 'code',
+  discount: 'discount',
+  type: 'type',
+  used: 'used',
+  status: 'status',
+  min_purchase: 'min_purchase',
+  usage_limit: 'usage_limit',
+  expires_at: 'expires_at',
+  minPurchase: 'min_purchase',
+  usageLimit: 'usage_limit',
+  expiresAt: 'expires_at'
+};
+
+function pickMutableFields(body: unknown): Record<string, any> {
+  const values: Record<string, any> = {};
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return values;
+
+  for (const [inputField, column] of Object.entries(PROMOTION_MUTABLE_FIELDS)) {
+    if (Object.prototype.hasOwnProperty.call(body, inputField)) {
+      const value = (body as Record<string, unknown>)[inputField];
+      if (value !== undefined) values[column] = value;
+    }
+  }
+  return values;
+}
+
 // GET /api/promotions - Get all promotions for the org
 router.get('/', async (req, res) => {
   try {
@@ -33,20 +60,20 @@ router.post('/', async (req, res) => {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
-    const { code, discount, type, minPurchase, usageLimit, used, status, expiresAt } = req.body;
+    const values = pickMutableFields(req.body);
 
     const { data, error } = await supabase
       .from('promotions')
       .insert({
         organization_id: orgId,
-        code,
-        discount: discount || 0,
-        type: type || 'percentage',
-        min_purchase: minPurchase || 0,
-        usage_limit: usageLimit || 0,
-        used: used || 0,
-        status: status || 'active',
-        expires_at: expiresAt || null
+        code: values.code,
+        discount: values.discount || 0,
+        type: values.type || 'percentage',
+        min_purchase: values.min_purchase || 0,
+        usage_limit: values.usage_limit || 0,
+        used: values.used || 0,
+        status: values.status || 'active',
+        expires_at: values.expires_at || null
       })
       .select()
       .single();
@@ -70,10 +97,10 @@ router.put('/:id', async (req, res) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const { id } = req.params;
-    const updates: any = { ...req.body };
-    if (updates.minPurchase !== undefined) { updates.min_purchase = updates.minPurchase; delete updates.minPurchase; }
-    if (updates.usageLimit !== undefined) { updates.usage_limit = updates.usageLimit; delete updates.usageLimit; }
-    if (updates.expiresAt !== undefined) { updates.expires_at = updates.expiresAt; delete updates.expiresAt; }
+    const updates = pickMutableFields(req.body);
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'No mutable fields provided' });
+    }
 
     const { data, error } = await supabase
       .from('promotions')

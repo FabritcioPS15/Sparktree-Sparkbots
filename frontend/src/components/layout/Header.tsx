@@ -1,30 +1,37 @@
-import { useState, useMemo } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Moon, Sun, Menu, LogOut, User,
-  ChevronDown, Building2, Users, Search, Plus, HelpCircle, CreditCard,
-  Bot, Share2, Palette, Tag, BookOpen, FileText, Megaphone, Lock
+  ChevronDown, Building2, Users, Search, CreditCard,
+  Share2, Palette, Lock
 } from 'lucide-react';
 import { useTheme } from '../../contexts/ThemeContext';
 import { NotificationBell } from '../../contexts/NotificationContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useConnections } from '../../contexts/ConnectionsContext';
 import { useCustomization, STATUS_GROUPS, BADGE_VARIANTS, LOCKED_STATUS_VARIANTS, isLockedStatus } from '../../contexts/CustomizationContext';
+import { hasRouteAccess } from '../../modules/auth/constants';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 import { Modal } from '../ui/Modal';
 import { StatusBadge } from '../ui/StatusBadge';
+import { getOrganizations } from '../../services/api';
 
 interface HeaderProps {
   onMenuClick?: () => void;
 }
 
-const iconBtn = "p-2 rounded-lg text-slate-500 hover:bg-white dark:hover:bg-[#242424] hover:text-slate-700 dark:hover:text-accent-300 transition-all";
+interface OrganizationOption {
+  id: string;
+  name: string;
+  role?: string;
+}
 
-const getSearchResults = (query: string) => {
+const getSearchResults = (query: string, role: string) => {
   const q = query.trim().toLowerCase();
-  if (!q) return SEARCH_ITEMS;
-  return SEARCH_ITEMS.filter((item) =>
+  const allowedItems = SEARCH_ITEMS.filter((item) => hasRouteAccess(role, item.path));
+  if (!q) return allowedItems;
+  return allowedItems.filter((item) =>
     item.label.toLowerCase().includes(q) || item.keywords.toLowerCase().includes(q)
   );
 };
@@ -39,7 +46,6 @@ const SEARCH_ITEMS = [
   { label: 'Reportes', path: '/reports', keywords: 'reportes informes datos' },
   { label: 'Flujos', path: '/flow-manager', keywords: 'flujos bots chatbot automatizacion flow' },
   { label: 'Plantillas', path: '/message-templates', keywords: 'plantillas mensajes templates' },
-  { label: 'Reglas de Asignación', path: '/assignment-rules', keywords: 'reglas asignacion agentes' },
   { label: 'Horarios de Atención', path: '/business-hours', keywords: 'horarios atencion disponibilidad' },
   { label: 'Knowledge Bases', path: '/knowledge-bases', keywords: 'knowledge bases conocimiento' },
   { label: 'Atención', path: '/support', keywords: 'soporte atencion central' },
@@ -79,19 +85,22 @@ const SEARCH_ITEMS = [
 
 export const Header = ({ onMenuClick }: HeaderProps) => {
   const { theme, toggleTheme } = useTheme();
-  const { user, logout, activeProfile, clearProfile, organizationId, switchOrganization } = useAuth();
+  const { user, logout, activeProfile, clearProfile, organizationId, primaryOrganizationId, switchOrganization } = useAuth();
+  const role = user?.role || 'empresa';
+  const canManageWorkspace = hasRouteAccess(role, '/connections');
   const { connections } = useConnections();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isQuickActionsOpen, setIsQuickActionsOpen] = useState(false);
   const [isSocialOpen, setIsSocialOpen] = useState(false);
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
+  const [organizations, setOrganizations] = useState<OrganizationOption[]>([]);
+  const [loadingOrganizations, setLoadingOrganizations] = useState(false);
+  const [organizationError, setOrganizationError] = useState<string | null>(null);
+  const [switchingOrganizationId, setSwitchingOrganizationId] = useState<string | null>(null);
   const [customizeTab, setCustomizeTab] = useState('accent');
   const [openSections, setOpenSections] = useState<Set<string>>(new Set(['Pagos', 'layout']));
   const toggleSection = (key: string) => setOpenSections(prev => { const next = new Set(prev); next.has(key) ? next.delete(key) : next.add(key); return next; });
-  const [isHelpOpen, setIsHelpOpen] = useState(false);
-  const location = useLocation();
   const {
     accentColor, setAccentColor,
     customAccentHex, setCustomAccentHex,
@@ -104,6 +113,40 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
     statusColors, setStatusColor,
   } = useCustomization();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!isProfileOpen) return;
+    let cancelled = false;
+    setLoadingOrganizations(true);
+    setOrganizationError(null);
+
+    void getOrganizations()
+      .then((data) => {
+        if (!cancelled) setOrganizations(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setOrganizationError('No se pudieron cargar tus tiendas.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingOrganizations(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [isProfileOpen]);
+
+  const handleOrganizationSwitch = async (nextOrganizationId: string) => {
+    setSwitchingOrganizationId(nextOrganizationId);
+    setOrganizationError(null);
+    try {
+      await switchOrganization(nextOrganizationId);
+      setIsProfileOpen(false);
+      navigate('/');
+    } catch {
+      setOrganizationError('No se pudo cambiar de tienda. Inténtalo de nuevo.');
+    } finally {
+      setSwitchingOrganizationId(null);
+    }
+  };
 
   const platformIcons: Record<string, any> = {
     whatsapp: FaWhatsapp,
@@ -129,53 +172,6 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
     tiktok: 'text-slate-900 dark:text-white',
   };
 
-  const quickActions = [
-    { icon: Bot, label: 'Crear Flujo', path: '/flow-manager' },
-    { icon: Tag, label: 'Crear Promoción', path: '/promotions' },
-    { icon: Megaphone, label: 'Crear Campaña', path: '/campaigns' },
-    { icon: BookOpen, label: 'Crear Catálogo', path: '/catalogs' },
-    { icon: FileText, label: 'Crear Plantilla', path: '/message-templates' },
-  ];
-
-  const helpContent = useMemo(() => {
-    const path = location.pathname;
-    if (path === '/' || path === '/dashboard') return { title: 'Dashboard', description: 'Resumen general de tu negocio con métricas clave, actividad reciente y gráficos de rendimiento.' };
-    if (path.startsWith('/clients')) return { title: 'Clientes', description: 'Gestiona tu base de clientes: crea, edita, importa y organiza contactos. Visualiza el historial de interacciones.' };
-    if (path.startsWith('/conversations')) return { title: 'Conversaciones', description: 'Bandeja unificada de conversaciones. Atiende chats de WhatsApp, Telegram, Instagram, Facebook y TikTok en un solo lugar.' };
-    if (path.startsWith('/catalogs')) return { title: 'Catálogos', description: 'Crea y administra catálogos de productos o servicios para compartir con tus clientes.' };
-    if (path.startsWith('/leads')) return { title: 'Todos los leads', description: 'Consulta, filtra y da seguimiento a todos los leads y oportunidades de tu negocio.' };
-    if (path.startsWith('/analytics')) return { title: 'Analíticas', description: 'Métricas e indicadores de rendimiento. Analiza el desempeño de tus canales de atención.' };
-    if (path.startsWith('/reports')) return { title: 'Reportes', description: 'Genera reportes personalizados con datos de ventas, clientes y atención.' };
-    if (path.startsWith('/flow-manager') || path.startsWith('/flows')) return { title: 'Constructor de Bots', description: 'Diseña flujos de conversación automatizados con un editor visual. Crea chatbots sin código.' };
-    if (path.startsWith('/message-templates')) return { title: 'Plantillas', description: 'Crea y gestiona plantillas de mensajes para respuestas rápidas y campañas.' };
-    if (path.startsWith('/assignment-rules')) return { title: 'Reglas de Asignación', description: 'Configura reglas para asignar conversaciones a agentes según criterios como carga de trabajo o especialidad.' };
-    if (path.startsWith('/business-hours')) return { title: 'Horarios de Atención', description: 'Define los horarios laborales y reglas de disponibilidad para la atención al cliente.' };
-    if (path.startsWith('/support')) return { title: 'Atención al Cliente', description: 'Central de atención: gestiona agentes, base de conocimiento y herramientas de soporte.' };
-    if (path.startsWith('/agents')) return { title: 'Agentes', description: 'Administra los agentes de soporte, sus roles y disponibilidad.' };
-    if (path.startsWith('/knowledge-base')) return { title: 'Base de Conocimiento', description: 'Crea artículos y guías de ayuda para respuestas rápidas y auto-servicio.' };
-    if (path.startsWith('/email')) return { title: 'Correo', description: 'Bandeja de correo electrónico integrada. Gestiona emails desde la plataforma.' };
-    if (path.startsWith('/calendar')) return { title: 'Calendario', description: 'Calendario compartido para agendar citas, eventos y tareas del equipo.' };
-    if (path.startsWith('/orders')) return { title: 'Pedidos', description: 'Gestiona los pedidos recibidos: estado, seguimiento y historial.' };
-    if (path.startsWith('/promotions')) return { title: 'Promociones', description: 'Crea y administra campañas promocionales y descuentos.' };
-    if (path.startsWith('/campaigns')) return { title: 'Campañas', description: 'Sube un Excel con contactos y envía mensajes personalizados por WhatsApp de forma automatizada.' };
-    if (path.startsWith('/pipeline')) return { title: 'Embudo de ventas', description: 'Organiza oportunidades por etapa y sigue el avance de tu embudo comercial.' };
-    if (path.startsWith('/crm')) return { title: 'CRM', description: 'Visualiza y gestiona la información comercial de tus clientes.' };
-    if (path.startsWith('/notifications')) return { title: 'Notificaciones', description: 'Centro de notificaciones del sistema. Configura alertas y preferencias.' };
-    if (path.startsWith('/webhooks')) return { title: 'Webhooks / API', description: 'Configura webhooks para integrar eventos de la plataforma con sistemas externos.' };
-    if (path.startsWith('/roles-permissions')) return { title: 'Roles y Permisos', description: 'Administra roles de usuario y permisos de acceso a las diferentes secciones.' };
-    if (path.startsWith('/audit-logs')) return { title: 'Auditoría', description: 'Registro de actividades del sistema para seguimiento y cumplimiento.' };
-    if (path.startsWith('/connections') || path.startsWith('/whatsapp-qr') || path.startsWith('/telegram-config') || path.startsWith('/instagram-config') || path.startsWith('/facebook-config') || path.startsWith('/tiktok-config') || path.startsWith('/multi-whatsapp')) return { title: 'Conexiones', description: 'Conecta y administra tus canales de comunicación: WhatsApp, Telegram, Instagram, Facebook Messenger y TikTok.' };
-    if (path.startsWith('/billing')) return { title: 'Facturación', description: 'Gestiona planes de suscripción, métodos de pago y consume de la plataforma.' };
-    if (path.startsWith('/admin/organizations')) return { title: 'Organizaciones', description: 'Administración de organizaciones: crea, edita y gestiona empresas en la plataforma.' };
-    if (path.startsWith('/admin/staff')) return { title: 'Equipo', description: 'Gestiona los miembros de tu equipo, roles y permisos.' };
-    if (path.startsWith('/superadmin/companies')) return { title: 'Todas las Empresas', description: 'Panel superadmin: visualiza y administra todas las empresas registradas.' };
-    if (path.startsWith('/superadmin/business-metrics')) return { title: 'Métricas del Negocio', description: 'Métricas globales del negocio para superadministradores.' };
-    if (path.startsWith('/superadmin/system-logs')) return { title: 'Logs del Sistema', description: 'Registros técnicos del sistema para diagnóstico y monitoreo.' };
-    if (path.startsWith('/ai/providers')) return { title: 'Proveedores LLM', description: 'Configura proveedores de inteligencia artificial para funciones avanzadas.' };
-    if (path.startsWith('/settings')) return { title: 'Ajustes', description: 'Configuración general de tu cuenta y preferencias de la plataforma.' };
-    return { title: 'Ayuda', description: 'Consulta la documentación para aprender a usar la plataforma.' };
-  }, [location.pathname]);
-
   return (
     <header className="sticky top-0 z-[70] bg-[#F8FAFC] dark:bg-[#1a1a1a] transition-colors duration-300 shadow-sm">
       <div className="relative flex items-center justify-between h-14 px-6">
@@ -193,7 +189,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
           {/* Mobile search icon (icon next to menu, dropdown centered on screen) */}
           <div className="md:hidden relative">
             <button
-              onClick={() => { setIsSearchOpen(!isSearchOpen); setIsSocialOpen(false); setIsQuickActionsOpen(false); setIsProfileOpen(false); setIsHelpOpen(false); }}
+              onClick={() => { setIsSearchOpen(!isSearchOpen); setIsSocialOpen(false); setIsProfileOpen(false); }}
               className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-slate-500"
               title="Buscar"
             >
@@ -211,7 +207,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
-                        const results = getSearchResults(searchQuery);
+                        const results = getSearchResults(searchQuery, role);
                         if (results.length > 0) {
                           navigate(results[0].path);
                           setIsSearchOpen(false);
@@ -222,10 +218,10 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     className="w-full px-4 py-3 bg-transparent text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 outline-none border-b border-[#E5E7EB] dark:border-[#3a3a3a]"
                   />
                   <div className="max-h-72 overflow-y-auto py-1.5">
-                    {getSearchResults(searchQuery).length === 0 ? (
+                    {getSearchResults(searchQuery, role).length === 0 ? (
                       <div className="px-4 py-4 text-center text-xs text-slate-400">Sin resultados</div>
                     ) : (
-                      getSearchResults(searchQuery).slice(0, 8).map((item) => (
+                      getSearchResults(searchQuery, role).slice(0, 8).map((item) => (
                         <button
                           key={item.path}
                           onClick={() => { navigate(item.path); setIsSearchOpen(false); setSearchQuery(''); }}
@@ -246,7 +242,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
           {/* Desktop search */}
           <div className="hidden md:block relative">
             <button
-              onClick={() => { setIsSearchOpen(!isSearchOpen); setIsSocialOpen(false); setIsQuickActionsOpen(false); setIsProfileOpen(false); setIsHelpOpen(false); }}
+              onClick={() => { setIsSearchOpen(!isSearchOpen); setIsSocialOpen(false); setIsProfileOpen(false); }}
               className="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-lg text-sm font-medium text-slate-400 hover:text-slate-600 dark:hover:text-accent-300 hover:border-slate-300 dark:hover:border-slate-700 transition-all w-56"
             >
               <Search className="w-3.5 h-3.5 shrink-0" />
@@ -266,7 +262,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
-                        const results = getSearchResults(searchQuery);
+                        const results = getSearchResults(searchQuery, role);
                         if (results.length > 0) {
                           navigate(results[0].path);
                           setIsSearchOpen(false);
@@ -277,10 +273,10 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     className="w-full px-4 py-3 bg-transparent text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 outline-none border-b border-[#E5E7EB] dark:border-[#3a3a3a]"
                   />
                   <div className="max-h-72 overflow-y-auto py-1.5">
-                    {getSearchResults(searchQuery).length === 0 ? (
+                    {getSearchResults(searchQuery, role).length === 0 ? (
                       <div className="px-4 py-4 text-center text-xs text-slate-400">Sin resultados</div>
                     ) : (
-                      getSearchResults(searchQuery).slice(0, 8).map((item) => (
+                      getSearchResults(searchQuery, role).slice(0, 8).map((item) => (
                         <button
                           key={item.path}
                           onClick={() => { navigate(item.path); setIsSearchOpen(false); setSearchQuery(''); }}
@@ -299,10 +295,11 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
           </div>
         </div>
 
-        {/* Right: channels + actions + profile */}
+        {/* Right: channels + notifications + profile */}
         <div className="flex items-center gap-1.5">
 
           {/* Desktop channel pills */}
+          {canManageWorkspace && (
           <div className="hidden md:flex items-center gap-1 px-2 py-1 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-xl">
             {Object.keys(platformIcons).map((platform) => {
               const Icon = platformIcons[platform];
@@ -324,11 +321,13 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
               );
             })}
           </div>
+          )}
 
           {/* Mobile social dropdown */}
+          {canManageWorkspace && (
           <div className="md:hidden relative">
             <button
-              onClick={() => { setIsSocialOpen(!isSocialOpen); setIsSearchOpen(false); setIsQuickActionsOpen(false); setIsProfileOpen(false); }}
+              onClick={() => { setIsSocialOpen(!isSocialOpen); setIsSearchOpen(false); setIsProfileOpen(false); }}
               className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-slate-500"
               title="Redes"
             >
@@ -362,84 +361,22 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
               </>
             )}
           </div>
-
-          {/* Quick Actions dropdown (replaces single Create Flow button) */}
-          <div className="relative">
-            <button
-              onClick={() => { setIsQuickActionsOpen(!isQuickActionsOpen); setIsSearchOpen(false); setIsSocialOpen(false); setIsProfileOpen(false); }}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-2 bg-slate-900 dark:bg-white text-white dark:text-black text-xs font-semibold rounded-lg hover:opacity-90 transition-opacity"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Acciones
-              <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${isQuickActionsOpen ? 'rotate-180' : ''}`} />
-            </button>
-
-            {isQuickActionsOpen && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setIsQuickActionsOpen(false)} />
-                <div className="absolute right-0 top-full mt-2 w-52 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-                  <div className="p-1.5 space-y-0.5">
-                    {quickActions.map((action) => {
-                      const Icon = action.icon;
-                      return (
-                        <button
-                          key={action.path}
-                          onClick={() => { navigate(action.path); setIsQuickActionsOpen(false); }}
-                          className="w-full flex items-center gap-2 px-2.5 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl transition-colors text-left"
-                        >
-                          <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
-                            <Icon className="w-3 h-3" />
-                          </span>
-                          {action.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Help -> Consultas */}
-          <div className="relative">
-            <button
-              onClick={() => { setIsHelpOpen(!isHelpOpen); setIsSearchOpen(false); setIsSocialOpen(false); setIsQuickActionsOpen(false); setIsProfileOpen(false); }}
-              className={iconBtn}
-              title="Ayuda"
-            >
-              <HelpCircle className="w-4 h-4" />
-            </button>
-            {isHelpOpen && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setIsHelpOpen(false)} />
-                <div className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-                  <div className="p-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <HelpCircle className="w-4 h-4 text-accent-500" />
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">{helpContent.title}</h3>
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {helpContent.description}
-                    </p>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-
+          )}
 
 
           {/* Notifications (consistent with other icon buttons) */}
-          <NotificationBell />
+          {hasRouteAccess(role, '/notifications') && <NotificationBell />}
 
           {/* Profile dropdown */}
           <div className="relative">
             <button
-              onClick={() => { setIsProfileOpen(!isProfileOpen); setIsSearchOpen(false); setIsSocialOpen(false); setIsQuickActionsOpen(false); }}
+              onClick={() => { setIsProfileOpen(!isProfileOpen); setIsSearchOpen(false); setIsSocialOpen(false); }}
+              aria-label="Abrir menú de usuario"
+              aria-expanded={isProfileOpen}
               className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-lg hover:bg-white dark:hover:bg-[#242424] border border-transparent hover:border-[#E5E7EB] dark:hover:border-[#333333] transition-all"
             >
               <img
-                src={`https://ui-avatars.com/api/?name=${user?.full_name || 'Admin'}&background=random`}
+                src={`https://ui-avatars.com/api/?name=${activeProfile?.name || user?.full_name || 'Usuario'}&background=random`}
                 alt="avatar"
                 className="w-7 h-7 rounded-lg object-cover"
               />
@@ -452,7 +389,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     super_admin: 'Super Admin',
                     admin: 'Administrador',
                     empresa: 'Empresa',
-                    staff: 'Staff',
+                    staff: 'Usuario común',
                     agent: 'Agente',
                   }[user?.role || ''] || 'Usuario')}
                 </p>
@@ -467,7 +404,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                   <div className="px-4 py-4 border-b border-[#E5E7EB] dark:border-[#3a3a3a]">
                     <div className="flex items-center gap-3">
                       <img
-                        src={`https://ui-avatars.com/api/?name=${user?.full_name || 'Admin'}&background=random`}
+                        src={`https://ui-avatars.com/api/?name=${activeProfile?.name || user?.full_name || 'Usuario'}&background=random`}
                         alt="avatar"
                         className="w-10 h-10 rounded-xl object-cover"
                       />
@@ -481,15 +418,47 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                   </div>
 
                   <div className="p-2 space-y-0.5">
+                    {(organizations.length > 1 || user?.role === 'super_admin') && (
+                      <>
+                        <p className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Mis tiendas</p>
+                        {loadingOrganizations ? (
+                          <p className="px-3 py-2 text-xs text-slate-400">Cargando tiendas...</p>
+                        ) : organizations.length > 0 ? organizations.map((organization) => (
+                          <button
+                            key={organization.id}
+                            type="button"
+                            disabled={Boolean(switchingOrganizationId)}
+                            onClick={() => void handleOrganizationSwitch(organization.id)}
+                            className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 disabled:opacity-50"
+                          >
+                            <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
+                            <span className="min-w-0 flex-1 truncate">
+                              {organization.name}
+                              {organization.id === organizationId && <span className="ml-2 text-[10px] text-emerald-500">Actual</span>}
+                            </span>
+                            {switchingOrganizationId === organization.id && <span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-300 border-t-accent-500" />}
+                          </button>
+                        )) : (
+                          <p className="px-3 py-2 text-xs text-slate-400">No hay membresías de tienda.</p>
+                        )}
+                        {organizationError && <p role="alert" className="px-3 py-2 text-xs text-red-500">{organizationError}</p>}
+                        <div className="my-1 border-t border-[#E5E7EB] dark:border-[#3a3a3a]" />
+                      </>
+                    )}
                     {user?.role === 'empresa' && activeProfile && (
                       <MenuItem icon={<Users className="w-4 h-4" />} label="Cambiar Perfil" onClick={() => { clearProfile(); setIsProfileOpen(false); }} />
                     )}
-                    {user?.role === 'super_admin' && organizationId !== user.organization_id && (
-                      <MenuItem icon={<Building2 className="w-4 h-4" />} label="Volver a mi empresa" onClick={() => { switchOrganization(user.organization_id); navigate('/'); setIsProfileOpen(false); }} />
+                    {user?.role === 'super_admin' && primaryOrganizationId && primaryOrganizationId !== organizationId && (
+                      <MenuItem
+                        icon={<Building2 className="w-4 h-4" />}
+                        label={switchingOrganizationId === primaryOrganizationId ? 'Cambiando...' : 'Volver a mi empresa'}
+                        disabled={Boolean(switchingOrganizationId)}
+                        onClick={() => { void handleOrganizationSwitch(primaryOrganizationId); }}
+                      />
                     )}
                     <MenuItem icon={<User className="w-4 h-4" />} label="Mi Perfil y Ajustes" onClick={() => { navigate('/settings'); setIsProfileOpen(false); }} />
                     <MenuItem icon={theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />} label={theme === 'light' ? 'Modo Oscuro' : 'Modo Claro'} onClick={(e) => { e.stopPropagation(); toggleTheme(); }} />
-                    <MenuItem icon={<CreditCard className="w-4 h-4" />} label="Facturación" onClick={() => { navigate('/billing'); setIsProfileOpen(false); }} />
+                    {canManageWorkspace && <MenuItem icon={<CreditCard className="w-4 h-4" />} label="Facturación" onClick={() => { navigate('/billing'); setIsProfileOpen(false); }} />}
                     {(user?.role === 'admin' || user?.role === 'super_admin') && (
                       <MenuItem icon={<Palette className="w-4 h-4" />} label="Personalizar" onClick={() => { setIsCustomizeOpen(true); setIsProfileOpen(false); }} />
                     )}
@@ -890,11 +859,12 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
   );
 };
 
-function MenuItem({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: (e: any) => void }) {
+function MenuItem({ icon, label, onClick, disabled }: { icon: React.ReactNode; label: string; onClick: (e: any) => void; disabled?: boolean }) {
   return (
     <button
       onClick={onClick}
-      className="w-full flex items-center gap-3 px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl transition-colors text-left"
+      disabled={disabled}
+      className="w-full flex items-center gap-3 px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl transition-colors text-left disabled:cursor-not-allowed disabled:opacity-50"
     >
       <span className="text-slate-400">{icon}</span>
       {label}

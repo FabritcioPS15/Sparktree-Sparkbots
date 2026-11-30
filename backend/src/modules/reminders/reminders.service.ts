@@ -191,6 +191,47 @@ async function updateProgress(reminderId: string) {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function resolveActiveWhatsAppConnection(connectionId: string, organizationId: string) {
+  const { data: baileysRecord, error: baileysError } = await supabase
+    .from('whatsapp_connections')
+    .select('*')
+    .eq('id', connectionId)
+    .eq('organization_id', organizationId)
+    .eq('status', 'connected')
+    .maybeSingle();
+
+  if (baileysError) throw baileysError;
+
+  if (baileysRecord) {
+    const connection = multiWhatsAppService.getConnection(baileysRecord.id);
+    if (!connection || connection.organizationId !== organizationId || connection.status !== 'connected') {
+      throw new Error('La conexión WhatsApp no está conectada. Verifica el estado del dispositivo.');
+    }
+    return { connection, isCloudApi: false };
+  }
+
+  const { data: platformRecord, error: platformError } = await supabase
+    .from('platform_connections')
+    .select('*')
+    .eq('id', connectionId)
+    .eq('organization_id', organizationId)
+    .eq('status', 'connected')
+    .in('platform_type', ['whatsapp', 'whatsapp_cloud'])
+    .maybeSingle();
+
+  if (platformError) throw platformError;
+  if (!platformRecord) {
+    throw new Error('La conexión WhatsApp no pertenece a esta organización o no está activa');
+  }
+
+  await whatsappCloudService.initializeConnection(platformRecord);
+  const connection = whatsappCloudService.getConnection(platformRecord.id);
+  if (!connection || connection.organizationId !== organizationId || connection.status !== 'connected') {
+    throw new Error('La conexión WhatsApp no está conectada. Verifica el estado del dispositivo.');
+  }
+  return { connection, isCloudApi: true };
+}
+
 export class RemindersService {
   private activeSends: Map<string, SendState> = new Map();
 
@@ -237,6 +278,10 @@ export class RemindersService {
     metaTemplateName?: string | null;
     metaTemplateLanguage?: string | null;
   }) {
+    if (data.whatsappConnectionId) {
+      await resolveActiveWhatsAppConnection(data.whatsappConnectionId, data.organizationId);
+    }
+
     const total = data.contacts.length;
     const status = data.scheduleType === 'now' ? 'draft' : 'scheduled';
 
@@ -614,6 +659,10 @@ export class RemindersService {
   }
 
   async updateReminder(reminderId: string, organizationId: string, updates: any) {
+    if (updates.whatsapp_connection_id) {
+      await resolveActiveWhatsAppConnection(updates.whatsapp_connection_id, organizationId);
+    }
+
     const { data, error } = await supabase
       .from('reminders')
       .update({ ...updates, updated_at: new Date().toISOString() })
@@ -648,43 +697,24 @@ export class RemindersService {
     }
 
     const reminder = await this.getReminder(reminderId, organizationId);
+    if (!reminder) {
+      throw new Error('Recordatorio no encontrado');
+    }
 
     if (!reminder.whatsapp_connection_id) {
       throw new Error('El recordatorio no tiene una conexión WhatsApp asignada');
     }
 
-    // Try Baileys first
-    let connection = multiWhatsAppService.getConnection(reminder.whatsapp_connection_id);
-    let isCloudApi = false;
-
-    // If not found in Baileys, try Cloud API
-    if (!connection || connection.status !== 'connected') {
-      const { data: platformConn } = await supabase
-        .from('platform_connections')
-        .select('*')
-        .eq('id', reminder.whatsapp_connection_id)
-        .eq('status', 'connected')
-        .single();
-
-      if (platformConn) {
-        await whatsappCloudService.initializeConnection(platformConn);
-        const cloudConn = whatsappCloudService['connections'].get(platformConn.id);
-        if (cloudConn) {
-          connection = cloudConn as any;
-          isCloudApi = true;
-          console.log(`[Reminders] Using Cloud API for ${reminder.name}, phone_number_id: ${cloudConn.config?.phoneNumberId}, template: ${reminder.meta_template_name}`);
-        }
-      }
-    }
-
-    if (!connection || (connection as any).status !== 'connected') {
-      throw new Error('La conexión WhatsApp no está conectada. Verifica el estado del dispositivo.');
-    }
+    const { connection, isCloudApi } = await resolveActiveWhatsAppConnection(
+      reminder.whatsapp_connection_id,
+      organizationId
+    );
 
     await supabase
       .from('reminders')
       .update({ status: 'sending', last_sent_at: new Date().toISOString() })
-      .eq('id', reminderId);
+      .eq('id', reminderId)
+      .eq('organization_id', organizationId);
 
     const logEntry = await supabase
       .from('reminder_logs')

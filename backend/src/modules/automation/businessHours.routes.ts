@@ -3,6 +3,29 @@ import { supabase } from '../../core/config/supabase';
 
 const router = express.Router();
 
+const BUSINESS_HOURS_MUTABLE_FIELDS: Record<string, string> = {
+  day: 'day',
+  open_time: 'open_time',
+  close_time: 'close_time',
+  auto_response: 'auto_response',
+  openTime: 'open_time',
+  closeTime: 'close_time',
+  autoResponse: 'auto_response'
+};
+
+function pickMutableFields(body: unknown): Record<string, any> {
+  const values: Record<string, any> = {};
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return values;
+
+  for (const [inputField, column] of Object.entries(BUSINESS_HOURS_MUTABLE_FIELDS)) {
+    if (Object.prototype.hasOwnProperty.call(body, inputField)) {
+      const value = (body as Record<string, unknown>)[inputField];
+      if (value !== undefined) values[column] = value;
+    }
+  }
+  return values;
+}
+
 // GET /api/business-hours - Get all business hours for the org
 router.get('/', async (req, res) => {
   try {
@@ -33,16 +56,16 @@ router.post('/', async (req, res) => {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
-    const { day, openTime, closeTime, autoResponse } = req.body;
+    const values = pickMutableFields(req.body);
 
     const { data, error } = await supabase
       .from('business_hours')
       .upsert({
         organization_id: orgId,
-        day,
-        open_time: openTime,
-        close_time: closeTime,
-        auto_response: autoResponse || ''
+        day: values.day,
+        open_time: values.open_time,
+        close_time: values.close_time,
+        auto_response: values.auto_response || ''
       }, { onConflict: 'organization_id,day' })
       .select()
       .single();
@@ -66,13 +89,10 @@ router.put('/:id', async (req, res) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const { id } = req.params;
-    const updates = req.body;
-    if (updates.openTime) updates.open_time = updates.openTime;
-    if (updates.closeTime) updates.close_time = updates.closeTime;
-    if (updates.autoResponse !== undefined) updates.auto_response = updates.autoResponse;
-    if (updates.openTime) delete updates.openTime;
-    if (updates.closeTime) delete updates.closeTime;
-    if (updates.autoResponse !== undefined) delete updates.autoResponse;
+    const updates = pickMutableFields(req.body);
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'No mutable fields provided' });
+    }
 
     const { data, error } = await supabase
       .from('business_hours')

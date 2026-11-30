@@ -3,6 +3,103 @@ import { supabase } from '../../core/config/supabase';
 
 const router = express.Router();
 
+const CLIENT_MUTABLE_FIELDS = [
+  'name', 'email', 'phone', 'company', 'status', 'source', 'notes', 'assigned_to'
+] as const;
+
+const DEAL_MUTABLE_FIELDS = [
+  'client_id', 'name', 'value', 'stage', 'probability', 'expected_close_date', 'assigned_to', 'notes'
+] as const;
+
+function pickMutableFields(body: unknown, fields: readonly string[]): Record<string, any> {
+  const values: Record<string, any> = {};
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return values;
+
+  for (const field of fields) {
+    if (Object.prototype.hasOwnProperty.call(body, field)) {
+      const value = (body as Record<string, unknown>)[field];
+      if (value !== undefined) values[field] = value;
+    }
+  }
+  return values;
+}
+
+async function validateCrmReferences(
+  values: Record<string, any>,
+  orgId: string
+): Promise<'client_id' | 'assigned_to' | null> {
+  for (const field of ['client_id', 'assigned_to'] as const) {
+    if (!Object.prototype.hasOwnProperty.call(values, field)) continue;
+
+    const value = values[field];
+    if (value === null || value === '') {
+      values[field] = null;
+      continue;
+    }
+    if (typeof value !== 'string') return field;
+
+    const { data, error } = field === 'client_id'
+      ? await supabase
+        .from('crm_clients')
+        .select('id')
+        .eq('id', value)
+        .eq('organization_id', orgId)
+        .maybeSingle()
+      : await supabase
+        .from('organization_members')
+        .select('id')
+        .eq('user_id', value)
+        .eq('organization_id', orgId)
+        .eq('status', 'active')
+        .maybeSingle();
+
+    if (error) throw error;
+    if (!data) return field;
+  }
+
+  return null;
+}
+
+async function getDealsWithClients(orgId: string, includeCompany = false) {
+  const { data: deals, error } = await supabase
+    .from('crm_deals')
+    .select('*')
+    .eq('organization_id', orgId)
+    .order('created_at', { ascending: false });
+
+  if (error) return { data: null, error };
+
+  const clientIds = [...new Set<string>((deals || [])
+    .map((deal: any) => deal.client_id)
+    .filter((clientId: unknown): clientId is string => typeof clientId === 'string' && clientId.length > 0))];
+
+  let clients: any[] = [];
+  if (clientIds.length > 0) {
+    const { data, error: clientsError } = await supabase
+      .from('crm_clients')
+      .select(includeCompany ? 'id, name, email, company' : 'id, name, email')
+      .eq('organization_id', orgId)
+      .in('id', clientIds);
+
+    if (clientsError) return { data: null, error: clientsError };
+    clients = data || [];
+  }
+
+  const clientsById = new Map<string, any>();
+  for (const client of clients) {
+    const { id, ...publicClient } = client;
+    clientsById.set(id, publicClient);
+  }
+
+  return {
+    data: (deals || []).map((deal: any) => ({
+      ...deal,
+      crm_clients: deal.client_id ? clientsById.get(deal.client_id) || null : null
+    })),
+    error: null
+  };
+}
+
 // GET /api/crm/clients - Get CRM clients (bounded cap to prevent unbounded scans)
 router.get('/clients', async (req, res) => {
   try {
@@ -37,20 +134,24 @@ router.post('/clients', async (req, res) => {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
-    const { name, email, phone, company, status, source, notes, assigned_to } = req.body;
+    const values = pickMutableFields(req.body, CLIENT_MUTABLE_FIELDS);
+    const invalidReference = await validateCrmReferences(values, orgId);
+    if (invalidReference) {
+      return res.status(400).json({ error: `Invalid ${invalidReference} for the active organization` });
+    }
 
     const { data, error } = await supabase
       .from('crm_clients')
       .insert({
         organization_id: orgId,
-        name,
-        email,
-        phone,
-        company,
-        status: status || 'lead',
-        source: source || 'manual',
-        notes,
-        assigned_to
+        name: values.name,
+        email: values.email,
+        phone: values.phone,
+        company: values.company,
+        status: values.status || 'lead',
+        source: values.source || 'manual',
+        notes: values.notes,
+        assigned_to: values.assigned_to
       })
       .select()
       .single();
@@ -74,7 +175,15 @@ router.put('/clients/:id', async (req, res) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const { id } = req.params;
-    const updates = req.body;
+    const updates = pickMutableFields(req.body, CLIENT_MUTABLE_FIELDS);
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'No mutable fields provided' });
+    }
+
+    const invalidReference = await validateCrmReferences(updates, orgId);
+    if (invalidReference) {
+      return res.status(400).json({ error: `Invalid ${invalidReference} for the active organization` });
+    }
 
     const { data, error } = await supabase
       .from('crm_clients')
@@ -128,11 +237,7 @@ router.get('/deals', async (req, res) => {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
-    const { data, error } = await supabase
-      .from('crm_deals')
-      .select('*, crm_clients(name, email)')
-      .eq('organization_id', orgId)
-      .order('created_at', { ascending: false });
+    const { data, error } = await getDealsWithClients(orgId);
 
     if (error) {
       console.error('Error fetching deals:', error);
@@ -152,20 +257,24 @@ router.post('/deals', async (req, res) => {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
-    const { client_id, name, value, stage, probability, expected_close_date, assigned_to, notes } = req.body;
+    const values = pickMutableFields(req.body, DEAL_MUTABLE_FIELDS);
+    const invalidReference = await validateCrmReferences(values, orgId);
+    if (invalidReference) {
+      return res.status(400).json({ error: `Invalid ${invalidReference} for the active organization` });
+    }
 
     const { data, error } = await supabase
       .from('crm_deals')
       .insert({
         organization_id: orgId,
-        client_id,
-        name,
-        value: value || 0,
-        stage: stage || 'prospecting',
-        probability: probability || 10,
-        expected_close_date,
-        assigned_to,
-        notes
+        client_id: values.client_id,
+        name: values.name,
+        value: values.value || 0,
+        stage: values.stage || 'prospecting',
+        probability: values.probability || 10,
+        expected_close_date: values.expected_close_date,
+        assigned_to: values.assigned_to,
+        notes: values.notes
       })
       .select()
       .single();
@@ -189,7 +298,15 @@ router.put('/deals/:id', async (req, res) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const { id } = req.params;
-    const updates = req.body;
+    const updates = pickMutableFields(req.body, DEAL_MUTABLE_FIELDS);
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'No mutable fields provided' });
+    }
+
+    const invalidReference = await validateCrmReferences(updates, orgId);
+    if (invalidReference) {
+      return res.status(400).json({ error: `Invalid ${invalidReference} for the active organization` });
+    }
 
     const { data, error } = await supabase
       .from('crm_deals')
@@ -244,11 +361,7 @@ router.get('/pipeline', async (req, res) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     // Get all deals grouped by stage
-    const { data: deals, error } = await supabase
-      .from('crm_deals')
-      .select('*, crm_clients(name, email, company)')
-      .eq('organization_id', orgId)
-      .order('created_at', { ascending: false });
+    const { data: deals, error } = await getDealsWithClients(orgId, true);
 
     if (error) {
       console.error('Error fetching pipeline:', error);

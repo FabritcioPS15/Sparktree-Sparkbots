@@ -11,6 +11,36 @@ export const AUTH_HOME_BY_ROLE: Record<string, string> = {
   agent: '/conversations',
 };
 
+export const ROLE_ALLOWED_PREFIXES: Record<string, string[]> = {
+  super_admin: ['*'],
+  admin: ['*'],
+  empresa: ['*'],
+  staff: ['/', '/conversations', '/email', '/calendar', '/clients', '/leads', '/support', '/agents', '/knowledge-base', '/notifications', '/settings'],
+  agent: ['/conversations', '/clients', '/knowledge-base', '/notifications', '/settings'],
+};
+
+export const ROLE_FALLBACK: Record<string, string> = {
+  agent: '/conversations',
+  staff: '/',
+  admin: '/',
+  empresa: '/',
+  super_admin: '/superadmin/companies',
+};
+
+export const hasRouteAccess = (role: string, pathname: string): boolean => {
+  const prefixes = ROLE_ALLOWED_PREFIXES[role] || [];
+  if (prefixes.includes('*')) {
+    return role === 'admin' ? !pathname.startsWith('/superadmin') : true;
+  }
+  if (pathname === '/') return prefixes.includes('/');
+  const pathSegments = pathname.split('/').filter(Boolean);
+  return prefixes.some((prefix) => {
+    const prefixSegments = prefix.split('/').filter(Boolean);
+    if (prefixSegments.length === 0) return false;
+    return prefixSegments.every((segment, index) => pathSegments[index] === segment);
+  });
+};
+
 export const REMEMBER_EMAIL_KEY = 'sparkbot:remember-email';
 
 export const AuthLogoMark = ({ className }: { className?: string }) => (
