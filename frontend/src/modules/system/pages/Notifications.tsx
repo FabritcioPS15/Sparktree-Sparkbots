@@ -5,7 +5,6 @@ import {
   ChevronLeft, ChevronRight, ListFilter, Info, AlertTriangle,
   CheckCircle2, XCircle, Send, Users, Link2, Clock3,
 } from 'lucide-react';
-import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
 import { PageContainer } from '../../../components/layout/PageContainer';
@@ -431,32 +430,6 @@ export const Notifications = () => {
 
   return (
     <PageContainer>
-      <PageHeader
-        title="Centro de notificaciones"
-        description="Revisa tus alertas recientes y todo el historial"
-        icon={Bell}
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            <CountBadge count={notifications.length} label="Total" />
-            {canManageNotifications && (
-              <HeaderButton
-                variant="primary"
-                icon={<Send className="h-4 w-4" />}
-                onClick={() => setPublishOpen(true)}
-              >
-                Publicar notificación
-              </HeaderButton>
-            )}
-            <HeaderButton
-              icon={<CheckCheck className="h-4 w-4" />}
-              onClick={markAllAsRead}
-              disabled={unreadCount === 0}
-            >
-              Marcar todas leídas
-            </HeaderButton>
-            <HeaderButton
-              variant="ghost"
-              icon={<Trash2 className="h-4 w-4 text-rose-500" />}
               onClick={() => setDeleteTarget('all')}
               disabled={notifications.length === 0}
             >

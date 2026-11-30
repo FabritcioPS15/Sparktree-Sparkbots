@@ -1,29 +1,34 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Settings as SettingsIcon, Save, CheckCircle, User, Building2, MessageSquare, Mail,
   CreditCard, Users, ShieldCheck, Shield, Brain, BookOpen, PlugZap, ArrowRight,
-  ExternalLink, Plus, Trash2, Clock, LogOut,
+  ExternalLink, Plus, Trash2, Clock, LogOut, ShieldAlert, Lock, History,
 } from 'lucide-react';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } from 'react-icons/fa';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useConnections } from '../../../contexts/ConnectionsContext';
-import { PageHeader } from '../../../components/layout/PageHeader';
-import { PageBody } from '../../../components/layout/PageBody';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { LIST_HEADER, LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
+import { PageBody } from '../../../components/layout/PageBody';
 import {
   getKnowledgeBases, getSubscription, recoverPassword,
 } from '../../../services/api';
 import { WorkspaceBranding } from '../components/WorkspaceBranding';
 import { TeamManagement } from '../components/TeamManagement';
+import { Loader } from '../../../components/ui/Loader';
 import type { PlatformType } from '../../../contexts/ConnectionsContext';
+
+const Organizations = lazy(() => import('../../crm/pages/Organizations').then((m) => ({ default: m.Organizations })));
+const RolesPermissions = lazy(() => import('../../system/pages/RolesPermissions').then((m) => ({ default: m.RolesPermissions })));
+const AuditLogs = lazy(() => import('../../system/pages/AuditLogs').then((m) => ({ default: m.AuditLogs })));
 
 type SectionId =
   | 'profile' | 'workspace' | 'chat' | 'email' | 'billing' | 'users' | 'business-hours'
-  | 'security-profile' | 'security-workspace' | 'ai' | 'knowledge' | 'integrations';
+  | 'security-profile' | 'security-workspace' | 'ai' | 'knowledge' | 'integrations'
+  | 'organizations' | 'roles-permissions' | 'audit-logs';
 
 interface NavItem {
   id: SectionId;
@@ -68,6 +73,14 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Integraciones y canales',
     items: [{ id: 'integrations', label: 'Centro de integraciones', icon: PlugZap, roles: WORKSPACE_ROLES }],
+  },
+  {
+    label: 'Administración',
+    items: [
+      { id: 'organizations', label: 'Organizaciones', icon: ShieldAlert, roles: WORKSPACE_ROLES },
+      { id: 'roles-permissions', label: 'Roles y Permisos', icon: Lock, roles: WORKSPACE_ROLES },
+      { id: 'audit-logs', label: 'Auditoría', icon: History, roles: WORKSPACE_ROLES },
+    ],
   },
 ];
 
@@ -754,19 +767,15 @@ export const Settings = () => {
       case 'ai': return <AISection />;
       case 'knowledge': return <KnowledgeSection />;
       case 'integrations': return <IntegrationsSection />;
+      case 'organizations': return <Suspense fallback={<Loader />}><Organizations embedded /></Suspense>;
+      case 'roles-permissions': return <Suspense fallback={<Loader />}><RolesPermissions embedded /></Suspense>;
+      case 'audit-logs': return <Suspense fallback={<Loader />}><AuditLogs embedded /></Suspense>;
       default: return <ProfileSection user={user} />;
     }
   };
 
   return (
     <div className="h-full flex flex-col animate-in fade-in duration-500">
-      <PageHeader
-        title="Configuración"
-        highlight="Ajustes"
-        description={canManageWorkspace ? 'Perfil, espacio de trabajo, seguridad, IA e integraciones en un solo lugar.' : 'Tu perfil y las opciones de seguridad de tu cuenta.'}
-        icon={SettingsIcon}
-      />
-
       <PageBody>
         <div className="grid grid-cols-1 lg:grid-cols-[254px_minmax(0,1fr)] gap-4 lg:gap-6 items-start">
           <aside className="hidden lg:block sticky top-0 bg-white dark:bg-dark-card/60 rounded-2xl border border-gray-100 dark:border-white/5 shadow-sm p-2">

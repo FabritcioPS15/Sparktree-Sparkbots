@@ -6,10 +6,10 @@ import { useNotifications as useNotificationContext } from '../../contexts/Notif
 import {
   LayoutDashboard, Users, MessageSquare, BarChart3,
   TrendingUp, Share2, Plug, Store,
-  ChevronLeft, ChevronRight, ShieldAlert, ChevronDown,
+  ChevronLeft, ChevronRight, ChevronDown,
   ShoppingBag, Tag, MessageSquareText, UserCheck,
   Bot, Bell, Webhook,
-  Activity, Lock, History, Globe, DollarSign,
+  Activity, Globe, DollarSign,
   Mail, Calendar as CalendarIcon, Plus, Minus,
   FileText, Megaphone, Cloud, Settings, HelpCircle,
   PanelLeftClose, PanelLeftOpen, Kanban, Goal
@@ -49,6 +49,7 @@ const sidebarGroups: SidebarGroup[] = [
       { icon: MessageSquare, label: 'Conversaciones', path: '/conversations' },
       { icon: Mail, label: 'Correo', path: '/email' },
       { icon: CalendarIcon, label: 'Calendario', path: '/calendar' },
+      { icon: BarChart3, label: 'Analíticas', path: '/analytics' },
     ]
   },
   {
@@ -121,17 +122,6 @@ const sidebarGroups: SidebarGroup[] = [
     ]
   },
   {
-    id: 'admin',
-    name: 'Administración',
-    icon: ShieldAlert,
-    items: [
-      { icon: ShieldAlert, label: 'Organizaciones', path: '/admin/organizations' },
-      { icon: Lock, label: 'Roles y Permisos', path: '/roles-permissions' },
-      { icon: History, label: 'Auditoría', path: '/audit-logs' },
-      { icon: BarChart3, label: 'Analíticas', path: '/analytics' },
-    ]
-  },
-  {
     id: 'superadmin',
     name: 'Super Admin',
     icon: Globe,
@@ -157,7 +147,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
   const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set(['/connections', '/whatsapp-qr']));
 
   // Estado para los grupos abiertos (acordeón)
-  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set(['principal', 'pipelines', 'crm', 'sales', 'automation', 'channels', 'admin', 'superadmin']));
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set(['principal', 'pipelines', 'crm', 'sales', 'automation', 'channels', 'superadmin']));
 
   // Filtrar grupos e ítems visibles según el rol del usuario
   const getVisibleGroups = (): SidebarGroup[] => {
@@ -558,7 +548,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
                                 const SubIcon = sub.icon;
                                 const subHasItems = !!sub.subItems?.length;
                                 const isSubExpanded = expandedItems.has(sub.path);
-                                const isSubActive = location.pathname === sub.path;
+                                const isSubActive = location.pathname === sub.path || Boolean(sub.subItems?.some(n => location.pathname === n.path));
 
                                 if (subHasItems) {
                                   return (
@@ -749,6 +739,93 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
             {activeCollapsedGroup.items.map(item => {
               const Icon = item.icon;
               const isActive = isPathOrChildActive(item);
+              const hasSubItems = !!item.subItems?.length;
+              const isExpanded = expandedItems.has(item.path);
+
+              if (hasSubItems) {
+                return (
+                  <div key={item.path} className="space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleExpanded(item.path)}
+                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${isActive
+                        ? 'bg-accent-500/10 font-semibold text-accent-600 dark:text-accent-300'
+                        : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                        }`}
+                    >
+                      <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-accent-500' : 'text-slate-400'}`} />
+                      <span className="flex-1 truncate text-left">{item.label}</span>
+                      <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {isExpanded && (
+                      <div className="ml-4 space-y-0.5 border-l border-slate-200 pl-2.5 dark:border-white/10">
+                        {item.subItems?.map(sub => {
+                          const SubIcon = sub.icon;
+                          const subHasItems = !!sub.subItems?.length;
+                          const isSubExpanded = expandedItems.has(sub.path);
+                          const isSubActive = location.pathname === sub.path || Boolean(sub.subItems?.some(n => location.pathname === n.path));
+
+                          if (subHasItems) {
+                            return (
+                              <div key={sub.path} className="space-y-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleExpanded(sub.path)}
+                                  className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors ${isSubActive
+                                    ? 'bg-accent-500/10 font-semibold text-accent-600 dark:text-accent-300'
+                                    : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                                    }`}
+                                >
+                                  {SubIcon && <SubIcon className="h-3.5 w-3.5 shrink-0 opacity-75" />}
+                                  <span className="flex-1 truncate text-left">{sub.label}</span>
+                                  <ChevronDown className={`h-3 w-3 shrink-0 text-slate-400 transition-transform duration-200 ${isSubExpanded ? 'rotate-180' : ''}`} />
+                                </button>
+
+                                {isSubExpanded && (
+                                  <div className="ml-3.5 space-y-0.5 border-l border-slate-200 pl-2.5 dark:border-white/10">
+                                    {sub.subItems?.map(nested => {
+                                      const isNestedActive = location.pathname === nested.path;
+                                      return (
+                                        <Link
+                                          key={nested.path}
+                                          to={nested.path}
+                                          onClick={() => setCollapsedMenu(null)}
+                                          className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors ${isNestedActive
+                                            ? 'bg-accent-500/10 font-semibold text-accent-600 dark:text-accent-300'
+                                            : 'font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white'
+                                            }`}
+                                        >
+                                          <span className="truncate">{nested.label}</span>
+                                        </Link>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <Link
+                              key={sub.path}
+                              to={sub.path}
+                              onClick={() => setCollapsedMenu(null)}
+                              className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors ${isSubActive
+                                ? 'bg-accent-500/10 font-semibold text-accent-600 dark:text-accent-300'
+                                : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                                }`}
+                            >
+                              {SubIcon && <SubIcon className="h-3.5 w-3.5 shrink-0 opacity-75" />}
+                              <span className="truncate">{sub.label}</span>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
 
               return (
                 <Link

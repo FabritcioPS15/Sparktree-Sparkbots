@@ -28,7 +28,7 @@ const MOCK_ORGS = [
 type SortField = 'name' | 'plan' | 'usageTime';
 type SortOrder = 'asc' | 'desc';
 
-export const Organizations = () => {
+export const Organizations = ({ embedded = false }: { embedded?: boolean }) => {
   const [orgs, setOrgs] = useState<any[]>(MOCK_ORGS);
   const [loading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -173,31 +173,46 @@ export const Organizations = () => {
 
   if (loading) return <PageLoader sectionName="Organizaciones" />;
 
+  const orgActions = (
+    <div className="flex items-center gap-3">
+      <HeaderButton
+        variant="ghost"
+        onClick={() => setShowPlansInfo(true)}
+        icon={<Info className="w-4 h-4" />}
+      >
+      </HeaderButton>
+      <CountBadge count={orgs.length} />
+      <HeaderButton variant="secondary" onClick={() => setIsModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
+        Nueva Empresa
+      </HeaderButton>
+    </div>
+  );
+
+  const Wrapper = embedded ? ({ children }: { children: React.ReactNode }) => <div className="space-y-4">{children}</div> : PageContainer;
+  const BodyWrapper = embedded ? ({ children }: { children: React.ReactNode }) => <>{children}</> : PageBody;
+
   return (
     <>
-      <PageContainer>
-        <PageHeader
-          title="Gestión de"
-          highlight="Empresas"
-          description="Administra el ecosistema de tenantes."
-          icon={Building2}
-          action={
-            <div className="flex items-center gap-3">
-              <HeaderButton
-                variant="ghost"
-                onClick={() => setShowPlansInfo(true)}
-                icon={<Info className="w-4 h-4" />}
-              >
-              </HeaderButton>
-              <CountBadge count={orgs.length} />
-              <HeaderButton variant="secondary" onClick={() => setIsModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
-                Nueva Empresa
-              </HeaderButton>
+      <Wrapper>
+        {!embedded ? (
+          <PageHeader
+            title="Gestión de"
+            highlight="Empresas"
+            description="Administra el ecosistema de tenantes."
+            icon={Building2}
+            action={orgActions}
+          />
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base md:text-lg font-bold text-slate-900 dark:text-white">Organizaciones</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Administra el ecosistema de empresas.</p>
             </div>
-          }
-        />
+            {orgActions}
+          </div>
+        )}
 
-        <PageBody>
+        <BodyWrapper>
           <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
           {/* ── Barra de filtros unificada ── */}
             <div className="flex flex-col sm:flex-row gap-3 mb-4">
@@ -285,7 +300,7 @@ export const Organizations = () => {
               </>
             )}
           </div>
-        </PageBody>
+        </BodyWrapper>
 
         {/* Modal Reusable Structure */}
         {(isModalOpen || editingOrg) && (
@@ -410,7 +425,7 @@ export const Organizations = () => {
             ))}
           </div>
         </Modal>
-      </PageContainer>
+      </Wrapper>
 
       <ConfirmDialog
         open={!!deleteTarget}

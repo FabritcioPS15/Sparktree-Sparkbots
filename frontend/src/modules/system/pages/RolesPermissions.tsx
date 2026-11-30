@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Plus, Edit, Trash2, ShieldCheck, Copy, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
@@ -33,7 +33,7 @@ const mockRoles: Role[] = [
   { id: 'ROLE-003', name: 'Supervisor', description: 'Acceso a reportes y gestión de equipo', permissions: ['reports.read', 'team.manage'], users: 1, status: 'active' },
 ];
 
-export const RolesPermissions = () => {
+export const RolesPermissions = ({ embedded = false }: { embedded?: boolean }) => {
   const { addNotification } = useNotifications();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
@@ -65,21 +65,36 @@ export const RolesPermissions = () => {
     (filterStatus === 'all' || r.status === filterStatus)
   );
 
+  const roleActions = (
+    <div className="flex items-center gap-3">
+      <CountBadge count={mockRoles.length} />
+      <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
+        Nuevo Rol
+      </HeaderButton>
+    </div>
+  );
+
+  const Wrapper = embedded ? ({ children }: { children: ReactNode }) => <div className="space-y-4">{children}</div> : PageContainer;
+  const BodyWrapper = embedded ? ({ children }: { children: ReactNode }) => <>{children}</> : PageBody;
+
   return (
-    <PageContainer>
-      <PageHeader
-        title="Roles y Permisos"
-        description="Granularidad de permisos dentro del equipo"
-        action={
-          <div className="flex items-center gap-3">
-            <CountBadge count={mockRoles.length} />
-            <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
-              Nuevo Rol
-            </HeaderButton>
+    <Wrapper>
+      {!embedded ? (
+        <PageHeader
+          title="Roles y Permisos"
+          description="Granularidad de permisos dentro del equipo"
+          action={roleActions}
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base md:text-lg font-bold text-slate-900 dark:text-white">Roles y Permisos</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Granularidad de permisos dentro del equipo.</p>
           </div>
-        }
-      />
-      <PageBody>
+          {roleActions}
+        </div>
+      )}
+      <BodyWrapper>
         <TableCard>
           <div className="flex flex-col lg:flex-row gap-4 mb-4">
             <SearchBar
@@ -130,7 +145,7 @@ export const RolesPermissions = () => {
             />
           )}
         </TableCard>
-      </PageBody>
+      </BodyWrapper>
 
       <ConfirmDialog
         open={deleteTarget !== null}
@@ -153,6 +168,6 @@ export const RolesPermissions = () => {
           <button type="submit" className="w-full py-3.5 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:from-accent-600 hover:to-accent-700 transition-all shadow-md">Crear Rol</button>
         </form>
       </Modal>
-    </PageContainer>
+    </Wrapper>
   );
 };

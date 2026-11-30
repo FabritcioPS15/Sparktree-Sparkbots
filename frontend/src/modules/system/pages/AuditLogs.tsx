@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { Activity, RefreshCw, ListFilter, PlusCircle, Pencil, Trash2, LogIn, UserPlus, UserMinus, ArrowRightLeft, Bot, Download, MoreHorizontal } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
@@ -75,7 +75,7 @@ const formatTimestamp = (ts: string) => {
   });
 };
 
-export const AuditLogs = () => {
+export const AuditLogs = ({ embedded = false }: { embedded?: boolean }) => {
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -126,13 +126,23 @@ export const AuditLogs = () => {
     { key: 'ip', header: 'IP' },
   ];
 
+  const Wrapper = embedded ? ({ children }: { children: ReactNode }) => <div className="space-y-4">{children}</div> : PageContainer;
+  const BodyWrapper = embedded ? ({ children }: { children: ReactNode }) => <>{children}</> : PageBody;
+
   return (
-    <PageContainer>
-      <PageHeader
-        title="Auditoría"
-        description="Logs de acciones por usuario/empresa"
-      />
-      <PageBody>
+    <Wrapper>
+      {!embedded ? (
+        <PageHeader
+          title="Auditoría"
+          description="Logs de acciones por usuario/empresa"
+        />
+      ) : (
+        <div>
+          <h2 className="text-base md:text-lg font-bold text-slate-900 dark:text-white">Auditoría</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Logs de acciones por usuario/empresa.</p>
+        </div>
+      )}
+      <BodyWrapper>
         <TableCard>
           <div className="flex flex-col sm:flex-row gap-3 mb-4">
             <div className="flex-1">
@@ -201,7 +211,7 @@ export const AuditLogs = () => {
             />
           )}
         </TableCard>
-      </PageBody>
-    </PageContainer>
+      </BodyWrapper>
+    </Wrapper>
   );
 };
