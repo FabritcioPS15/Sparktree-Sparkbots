@@ -51,6 +51,13 @@ interface NotificationContextType {
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
 const MAX_STORED_NOTIFICATIONS = 500;
 
+// El NotificationProvider vive fuera del <Router>, así que el navigate se
+// registra desde un componente interno (NotificationBell) vía este holder.
+let desktopNavigate: ((path: string) => void) | null = null;
+export const registerDesktopNavigate = (fn: (path: string) => void) => {
+  desktopNavigate = fn;
+};
+
 const loadNotifications = (storageKey: string): Notification[] => {
   try {
     const stored = localStorage.getItem(storageKey);
@@ -134,6 +141,8 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
   const skipNextPersist = useRef(false);
   const { user, organizationId } = useAuth();
   const { notify } = useReapopNotifications();
+  const permissionRequestedRef = useRef(false);
+  const seenServerNotificationIdsRef = useRef<Set<string> | null>(null);
   const storageKey = user
     ? `sparkbot_notifications:${user.id}:${organizationId || user.organization_id || 'global'}`
     : null;
@@ -143,25 +152,82 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
     setNotifications(next);
   }, []);
 
+  // Notificaciones de escritorio (Notification API del navegador)
+  const fireDesktopNotification = useCallback((notification: Pick<Notification, 'id' | 'dedupeKey' | 'type' | 'title' | 'message' | 'action'>) => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+    try {
+      const desktop = new Notification(notification.title, {
+        body: notification.message,
+        icon: '/brand/sparktree-symbol.png',
+        tag: notification.dedupeKey || notification.id,
+      });
+      desktop.onclick = () => {
+        window.focus();
+        if (notification.action?.path) {
+          if (desktopNavigate) desktopNavigate(notification.action.path);
+          else window.location.assign(notification.action.path);
+        }
+        desktop.close();
+      };
+    } catch (error) {
+      console.error('No se pudo mostrar la notificación de escritorio:', error);
+    }
+  }, []);
+
+  // Pedir permiso de notificaciones con el primer gesto del usuario
+  useEffect(() => {
+    if (!user || permissionRequestedRef.current || typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'default') return;
+
+    const askPermission = () => {
+      permissionRequestedRef.current = true;
+      void Notification.requestPermission().catch(() => {});
+    };
+    window.addEventListener('pointerdown', askPermission, { once: true });
+    window.addEventListener('keydown', askPermission, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', askPermission);
+      window.removeEventListener('keydown', askPermission);
+    };
+  }, [user]);
+
   const syncNotifications = useCallback(async () => {
     if (!storageKey) return;
     try {
       const response = await getNotifications({ limit: 200 });
       const serverNotifications = Array.isArray(response) ? response.map(mapServerNotification) : [];
+
+      // Notificar en escritorio solo las persistidas nuevas no leídas.
+      // La primera sincronización solo registra los IDs para no spamear el historial.
+      if (seenServerNotificationIdsRef.current === null) {
+        seenServerNotificationIdsRef.current = new Set(serverNotifications.map((n) => n.id));
+      } else {
+        for (const notification of serverNotifications) {
+          if (!seenServerNotificationIdsRef.current.has(notification.id)) {
+            seenServerNotificationIdsRef.current.add(notification.id);
+            if (!notification.read) fireDesktopNotification(notification);
+          }
+        }
+      }
+
       replaceNotifications(mergeNotifications(serverNotifications, notificationsRef.current.filter((notification) => !notification.persisted)));
     } catch (error) {
       console.error('No se pudieron sincronizar las notificaciones:', error);
     }
-  }, [replaceNotifications, storageKey]);
+  }, [replaceNotifications, storageKey, fireDesktopNotification]);
 
   useEffect(() => {
     if (!storageKey) {
       notificationsRef.current = [];
       loadedStorageKey.current = null;
       skipNextPersist.current = true;
+      seenServerNotificationIdsRef.current = null;
       setNotifications([]);
       return;
     }
+
+    seenServerNotificationIdsRef.current = null;
 
     const stored = loadNotifications(storageKey);
     notificationsRef.current = stored;
@@ -222,6 +288,11 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
         onClick: () => { window.location.href = notification.action!.path; },
       }] : [],
     });
+
+    // Las de tipo 'success' son confirmaciones de acciones propias: no van al escritorio.
+    if (notification.type !== 'success') {
+      fireDesktopNotification(newNotification);
+    }
   };
 
   const setReadState = (id: string, read: boolean) => {
@@ -398,6 +469,12 @@ export const NotificationBell: React.FC = () => {
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
+
+  // Registrar navigate para que las notificaciones de escritorio puedan navegar
+  // (este componente sí está dentro del <Router>).
+  useEffect(() => {
+    registerDesktopNavigate(navigate);
+  }, [navigate]);
 
   const updatePanelPosition = useCallback(() => {
     if (!triggerRef.current) return;

@@ -151,7 +151,15 @@ export const Pipeline = () => {
           <DollarSign className="w-3.5 h-3.5 text-accent-500 shrink-0" />
           <span className={`${LIST_CELL} font-bold`}>{formatCurrency(deal.value)}</span>
         </div>
-        <span className={LIST_SECONDARY}>{deal.probability}%</span>
+        <div className="flex items-center gap-2">
+          {deal.outcome === 'won' && (
+            <span className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-500">Ganado</span>
+          )}
+          {deal.outcome === 'lost' && (
+            <span className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md bg-red-500/10 text-red-500">Perdido</span>
+          )}
+          <span className={LIST_SECONDARY}>{deal.probability}%</span>
+        </div>
       </div>
 
       {deal.expected_close_date && (

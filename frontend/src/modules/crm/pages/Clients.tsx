@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { MessageSquare, UserCheck, Cpu, Eye, Trash2, UserPlus, User, MoreVertical, UserX, ListFilter, MessageCircle, Camera, Music2, Send } from 'lucide-react';
+import { MessageSquare, UserCheck, Cpu, Eye, Trash2, UserPlus, User, MoreVertical, UserX, ListFilter, MessageCircle, Camera, Music2, Send, Sparkles, Users } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 import { Mail } from 'lucide-react';
-import { getContacts, deleteUser, deleteUsersBulk, createCrmClient, updateCrmClient, getSystemUsers, assignAgentToConversation } from '../../../services/api';
+import { getContacts, deleteUser, deleteUsersBulk, createCrmClient, updateCrmClient, getSystemUsers, assignAgentToConversation, getLeads } from '../../../services/api';
 import { formatPhoneNumber } from '../../../utils/phone';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
@@ -17,6 +17,7 @@ import { ResponsiveList, ResponsiveColumn } from '../../../components/ui/Respons
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
+import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { Modal } from '../../../components/ui/Modal';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { TableCard } from '../../../components/ui/TableCard';
@@ -147,6 +148,8 @@ export const Clients = () => {
   const [sortField] = useState<SortField>('lastInteraction');
   const [sortOrder] = useState<SortOrder>('desc');
   const [users, setUsers] = useState<any[]>([]);
+  const [potentialLeads, setPotentialLeads] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState<'clients' | 'potentials'>('clients');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
 
@@ -188,6 +191,10 @@ export const Clients = () => {
         setUsers([]);
       })
       .finally(() => setLoading(false));
+
+    getLeads()
+      .then(data => setPotentialLeads(Array.isArray(data) ? data : []))
+      .catch(err => console.error('Failed to fetch potential leads', err));
   };
 
   const fetchAgents = () => {
@@ -377,6 +384,30 @@ export const Clients = () => {
   const totalPages = Math.ceil(sortedUsers.length / itemsPerPage);
   const startIndex = (currentPage - 1) * itemsPerPage;
   const paginatedUsers = sortedUsers.slice(startIndex, startIndex + itemsPerPage);
+
+  // Potenciales: leads marcados por el sistema (is_potential_lead) + contactos
+  // etiquetados como potenciales en custom_attributes.
+  const isPotentialContact = (user: any) => {
+    const attrs = user.custom_attributes || {};
+    if (attrs.is_potential_lead === true || attrs.potential === true) return true;
+    const tags = Array.isArray(attrs.tags) ? attrs.tags : [];
+    return tags.some((t: any) => typeof t === 'string' && /potencial|potential/i.test(t));
+  };
+
+  const potentialMap = new Map<string, any>();
+  (users || []).filter(isPotentialContact).forEach(u => potentialMap.set(u.id, u));
+  (potentialLeads || []).forEach((lead: any) => {
+    const id = lead.id || lead._id;
+    if (id && !potentialMap.has(id)) {
+      potentialMap.set(id, {
+        ...lead,
+        id,
+        phone_number: lead.phone_number || lead.phone,
+        profile_name: lead.profile_name || lead.name || lead.profile_name,
+      });
+    }
+  });
+  const potentials = Array.from(potentialMap.values());
 
   const formatDate = (dateString: string) => {
     if (!dateString) return 'Sin fecha';
@@ -612,6 +643,91 @@ export const Clients = () => {
     }
   ];
 
+  const potentialColumns: ResponsiveColumn<any>[] = [
+    {
+      key: 'lead',
+      header: 'Lead',
+      mobilePriority: 'high',
+      render: (_: any, user: any) => {
+        const name = user.profile_name || 'Sin nombre';
+        const attrs = user.custom_attributes || {};
+        const tags = Array.isArray(attrs.tags) ? attrs.tags.filter((t: any) => typeof t === 'string' && /potencial|potential/i.test(t)) : [];
+        return (
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-accent-500/10 flex items-center justify-center font-black text-accent-600 dark:text-accent-400 text-sm shrink-0">
+              {name.charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <div className={`${LIST_PRIMARY} truncate`}>{name}</div>
+              <div className="flex gap-1 mt-1 flex-wrap">
+                {attrs.is_potential_lead === true && (
+                  <span className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-500">Lead</span>
+                )}
+                {tags.slice(0, 2).map((t: string, i: number) => (
+                  <span key={i} className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-500">{t}</span>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      }
+    },
+    {
+      key: 'contact',
+      header: 'Contacto',
+      mobilePriority: 'high',
+      render: (_: any, user: any) => {
+        let realPhone = user.phone_number;
+        if (!realPhone || realPhone.length > 15) {
+          const attrs = user.custom_attributes || {};
+          realPhone = attrs.real_phone_number || attrs.whatsapp_jid || attrs.whatsapp_number || attrs.phone || attrs.phoneNumber;
+        }
+        if (!realPhone) realPhone = user.phone_number;
+        const { prefix, number } = formatPhoneNumber(realPhone);
+        const channel = detectChannel(user);
+        return (
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+              {prefix && <span className="text-accent-500">{prefix}</span>}
+              <span className="truncate">{number || realPhone || 'Sin número'}</span>
+            </div>
+            {channel && (
+              <div className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase border ${getChannelColor(channel)}`}>
+                {getChannelIcon(channel)}
+                <span>{channel}</span>
+              </div>
+            )}
+          </div>
+        );
+      }
+    },
+    {
+      key: 'lastInteraction',
+      header: 'Última interacción',
+      mobilePriority: 'medium',
+      render: (_: any, user: any) => (
+        <span className={`${LIST_SECONDARY} font-medium`}>{formatDate(user.last_active_at || user.created_at)}</span>
+      )
+    },
+    {
+      key: 'actions',
+      header: '',
+      className: 'w-12',
+      render: (_: any, user: any) => (
+        <KebabMenu actions={[
+          {
+            label: 'Ver Chat',
+            icon: <Eye className="w-3.5 h-3.5" />,
+            onClick: () => {
+              const conversationId = user.conversation_id || user.id;
+              navigate(`/conversations?conversationId=${conversationId}`);
+            }
+          },
+        ]} />
+      )
+    }
+  ];
+
   return (
     <PageContainer>
       <PageHeader
@@ -642,6 +758,35 @@ export const Clients = () => {
       />
 
       <PageBody>
+        {/* Tabs: Clientes / Potenciales */}
+        <div className="flex items-center gap-1 p-1 mb-4 bg-white dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 rounded-xl w-fit">
+          <button
+            type="button"
+            onClick={() => { setActiveTab('clients'); setCurrentPage(1); }}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${activeTab === 'clients'
+              ? 'bg-accent-500/10 text-accent-600 dark:text-accent-400'
+              : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-slate-700 dark:hover:text-slate-200'
+              }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            Clientes
+            <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400">{users.length}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setActiveTab('potentials'); setCurrentPage(1); }}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${activeTab === 'potentials'
+              ? 'bg-accent-500/10 text-accent-600 dark:text-accent-400'
+              : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-slate-700 dark:hover:text-slate-200'
+              }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Potenciales
+            <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-500">{potentials.length}</span>
+          </button>
+        </div>
+
+        {activeTab === 'clients' ? (
         <TableCard>
           {/* ── Barra de filtros unificada ── */}
           <div className="flex flex-col sm:flex-row gap-3 mb-4">
@@ -839,6 +984,33 @@ export const Clients = () => {
             </>
           )}
         </TableCard>
+        ) : (
+        <TableCard>
+          <div className="mb-4">
+            <SearchBar
+              placeholder="Buscar lead potencial por nombre o teléfono..."
+              value={searchTerm}
+              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+            />
+          </div>
+
+          <ResponsiveList
+            columns={potentialColumns}
+            data={potentials.filter((user: any) => {
+              const term = (searchTerm || '').trim().toLowerCase();
+              if (!term) return true;
+              return (user.profile_name || '').toLowerCase().includes(term) ||
+                String(user.phone_number || user.phone || '').toLowerCase().includes(term);
+            })}
+            onRowClick={(user) => {
+              const conversationId = user.conversation_id || user.id;
+              navigate(`/conversations?conversationId=${conversationId}`);
+            }}
+            getId={(user) => user.id}
+            emptyMessage="No hay clientes potenciales por ahora"
+          />
+        </TableCard>
+        )}
       </PageBody>
 
       <ConfirmDialog

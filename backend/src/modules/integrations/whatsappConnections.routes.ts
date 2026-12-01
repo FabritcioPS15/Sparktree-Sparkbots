@@ -3,6 +3,7 @@ import { authenticateToken } from '../../core/middleware/auth';
 import { supabase } from '../../core/config/supabase';
 import { tenantMiddleware } from '../../shared/middleware/tenant.middleware';
 import { sendQuotaError } from '../../billing/quota';
+import { auditLogService } from '../audit/auditLogService';
 
 const router = Router();
 
@@ -15,6 +16,13 @@ interface AuthenticatedRequest extends Request {
     role: string;
   };
 }
+
+// Helper to get IP from request
+const getRequestIp = (req: Request): string => {
+  const forwarded = req.headers['x-forwarded-for'];
+  const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  return raw ? raw.split(',')[0].trim() : (req.socket?.remoteAddress || 'unknown');
+};
 
 // Obtener todas las conexiones WhatsApp de una organización
 router.get('/', authenticateToken, tenantMiddleware.use.bind(tenantMiddleware), async (req: any, res: any) => {
@@ -50,10 +58,22 @@ router.post('/', authenticateToken, tenantMiddleware.use.bind(tenantMiddleware),
     const { phoneNumber, displayName } = req.body;
     const organization_id = req.organizationId || (req.user && req.user.organization_id);
     const user_id = req.user?.id;
+    const ip = getRequestIp(req);
 
     if (!organization_id || !user_id) {
       return res.status(401).json({ error: 'Auth credentials missing' });
     }
+
+    // Log creation of connection
+    await auditLogService.log({
+      organizationId: organization_id,
+      userId: user_id,
+      userEmail: req.user?.email,
+      action: 'CREATE',
+      resourceType: 'whatsapp_connection',
+      details: 'Nueva conexión WhatsApp creada',
+      ip: ip
+    }, ip);
 
     // Verificar límite de 2 conexiones por organización
     const { data: existingConnections } = await supabase
@@ -129,10 +149,23 @@ router.patch('/:id/status', authenticateToken, tenantMiddleware.use.bind(tenantM
     const { id } = req.params;
     const { status, qrCode } = req.body;
     const organization_id = req.organizationId || (req.user && req.user.organization_id);
+    const ip = getRequestIp(req);
 
     if (!organization_id) {
       return res.status(401).json({ error: 'Organization context missing' });
     }
+
+    // Log update of connection status
+    await auditLogService.log({
+      organizationId: organization_id,
+      userId: req.user?.id,
+      userEmail: req.user?.email,
+      action: 'UPDATE',
+      resourceType: 'whatsapp_connection',
+      resourceId: id,
+      details: status === 'connected' ? 'Conexión WhatsApp establecida' : 'Actualización de estado de conexión',
+      ip: ip
+    }, ip);
 
     const updateData: any = {
       status,

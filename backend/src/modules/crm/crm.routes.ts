@@ -368,20 +368,33 @@ router.get('/pipeline', async (req, res) => {
       return res.status(500).json({ error: 'Failed to fetch pipeline' });
     }
 
-    // Define pipeline stages
+    // Define pipeline stages (máx. 4 secciones).
+    // Las etapas legacy se normalizan al agrupar: proposal -> negotiation,
+    // closed_won / closed_lost -> closed (el resultado se conserva en rawStage/outcome).
     const stages = [
       { id: 'prospecting', name: 'Prospectación', color: '#6366f1' },
       { id: 'qualification', name: 'Calificación', color: '#8b5cf6' },
-      { id: 'proposal', name: 'Propuesta', color: '#ec4899' },
       { id: 'negotiation', name: 'Negociación', color: '#f59e0b' },
-      { id: 'closed_won', name: 'Ganado', color: '#10b981' },
-      { id: 'closed_lost', name: 'Perdido', color: '#ef4444' }
+      { id: 'closed', name: 'Cerrado', color: '#10b981' }
     ];
+
+    const normalizeStage = (stage: string) => {
+      if (stage === 'proposal') return 'negotiation';
+      if (stage === 'closed_won' || stage === 'closed_lost') return 'closed';
+      return stage;
+    };
 
     // Group deals by stage
     const pipeline = stages.map(stage => ({
       ...stage,
-      deals: (deals || []).filter((deal: any) => deal.stage === stage.id)
+      deals: (deals || [])
+        .filter((deal: any) => normalizeStage(deal.stage) === stage.id)
+        .map((deal: any) => ({
+          ...deal,
+          rawStage: deal.stage,
+          stage: normalizeStage(deal.stage),
+          outcome: deal.stage === 'closed_won' ? 'won' : deal.stage === 'closed_lost' ? 'lost' : null
+        }))
     }));
 
     res.json(pipeline);
@@ -441,14 +454,17 @@ router.get('/dashboard', async (req, res) => {
       churned: (clients || []).filter((c: any) => c.status === 'churned').length
     };
 
-    // Count deals by stage
+    // Count deals by stage (mismas 4 etapas normalizadas del pipeline)
+    const normalizeStage = (stage: string) => {
+      if (stage === 'proposal') return 'negotiation';
+      if (stage === 'closed_won' || stage === 'closed_lost') return 'closed';
+      return stage;
+    };
     const dealsByStage = {
-      prospecting: (deals || []).filter((d: any) => d.stage === 'prospecting').length,
-      qualification: (deals || []).filter((d: any) => d.stage === 'qualification').length,
-      proposal: (deals || []).filter((d: any) => d.stage === 'proposal').length,
-      negotiation: (deals || []).filter((d: any) => d.stage === 'negotiation').length,
-      closed_won: (deals || []).filter((d: any) => d.stage === 'closed_won').length,
-      closed_lost: (deals || []).filter((d: any) => d.stage === 'closed_lost').length
+      prospecting: (deals || []).filter((d: any) => normalizeStage(d.stage) === 'prospecting').length,
+      qualification: (deals || []).filter((d: any) => normalizeStage(d.stage) === 'qualification').length,
+      negotiation: (deals || []).filter((d: any) => normalizeStage(d.stage) === 'negotiation').length,
+      closed: (deals || []).filter((d: any) => normalizeStage(d.stage) === 'closed').length
     };
 
     // Calculate total value

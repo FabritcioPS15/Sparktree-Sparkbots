@@ -85,6 +85,8 @@ CREATE TABLE IF NOT EXISTS public.conversations (
   contact_id uuid NOT NULL REFERENCES public.contacts(id) ON DELETE CASCADE,
   status text DEFAULT 'open' CHECK (status IN ('open', 'closed', 'archived')),
   last_message_at timestamp with time zone DEFAULT now(),
+  tags text[] DEFAULT '{}',
+  is_potential boolean NOT NULL DEFAULT false,
   created_at timestamp with time zone DEFAULT now(),
   updated_at timestamp with time zone DEFAULT now()
 );
@@ -228,6 +230,7 @@ CREATE INDEX IF NOT EXISTS idx_analytics_org_date ON public.analytics(organizati
 CREATE INDEX IF NOT EXISTS idx_messages_org_created ON public.messages(organization_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_messages_org_contact ON public.messages(organization_id, contact_id);
 CREATE INDEX IF NOT EXISTS idx_conversations_org_last ON public.conversations(organization_id, last_message_at DESC);
+CREATE INDEX IF NOT EXISTS idx_conversations_is_potential ON public.conversations(organization_id, is_potential) WHERE is_potential = TRUE;
 CREATE INDEX IF NOT EXISTS idx_contacts_org_created ON public.contacts(organization_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_contacts_org_last_active ON public.contacts(organization_id, last_active_at DESC);
 CREATE INDEX IF NOT EXISTS idx_flow_exec_org_executed ON public.flow_executions(organization_id, executed_at);

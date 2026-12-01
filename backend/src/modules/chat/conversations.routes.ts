@@ -72,7 +72,9 @@ router.get('/', async (req, res) => {
     // 1. Fetch conversations + contacts (with bot_state inside contacts)
     const { data: conversations, error } = await supabase
       .from('conversations')
-      .select('id, contact_id, last_message_at, status, assigned_to, created_at, platform_type, organization_id, contacts(phone_number, profile_name, profile_picture, custom_attributes, bot_state)')
+      // TODO(migración pendiente): cuando se aplique database/migrations/012_conversation_tags_potential.sql
+      // en Supabase, restaurar 'tags, is_potential' en este select.
+      .select('id, contact_id, last_message_at, status, assigned_to, created_at, platform_type, platform_connection_id, whatsapp_connection_id, organization_id, contacts(phone_number, profile_name, profile_picture, custom_attributes, bot_state)')
       .eq('organization_id', orgId)
       .order('last_message_at', { ascending: false })
       .range(offset, offset + limit - 1);
@@ -202,6 +204,14 @@ router.get('/', async (req, res) => {
     const agentMap = agentsResult;
     const { lastMsgMap, lastInboundMessageMap, unreadMap } = messagesResult;
 
+    // Conexiones Cloud API de WhatsApp de la org (para distinguir Cloud API de QR/Baileys)
+    const { data: cloudConns } = await supabase
+      .from('platform_connections')
+      .select('id')
+      .eq('organization_id', orgId)
+      .in('platform_type', ['whatsapp', 'whatsapp_cloud']);
+    const cloudConnIds = new Set((cloudConns || []).map((c: any) => c.id));
+
     // 4. Format response
     const formattedConversations = conversations.map((conv: any) => {
       const storedPhone = conv.contacts?.phone_number || '';
@@ -230,11 +240,14 @@ router.get('/', async (req, res) => {
         lastInboundMessageAt: lastInboundMessageMap.get(conv.id) || null,
         lastMessageContent: lastMsgMap.get(conv.id) || 'Sin mensajes',
         channel: conv.platform_type || 'whatsapp',
+        isCloudApi: cloudConnIds.has(conv.platform_connection_id),
         unreadCount: unreadMap.get(conv.id) || 0,
         status: conv.status,
         botState: conv.contacts?.bot_state || 'main_menu',
         assignedTo: conv.assigned_to,
         assignedAgent: conv.assigned_to ? agentMap.get(conv.assigned_to) || null : null,
+        tags: Array.isArray(conv.tags) ? conv.tags : [],
+        isPotential: Boolean(conv.is_potential),
         createdAt: conv.created_at
       };
     });
@@ -750,6 +763,65 @@ router.post('/start', async (req, res) => {
     if (sendQuotaError(res, error)) return;
     console.error('[Conversations/start] Error:', error);
     res.status(500).json({ error: error.message || 'Error al iniciar la conversación' });
+  }
+});
+
+// PATCH /api/conversations/:id - update tags / potential flag
+router.patch('/:id', async (req, res) => {
+  try {
+    const orgId = (req as any).organizationId;
+    if (!orgId) return res.status(404).json({ error: 'Organization not found' });
+
+    const { id } = req.params;
+    const updates: Record<string, any> = {};
+
+    if (req.body.tags !== undefined) {
+      if (!Array.isArray(req.body.tags)) {
+        return res.status(400).json({ error: 'tags debe ser un arreglo' });
+      }
+      const tags = Array.from(new Set(
+        req.body.tags
+          .filter((t: any) => typeof t === 'string')
+          .map((t: string) => t.trim())
+          .filter((t: string) => t.length > 0 && t.length <= 32)
+      )).slice(0, 20);
+      updates.tags = tags;
+    }
+
+    if (req.body.isPotential !== undefined) {
+      updates.is_potential = Boolean(req.body.isPotential);
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'No hay campos para actualizar' });
+    }
+
+    const { data, error } = await supabase
+      .from('conversations')
+      .update(updates)
+      .eq('id', id)
+      .eq('organization_id', orgId)
+      .select('id, tags, is_potential')
+      .maybeSingle();
+
+    if (error) {
+      console.error('[Conversations PATCH] Error:', error);
+      // TODO(migración pendiente): tags/is_potential requieren database/migrations/012_conversation_tags_potential.sql
+      if (error.code === '42703') {
+        return res.status(503).json({ error: 'Tags no disponibles: falta aplicar la migración 012 en la base de datos' });
+      }
+      return res.status(500).json({ error: 'Failed to update conversation' });
+    }
+    if (!data) return res.status(404).json({ error: 'Conversation not found' });
+
+    res.json({
+      id: data.id,
+      tags: Array.isArray(data.tags) ? data.tags : [],
+      isPotential: Boolean(data.is_potential),
+    });
+  } catch (error: any) {
+    console.error('[Conversations PATCH] Error:', error);
+    res.status(500).json({ error: error.message || 'Failed to update conversation' });
   }
 });
 

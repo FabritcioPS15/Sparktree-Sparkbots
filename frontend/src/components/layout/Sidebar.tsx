@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { UserMenu } from './UserMenu';
 import { useNotifications as useNotificationContext } from '../../contexts/NotificationContext';
 import {
   LayoutDashboard, Users, MessageSquare, BarChart3,
@@ -671,35 +672,10 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
             })}
           </div>
 
-          {/* Sesión activa del usuario */}
-          {user && (
-            <div className={`pt-1.5 mt-1 border-t border-slate-200/80 dark:border-white/10 ${sideCollapsed ? 'flex justify-center' : ''}`}>
-              {!sideCollapsed ? (
-                <div className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg bg-slate-50/70 dark:bg-white/[0.03]">
-                  <div className="w-7 h-7 rounded-lg bg-accent-500/10 flex items-center justify-center text-accent-500 text-[10px] font-black shrink-0">
-                    {(user.full_name || user.email || 'U').charAt(0).toUpperCase()}
-                  </div>
-                  <div className="overflow-hidden flex-1 min-w-0">
-                    <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate leading-tight">
-                      {user.full_name || user.email || 'Usuario'}
-                    </p>
-                    <p className="text-[9px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate leading-tight mt-0.5">
-                      {user.email && user.full_name ? user.email : (user.role || 'user')}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div
-                  className="flex items-center justify-center py-1"
-                  title={user.full_name || user.email || 'Usuario'}
-                >
-                  <div className="w-7 h-7 rounded-lg bg-accent-500/10 flex items-center justify-center text-accent-500 text-[10px] font-black shrink-0 cursor-default">
-                    {(user.full_name || user.email || 'U').charAt(0).toUpperCase()}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+          {/* Usuario */}
+          <div className={`pt-1.5 mt-1 border-t border-slate-200/80 dark:border-white/10 ${sideCollapsed ? 'flex justify-center' : ''}`}>
+            <UserMenu collapsed={sideCollapsed} />
+          </div>
         </div>
       </>
     );

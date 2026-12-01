@@ -1,12 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Moon, Sun, Menu, LogOut, User,
-  ChevronDown, Building2, Users, Search, CreditCard,
+  Menu, Search,
   Share2, Palette, Lock
 } from 'lucide-react';
-import { useTheme } from '../../contexts/ThemeContext';
-import { NotificationBell } from '../../contexts/NotificationContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useConnections } from '../../contexts/ConnectionsContext';
 import { useCustomization, STATUS_GROUPS, BADGE_VARIANTS, LOCKED_STATUS_VARIANTS, isLockedStatus } from '../../contexts/CustomizationContext';
@@ -15,16 +12,9 @@ import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger } from 'react-
 import { SiTiktok } from 'react-icons/si';
 import { Modal } from '../ui/Modal';
 import { StatusBadge } from '../ui/StatusBadge';
-import { getOrganizations } from '../../services/api';
 
 interface HeaderProps {
   onMenuClick?: () => void;
-}
-
-interface OrganizationOption {
-  id: string;
-  name: string;
-  role?: string;
 }
 
 const getSearchResults = (query: string, role: string) => {
@@ -84,20 +74,13 @@ const SEARCH_ITEMS = [
 ];
 
 export const Header = ({ onMenuClick }: HeaderProps) => {
-  const { theme, toggleTheme } = useTheme();
-  const { user, logout, activeProfile, clearProfile, organizationId, primaryOrganizationId, switchOrganization } = useAuth();
+  const { user } = useAuth();
   const role = user?.role || 'empresa';
   const canManageWorkspace = hasRouteAccess(role, '/connections');
   const { connections } = useConnections();
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSocialOpen, setIsSocialOpen] = useState(false);
-  const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
-  const [organizations, setOrganizations] = useState<OrganizationOption[]>([]);
-  const [loadingOrganizations, setLoadingOrganizations] = useState(false);
-  const [organizationError, setOrganizationError] = useState<string | null>(null);
-  const [switchingOrganizationId, setSwitchingOrganizationId] = useState<string | null>(null);
   const [customizeTab, setCustomizeTab] = useState('accent');
   const [openSections, setOpenSections] = useState<Set<string>>(new Set(['Pagos', 'layout']));
   const toggleSection = (key: string) => setOpenSections(prev => { const next = new Set(prev); next.has(key) ? next.delete(key) : next.add(key); return next; });
@@ -111,42 +94,9 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
     fontFamily, setFontFamily,
     radiusSize, setRadiusSize,
     statusColors, setStatusColor,
+    isCustomizeOpen, setIsCustomizeOpen,
   } = useCustomization();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    if (!isProfileOpen) return;
-    let cancelled = false;
-    setLoadingOrganizations(true);
-    setOrganizationError(null);
-
-    void getOrganizations()
-      .then((data) => {
-        if (!cancelled) setOrganizations(Array.isArray(data) ? data : []);
-      })
-      .catch(() => {
-        if (!cancelled) setOrganizationError('No se pudieron cargar tus tiendas.');
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingOrganizations(false);
-      });
-
-    return () => { cancelled = true; };
-  }, [isProfileOpen]);
-
-  const handleOrganizationSwitch = async (nextOrganizationId: string) => {
-    setSwitchingOrganizationId(nextOrganizationId);
-    setOrganizationError(null);
-    try {
-      await switchOrganization(nextOrganizationId);
-      setIsProfileOpen(false);
-      navigate('/');
-    } catch {
-      setOrganizationError('No se pudo cambiar de tienda. Inténtalo de nuevo.');
-    } finally {
-      setSwitchingOrganizationId(null);
-    }
-  };
 
   const platformIcons: Record<string, any> = {
     whatsapp: FaWhatsapp,
@@ -189,7 +139,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
           {/* Mobile search icon (icon next to menu, dropdown centered on screen) */}
           <div className="md:hidden relative">
             <button
-              onClick={() => { setIsSearchOpen(!isSearchOpen); setIsSocialOpen(false); setIsProfileOpen(false); }}
+              onClick={() => { setIsSearchOpen(!isSearchOpen); setIsSocialOpen(false); }}
               className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-slate-500"
               title="Buscar"
             >
@@ -242,7 +192,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
           {/* Desktop search */}
           <div className="hidden md:block relative">
             <button
-              onClick={() => { setIsSearchOpen(!isSearchOpen); setIsSocialOpen(false); setIsProfileOpen(false); }}
+              onClick={() => { setIsSearchOpen(!isSearchOpen); setIsSocialOpen(false); }}
               className="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-lg text-sm font-medium text-slate-400 hover:text-slate-600 dark:hover:text-accent-300 hover:border-slate-300 dark:hover:border-slate-700 transition-all w-56"
             >
               <Search className="w-3.5 h-3.5 shrink-0" />
@@ -295,31 +245,56 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
           </div>
         </div>
 
-        {/* Right: channels + notifications + profile */}
+        {/* Right: channels */}
         <div className="flex items-center gap-1.5">
 
-          {/* Desktop channel pills */}
+          {/* Desktop channels dropdown */}
           {canManageWorkspace && (
-          <div className="hidden md:flex items-center gap-1 px-2 py-1 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-xl">
-            {Object.keys(platformIcons).map((platform) => {
-              const Icon = platformIcons[platform];
-              const conn = connections.find((c) => c.platform_type === platform);
-              const isConnected = conn?.status === 'connected';
-              const route = platformRoutes[platform];
-              const color = platformColors[platform];
-
-              return (
-                <button
-                  key={platform}
-                  onClick={() => navigate(route)}
-                  title={`${platform} — ${isConnected ? 'Conectado' : 'Desconectado'}`}
-                  className="relative p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  <Icon className={`w-4 h-4 transition-colors ${isConnected ? color : 'text-slate-300 dark:text-slate-700'}`} />
-                  <span className={`absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full border border-white dark:border-[#242424] ${isConnected ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`} />
-                </button>
-              );
-            })}
+          <div className="hidden md:block relative">
+            <button
+              onClick={() => { setIsSocialOpen(!isSocialOpen); setIsSearchOpen(false); }}
+              title="Redes sociales"
+              aria-label="Redes sociales"
+              aria-expanded={isSocialOpen}
+              className="relative flex items-center gap-1.5 px-2.5 py-1.5 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-lg hover:border-slate-300 dark:hover:border-slate-700 transition-all"
+            >
+              <Share2 className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+              <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Redes</span>
+              {connections.some((c) => c.status === 'connected') && (
+                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 border-2 border-white dark:border-[#1a1a1a]" />
+              )}
+            </button>
+            {isSocialOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setIsSocialOpen(false)} />
+                <div className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                  <div className="px-4 py-2.5 border-b border-[#E5E7EB] dark:border-[#3a3a3a]">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Redes sociales</p>
+                  </div>
+                  <div className="py-1.5">
+                    {Object.keys(platformIcons).map((platform) => {
+                      const Icon = platformIcons[platform];
+                      const conn = connections.find((c) => c.platform_type === platform);
+                      const isConnected = conn?.status === 'connected';
+                      const route = platformRoutes[platform];
+                      const color = platformColors[platform];
+                      const label = platform === 'facebook_messenger' ? 'Messenger' : platform.charAt(0).toUpperCase() + platform.slice(1);
+                      return (
+                        <button
+                          key={platform}
+                          onClick={() => { navigate(route); setIsSocialOpen(false); }}
+                          className="w-full flex items-center gap-2.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors text-left"
+                        >
+                          <Icon className={`w-4 h-4 shrink-0 ${isConnected ? color : 'text-slate-300 dark:text-slate-600'}`} />
+                          <span className="flex-1">{label}</span>
+                          <span className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
           )}
 
@@ -327,7 +302,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
           {canManageWorkspace && (
           <div className="md:hidden relative">
             <button
-              onClick={() => { setIsSocialOpen(!isSocialOpen); setIsSearchOpen(false); setIsProfileOpen(false); }}
+              onClick={() => { setIsSocialOpen(!isSocialOpen); setIsSearchOpen(false); }}
               className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-slate-500"
               title="Redes"
             >
@@ -364,128 +339,6 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
           )}
 
 
-          {/* Notifications (consistent with other icon buttons) */}
-          {hasRouteAccess(role, '/notifications') && <NotificationBell />}
-
-          {/* Profile dropdown */}
-          <div className="relative">
-            <button
-              onClick={() => { setIsProfileOpen(!isProfileOpen); setIsSearchOpen(false); setIsSocialOpen(false); }}
-              aria-label="Abrir menú de usuario"
-              aria-expanded={isProfileOpen}
-              className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-lg hover:bg-white dark:hover:bg-[#242424] border border-transparent hover:border-[#E5E7EB] dark:hover:border-[#333333] transition-all"
-            >
-              <img
-                src={`https://ui-avatars.com/api/?name=${activeProfile?.name || user?.full_name || 'Usuario'}&background=random`}
-                alt="avatar"
-                className="w-7 h-7 rounded-lg object-cover"
-              />
-              <div className="hidden md:block text-left">
-                <p className="text-xs font-semibold text-slate-900 dark:text-white leading-none truncate max-w-[90px]">
-                  {activeProfile?.name || user?.full_name || 'Usuario'}
-                </p>
-                <p className="text-[10px] font-medium text-slate-500 capitalize leading-none mt-0.5">
-                  {activeProfile ? 'Equipo' : ({
-                    super_admin: 'Super Admin',
-                    admin: 'Administrador',
-                    empresa: 'Empresa',
-                    staff: 'Usuario común',
-                    agent: 'Agente',
-                  }[user?.role || ''] || 'Usuario')}
-                </p>
-              </div>
-              <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isProfileOpen ? 'rotate-180' : ''}`} />
-            </button>
-
-            {isProfileOpen && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setIsProfileOpen(false)} />
-                <div className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-                  <div className="px-4 py-4 border-b border-[#E5E7EB] dark:border-[#3a3a3a]">
-                    <div className="flex items-center gap-3">
-                      <img
-                        src={`https://ui-avatars.com/api/?name=${activeProfile?.name || user?.full_name || 'Usuario'}&background=random`}
-                        alt="avatar"
-                        className="w-10 h-10 rounded-xl object-cover"
-                      />
-                      <div>
-                        <p className="text-sm font-semibold text-slate-900 dark:text-white truncate max-w-[160px]">
-                          {activeProfile?.name || user?.full_name || 'Usuario'}
-                        </p>
-                        <p className="text-xs text-slate-500 truncate max-w-[160px]">{user?.email}</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="p-2 space-y-0.5">
-                    {(organizations.length > 1 || user?.role === 'super_admin') && (
-                      <>
-                        <p className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Mis tiendas</p>
-                        {loadingOrganizations ? (
-                          <p className="px-3 py-2 text-xs text-slate-400">Cargando tiendas...</p>
-                        ) : organizations.length > 0 ? organizations.map((organization) => (
-                          <button
-                            key={organization.id}
-                            type="button"
-                            disabled={Boolean(switchingOrganizationId)}
-                            onClick={() => void handleOrganizationSwitch(organization.id)}
-                            className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 disabled:opacity-50"
-                          >
-                            <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
-                            <span className="min-w-0 flex-1 truncate">
-                              {organization.name}
-                              {organization.id === organizationId && <span className="ml-2 text-[10px] text-emerald-500">Actual</span>}
-                            </span>
-                            {switchingOrganizationId === organization.id && <span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-300 border-t-accent-500" />}
-                          </button>
-                        )) : (
-                          <p className="px-3 py-2 text-xs text-slate-400">No hay membresías de tienda.</p>
-                        )}
-                        {organizationError && <p role="alert" className="px-3 py-2 text-xs text-red-500">{organizationError}</p>}
-                        <div className="my-1 border-t border-[#E5E7EB] dark:border-[#3a3a3a]" />
-                      </>
-                    )}
-                    {user?.role === 'empresa' && activeProfile && (
-                      <MenuItem icon={<Users className="w-4 h-4" />} label="Cambiar Perfil" onClick={() => { clearProfile(); setIsProfileOpen(false); }} />
-                    )}
-                    {user?.role === 'super_admin' && primaryOrganizationId && primaryOrganizationId !== organizationId && (
-                      <MenuItem
-                        icon={<Building2 className="w-4 h-4" />}
-                        label={switchingOrganizationId === primaryOrganizationId ? 'Cambiando...' : 'Volver a mi empresa'}
-                        disabled={Boolean(switchingOrganizationId)}
-                        onClick={() => { void handleOrganizationSwitch(primaryOrganizationId); }}
-                      />
-                    )}
-                    <MenuItem icon={<User className="w-4 h-4" />} label="Mi Perfil y Ajustes" onClick={() => { navigate('/settings'); setIsProfileOpen(false); }} />
-                    <MenuItem icon={theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />} label={theme === 'light' ? 'Modo Oscuro' : 'Modo Claro'} onClick={(e) => { e.stopPropagation(); toggleTheme(); }} />
-                    {canManageWorkspace && <MenuItem icon={<CreditCard className="w-4 h-4" />} label="Facturación" onClick={() => { navigate('/billing'); setIsProfileOpen(false); }} />}
-                    {(user?.role === 'admin' || user?.role === 'super_admin') && (
-                      <MenuItem icon={<Palette className="w-4 h-4" />} label="Personalizar" onClick={() => { setIsCustomizeOpen(true); setIsProfileOpen(false); }} />
-                    )}
-
-                    {(user?.role === 'admin' || user?.role === 'super_admin') && (
-                      <>
-                        <div className="my-1 border-t border-[#E5E7EB] dark:border-[#3a3a3a]" />
-                        <p className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Administración</p>
-                        <MenuItem icon={<Building2 className="w-4 h-4" />} label="Organizaciones" onClick={() => { navigate('/admin/organizations'); setIsProfileOpen(false); }} />
-                        <MenuItem icon={<Users className="w-4 h-4" />} label="Personal (Staff)" onClick={() => { navigate('/admin/staff'); setIsProfileOpen(false); }} />
-                      </>
-                    )}
-                  </div>
-
-                  <div className="border-t border-[#E5E7EB] dark:border-[#3a3a3a] p-2">
-                    <button
-                      onClick={() => { logout(); setIsProfileOpen(false); }}
-                      className="w-full flex items-center gap-3 px-3 py-2 text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-xl transition-colors"
-                    >
-                      <LogOut className="w-4 h-4" />
-                      Cerrar Sesión
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
         </div>
       </div>
 
@@ -859,15 +712,4 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
   );
 };
 
-function MenuItem({ icon, label, onClick, disabled }: { icon: React.ReactNode; label: string; onClick: (e: any) => void; disabled?: boolean }) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className="w-full flex items-center gap-3 px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl transition-colors text-left disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      <span className="text-slate-400">{icon}</span>
-      {label}
-    </button>
-  );
-}
+

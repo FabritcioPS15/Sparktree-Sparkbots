@@ -8,6 +8,7 @@ import {
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
 import { PageContainer } from '../../../components/layout/PageContainer';
+
 import { PageBody } from '../../../components/layout/PageBody';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { KebabMenu } from '../../../components/ui/KebabMenu';
@@ -430,16 +431,37 @@ export const Notifications = () => {
 
   return (
     <PageContainer>
+      <PageBody>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Centro de <span className="text-accent-500">Notificaciones</span></h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Historial de alertas, avisos del sistema y publicaciones.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <CountBadge count={unreadCount} label="sin leer" />
+            {canManageNotifications && (
+              <HeaderButton onClick={() => setPublishOpen(true)} icon={<Send className="w-4 h-4" />}>
+                Publicar
+              </HeaderButton>
+            )}
+            <HeaderButton
+              variant="secondary"
+              onClick={markAllAsRead}
+              disabled={unreadCount === 0}
+              icon={<CheckCheck className="w-4 h-4" />}
+            >
+              Marcar todo leído
+            </HeaderButton>
+            <HeaderButton
+              variant="ghost"
+              icon={<Trash2 className="w-4 h-4" />}
               onClick={() => setDeleteTarget('all')}
               disabled={notifications.length === 0}
             >
               Borrar historial
             </HeaderButton>
           </div>
-        }
-      />
-
-      <PageBody>
+        </div>
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900/95">
           <div className="border-b border-slate-200 px-4 pt-4 dark:border-slate-700 sm:px-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

@@ -45,6 +45,7 @@ interface CustomizationContextType {
   radiusSize: string;
   statusColors: Record<string, string>;
   accentRgb: Record<string, string>;
+  isCustomizeOpen: boolean;
   setAccentColor: (v: string) => void;
   setCustomAccentHex: (v: string) => void;
   setTableDensity: (v: string) => void;
@@ -54,6 +55,7 @@ interface CustomizationContextType {
   setFontFamily: (v: string) => void;
   setRadiusSize: (v: string) => void;
   setStatusColor: (status: string, variant: string) => void;
+  setIsCustomizeOpen: (v: boolean) => void;
 }
 
 const CustomizationContext = createContext<CustomizationContextType>(null!);
@@ -193,6 +195,7 @@ export const CustomizationProvider = ({ children }: { children: ReactNode }) => 
     try { return JSON.parse(localStorage.getItem('status-colors') || 'null') || defaultStatusColors; }
     catch { return defaultStatusColors; }
   });
+  const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
 
   const fontFamilyMap: Record<string, string> = {
     outfit: "'Outfit', 'Plus Jakarta Sans', 'Inter', sans-serif",
@@ -256,6 +259,7 @@ export const CustomizationProvider = ({ children }: { children: ReactNode }) => 
       radiusSize,
       statusColors,
       accentRgb: activeShades,
+      isCustomizeOpen,
       setAccentColor: (v) => update('accent-color', v, setAccentColor),
       setCustomAccentHex: (v) => update('custom-accent-hex', v, setCustomAccentHex),
       setTableDensity: (v) => update('table-density', v, setTableDensity),
@@ -265,6 +269,7 @@ export const CustomizationProvider = ({ children }: { children: ReactNode }) => 
       setFontFamily: (v) => update('font-family', v, setFontFamily),
       setRadiusSize: (v) => update('radius-size', v, setRadiusSize),
       setStatusColor,
+      setIsCustomizeOpen,
     }}>
       {children}
     </CustomizationContext.Provider>

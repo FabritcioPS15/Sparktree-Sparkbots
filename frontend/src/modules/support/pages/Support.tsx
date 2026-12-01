@@ -1,3 +1,4 @@
+import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
 import { Card } from '../../../components/ui/Card';
@@ -73,6 +74,11 @@ export const Support = () => {
 
   return (
     <PageContainer>
+      <PageHeader
+        title="Ayuda y Soporte"
+        description="Manuales, guías y contacto con el equipo"
+        icon={Info}
+      />
       <PageBody>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {modules.map((module, index) => {

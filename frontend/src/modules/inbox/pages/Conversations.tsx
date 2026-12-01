@@ -4,7 +4,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getConversations, getConversationMessages, deleteConversation, deleteUser, getCatalogs, getTeamUsers, assignAgentToConversation } from '../../../services/api';
 import api from '../../../services/api';
 import {
-  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, CheckCircle2, XCircle, BookmarkPlus
+  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, CheckCircle2, XCircle, BookmarkPlus, Tag
 } from 'lucide-react';
 import { TbMessages, TbMessageCirclePlus, TbPlugConnected } from "react-icons/tb";
 
@@ -57,12 +57,14 @@ const getWhatsAppWindowStatus = (conversation: any, now = Date.now()) => {
     ? Math.max(0, 24 - (now - lastInboundMessageTime!.getTime()) / (1000 * 60 * 60))
     : null;
   const isOpen = hasTimestamp && now - lastInboundMessageTime!.getTime() < 24 * 60 * 60 * 1000;
+  const windowEndsAt = hasTimestamp ? new Date(lastInboundMessageTime!.getTime() + 24 * 60 * 60 * 1000) : null;
 
   return {
     isWhatsApp,
     hasTimestamp,
     isOpen,
     hoursRemaining,
+    windowEndsAt,
   };
 };
 
@@ -70,6 +72,13 @@ const formatWindowRemaining = (hours: number) => {
   if (hours >= 24) return '24 h';
   if (hours >= 1) return `${Math.floor(hours)} h`;
   return `${Math.max(1, Math.floor(hours * 60))} min`;
+};
+
+const formatWindowDateTime = (date: Date) => {
+  const time = date.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+  const isToday = date.toDateString() === new Date().toDateString();
+  if (isToday) return time;
+  return `${date.toLocaleDateString('es-PE', { day: 'numeric', month: 'short' })} ${time}`;
 };
 
 const QUICK_REPLIES_STORAGE_KEY = 'sparkbot_quick_replies';
@@ -316,6 +325,9 @@ export const Conversations = () => {
   const [showMobileChat, setShowMobileChat] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [confirmDeleteConv, setConfirmDeleteConv] = useState<{ id: string; contactId?: string } | null>(null);
+  const [isTagEditorOpen, setIsTagEditorOpen] = useState(false);
+  const [tagInput, setTagInput] = useState('');
+  const [savingConversationMeta, setSavingConversationMeta] = useState(false);
 
   useEffect(() => {
     const interval = window.setInterval(() => setWindowClock(Date.now()), 60000);
@@ -1319,6 +1331,71 @@ export const Conversations = () => {
     }
   };
 
+  const updateConversationMetaLocal = (convId: string, patch: { tags?: string[]; isPotential?: boolean }) => {
+    setAllConversations(prev => prev.map((c: any) => c._id === convId ? { ...c, ...patch } : c));
+    setSelectedConv((prev: any) => prev && prev._id === convId ? { ...prev, ...patch } : prev);
+  };
+
+  const handleTogglePotential = async () => {
+    if (!selectedConv?._id || savingConversationMeta) return;
+    const next = !selectedConv.isPotential;
+    updateConversationMetaLocal(selectedConv._id, { isPotential: next });
+    setSavingConversationMeta(true);
+    try {
+      const res = await api.patch(`/conversations/${selectedConv._id}`, { isPotential: next });
+      updateConversationMetaLocal(selectedConv._id, { tags: res.data.tags, isPotential: res.data.isPotential });
+    } catch (err) {
+      console.error('Error updating potential:', err);
+      updateConversationMetaLocal(selectedConv._id, { isPotential: !next });
+      addNotification({ type: 'error', title: 'Error', message: 'No se pudo actualizar el estado de potencial.' });
+    } finally {
+      setSavingConversationMeta(false);
+    }
+  };
+
+  const handleAddTag = async () => {
+    if (!selectedConv?._id || savingConversationMeta) return;
+    const value = tagInput.trim();
+    if (!value) return;
+    const currentTags: string[] = Array.isArray(selectedConv.tags) ? selectedConv.tags : [];
+    if (currentTags.some(t => t.toLowerCase() === value.toLowerCase())) {
+      setTagInput('');
+      return;
+    }
+    const nextTags = [...currentTags, value].slice(0, 20);
+    setTagInput('');
+    updateConversationMetaLocal(selectedConv._id, { tags: nextTags });
+    setSavingConversationMeta(true);
+    try {
+      const res = await api.patch(`/conversations/${selectedConv._id}`, { tags: nextTags });
+      updateConversationMetaLocal(selectedConv._id, { tags: res.data.tags, isPotential: res.data.isPotential });
+    } catch (err) {
+      console.error('Error adding tag:', err);
+      updateConversationMetaLocal(selectedConv._id, { tags: currentTags });
+      addNotification({ type: 'error', title: 'Error', message: 'No se pudo agregar la etiqueta.' });
+    } finally {
+      setSavingConversationMeta(false);
+    }
+  };
+
+  const handleRemoveTag = async (tag: string) => {
+    if (!selectedConv?._id || savingConversationMeta) return;
+    const currentTags: string[] = Array.isArray(selectedConv.tags) ? selectedConv.tags : [];
+    const nextTags = currentTags.filter(t => t !== tag);
+    updateConversationMetaLocal(selectedConv._id, { tags: nextTags });
+    setSavingConversationMeta(true);
+    try {
+      const res = await api.patch(`/conversations/${selectedConv._id}`, { tags: nextTags });
+      updateConversationMetaLocal(selectedConv._id, { tags: res.data.tags, isPotential: res.data.isPotential });
+    } catch (err) {
+      console.error('Error removing tag:', err);
+      updateConversationMetaLocal(selectedConv._id, { tags: currentTags });
+      addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar la etiqueta.' });
+    } finally {
+      setSavingConversationMeta(false);
+    }
+  };
+
   const handleMuteConversation = (convId: string) => {
     const isMuted = mutedConversations.has(convId);
     setMutedConversations(prev => {
@@ -2274,9 +2351,11 @@ export const Conversations = () => {
 
             const windowStatus = getWhatsAppWindowStatus(conv, windowClock);
             const isWindowClosed = windowStatus.isWhatsApp && windowStatus.hasTimestamp && !windowStatus.isOpen;
-            const windowLabel = windowStatus.isOpen
-              ? `Ventana de 24 horas abierta · ${formatWindowRemaining(windowStatus.hoursRemaining!)} restantes`
-              : 'Ventana de 24 horas cerrada';
+            const windowLabel = windowStatus.isOpen && windowStatus.windowEndsAt
+              ? `Ventana de 24 horas abierta · ${formatWindowRemaining(windowStatus.hoursRemaining!)} restantes · cierra ${formatWindowDateTime(windowStatus.windowEndsAt)}`
+              : windowStatus.windowEndsAt
+                ? `Ventana de 24 horas cerrada el ${formatWindowDateTime(windowStatus.windowEndsAt)}`
+                : 'Ventana de 24 horas cerrada';
 
             return (
               <div
@@ -2327,6 +2406,11 @@ export const Conversations = () => {
                           {ChannelIcon ? <ChannelIcon className="w-2.5 h-2.5" /> : <span className="text-[8px] font-bold">T</span>}
                         </div>
                       </Tooltip>
+                      {conv.isPotential && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider shrink-0 bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400">
+                          <Star className="w-2.5 h-2.5 fill-current" /> Potencial
+                        </span>
+                      )}
                       {conv.tags?.map((tag: string, i: number) => (
                         <span key={i} className={`px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider shrink-0 ${getTagColor(tag)}`}>
                           {tag}
@@ -2343,6 +2427,22 @@ export const Conversations = () => {
                         <BellOff className="w-3 h-3 text-gray-400 dark:text-gray-500" />
                       )}
                       {formatTime(conv.lastMessageAt)}
+                      {windowStatus.isWhatsApp && windowStatus.hasTimestamp && (
+                        <Tooltip content={windowLabel}>
+                          <span
+                            aria-label={windowLabel}
+                            className={`inline-flex h-4 w-4 items-center justify-center rounded-full ${
+                              windowStatus.isOpen
+                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {windowStatus.isOpen
+                              ? <CheckCircle2 className="h-2.5 w-2.5" />
+                              : <XCircle className="h-2.5 w-2.5" />}
+                          </span>
+                        </Tooltip>
+                      )}
                     </span>
                   </div>
 
@@ -2358,26 +2458,10 @@ export const Conversations = () => {
                     </p>
 
                     <div className="flex items-center gap-1.5 flex-shrink-0">
-                      {windowStatus.isWhatsApp && windowStatus.hasTimestamp && (
-                        <Tooltip content={windowLabel}>
-                          <span
-                            aria-label={windowLabel}
-                            className={`inline-flex h-5 w-5 items-center justify-center rounded-full ${
-                              windowStatus.isOpen
-                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
-                            }`}
-                          >
-                            {windowStatus.isOpen
-                              ? <CheckCircle2 className="h-3.5 w-3.5" />
-                              : <XCircle className="h-3.5 w-3.5" />}
-                          </span>
-                        </Tooltip>
-                      )}
                       {conv.unreadCount > 0 && (
                         <Tooltip content={`${conv.unreadCount} mensaje${conv.unreadCount > 1 ? 's' : ''} sin leer`}>
-                          <span className="badge badge-sm badge-success rounded-full">
-                            {conv.unreadCount}
+                          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-[9px] font-black leading-none text-white shadow-sm">
+                            {conv.unreadCount > 9 ? '9+' : conv.unreadCount}
                           </span>
                         </Tooltip>
                       )}
@@ -2432,13 +2516,24 @@ export const Conversations = () => {
                   {selectedConv.contactId?.isGroup ? <Users className="w-4 h-4" /> : generateAvatar(selectedConv.contactId).content}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-sm font-bold text-gray-900 dark:text-white truncate">
-                    {selectedConv.contactId?.name || (() => {
-                      const realPhone = getRealPhoneNumber(selectedConv.contactId);
-                      const { prefix, number } = formatPhoneNumber(realPhone);
-                      return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin número guardado';
-                    })()}
-                  </h3>
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-sm font-bold text-gray-900 dark:text-white truncate">
+                      {selectedConv.contactId?.name || (() => {
+                        const realPhone = getRealPhoneNumber(selectedConv.contactId);
+                        const { prefix, number } = formatPhoneNumber(realPhone);
+                        return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin número guardado';
+                      })()}
+                    </h3>
+                    {selectedConv.isPotential && <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0" />}
+                  </div>
+                  {(selectedConv.tags || []).length > 0 && (
+                    <div className="flex items-center gap-1 mt-0.5 overflow-hidden">
+                      {(selectedConv.tags || []).slice(0, 2).map((tag: string, i: number) => (
+                        <span key={i} className={`px-1 py-0.5 rounded text-[7px] font-black uppercase tracking-wider shrink-0 ${getTagColor(tag)}`}>{tag}</span>
+                      ))}
+                      {(selectedConv.tags || []).length > 2 && <span className="text-[9px] text-gray-400">+{(selectedConv.tags || []).length - 2}</span>}
+                    </div>
+                  )}
                 </div>
                 <div className="relative flex items-center">
                   <BotStatusIndicator conv={selectedConv} sizeClass="w-4 h-4 mr-1" />
@@ -2494,6 +2589,12 @@ export const Conversations = () => {
                         <button onClick={() => handleMuteConversation(selectedConv._id)} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
                           <Bell className={`w-4 h-4 ${mutedConversations.has(selectedConv._id) ? 'text-accent-500' : 'text-gray-400'}`} /> {mutedConversations.has(selectedConv._id) ? 'Silenciado' : 'Silenciar'}
                         </button>
+                        <button onClick={() => { handleTogglePotential(); setIsMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
+                          <Star className={`w-4 h-4 ${selectedConv.isPotential ? 'text-amber-500 fill-amber-500' : 'text-gray-400'}`} /> {selectedConv.isPotential ? 'Quitar potencial' : 'Marcar como potencial'}
+                        </button>
+                        <button onClick={() => { setIsTagEditorOpen(true); setIsMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
+                          <Tag className="w-4 h-4 text-gray-400" /> Etiquetas
+                        </button>
                         {isBotPaused(selectedConv) && (
                           <button onClick={handleReactivateBot} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors">
                             <Bot className="w-4 h-4 text-emerald-500" /> Reactivar bot
@@ -2514,6 +2615,34 @@ export const Conversations = () => {
                   )}
                 </div>
               </div>
+              {isTagEditorOpen && (
+                <div className="md:hidden px-3 py-2 bg-white dark:bg-dark-card border-b border-gray-100 dark:border-white/5 space-y-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {(selectedConv.tags || []).map((tag: string, i: number) => (
+                      <span key={i} className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider ${getTagColor(tag)}`}>
+                        {tag}
+                        <button onClick={() => handleRemoveTag(tag)} className="hover:opacity-70"><X className="w-2.5 h-2.5" /></button>
+                      </span>
+                    ))}
+                    {(!selectedConv.tags || selectedConv.tags.length === 0) && <span className="text-[10px] text-gray-400">Sin etiquetas</span>}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={tagInput}
+                      onChange={(e) => setTagInput(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddTag(); } }}
+                      placeholder="Nueva etiqueta..."
+                      className="h-8 px-2 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs outline-none focus:border-accent-500/40 flex-1"
+                      maxLength={32}
+                    />
+                    <button onClick={handleAddTag} disabled={savingConversationMeta || !tagInput.trim()} className="h-8 px-3 rounded-lg bg-accent-500 text-white text-[10px] font-bold disabled:opacity-50">Agregar</button>
+                    <button onClick={handleTogglePotential} disabled={savingConversationMeta} className={`h-8 px-2 rounded-lg text-[10px] font-bold border ${selectedConv.isPotential ? 'bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-500/20 dark:text-amber-400 dark:border-amber-500/30' : 'bg-white text-gray-600 border-gray-200 dark:bg-white/5 dark:text-gray-300 dark:border-white/10'}`}>
+                      <Star className={`w-3.5 h-3.5 ${selectedConv.isPotential ? 'fill-current' : ''}`} />
+                    </button>
+                    <button onClick={() => setIsTagEditorOpen(false)} className="h-8 px-2 rounded-lg text-gray-400 hover:text-gray-600"><X className="w-4 h-4" /></button>
+                  </div>
+                </div>
+              )}
 
               {/* Desktop header (card style) */}
               <div className="hidden md:block px-4 md:px-6 py-2 relative z-20">
@@ -2531,12 +2660,54 @@ export const Conversations = () => {
                             return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin número guardado';
                           })()}
                         </h3>
+                        {selectedConv.isPotential && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400 text-[9px] font-black uppercase tracking-wider">
+                            <Star className="w-3 h-3 fill-current" /> Potencial
+                          </span>
+                        )}
                       </div>
-                      <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide leading-none mt-1.5 block">{(() => {
-                        const realPhone = getRealPhoneNumber(selectedConv.contactId);
-                        const { prefix, number } = formatPhoneNumber(realPhone);
-                        return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin número guardado';
-                      })()}</span>
+                      <div className="flex items-center gap-2 flex-wrap mt-1">
+                        <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide leading-none">{(() => {
+                          const realPhone = getRealPhoneNumber(selectedConv.contactId);
+                          const { prefix, number } = formatPhoneNumber(realPhone);
+                          return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin número guardado';
+                        })()}</span>
+                        {(selectedConv.tags || []).map((tag: string, i: number) => (
+                          <span key={i} className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider ${getTagColor(tag)}`}>
+                            {tag}
+                            <button onClick={() => handleRemoveTag(tag)} className="hover:opacity-70" title="Quitar etiqueta">
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </span>
+                        ))}
+                        <button
+                          onClick={() => setIsTagEditorOpen(v => !v)}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold text-gray-400 hover:text-accent-500 hover:bg-accent-500/10 transition-colors"
+                          title="Gestionar etiquetas"
+                        >
+                          <Tag className="w-3 h-3" /> Etiqueta
+                        </button>
+                      </div>
+                      {isTagEditorOpen && (
+                        <div className="mt-2 flex items-center gap-2 flex-wrap">
+                          <input
+                            value={tagInput}
+                            onChange={(e) => setTagInput(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddTag(); } if (e.key === 'Escape') setIsTagEditorOpen(false); }}
+                            placeholder="Nueva etiqueta..."
+                            className="h-7 px-2 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs outline-none focus:border-accent-500/40 w-36"
+                            maxLength={32}
+                          />
+                          <button onClick={handleAddTag} disabled={savingConversationMeta || !tagInput.trim()} className="h-7 px-2 rounded-lg bg-accent-500 text-white text-[10px] font-bold disabled:opacity-50">Agregar</button>
+                          <button
+                            onClick={handleTogglePotential}
+                            disabled={savingConversationMeta}
+                            className={`h-7 px-2 rounded-lg text-[10px] font-bold border transition-colors ${selectedConv.isPotential ? 'bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-500/20 dark:text-amber-400 dark:border-amber-500/30' : 'bg-white text-gray-600 border-gray-200 dark:bg-white/5 dark:text-gray-300 dark:border-white/10'}`}
+                          >
+                            <span className="inline-flex items-center gap-1"><Star className={`w-3 h-3 ${selectedConv.isPotential ? 'fill-current' : ''}`} /> {selectedConv.isPotential ? 'Potencial' : 'Marcar potencial'}</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -2655,6 +2826,12 @@ export const Conversations = () => {
                               </button>
                               <button onClick={() => handleMuteConversation(selectedConv._id)} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
                                 <Bell className={`w-4 h-4 ${mutedConversations.has(selectedConv._id) ? 'text-accent-500' : 'text-gray-400'}`} /> {mutedConversations.has(selectedConv._id) ? 'Silenciado' : 'Silenciar'}
+                              </button>
+                              <button onClick={() => { handleTogglePotential(); setIsChatMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
+                                <Star className={`w-4 h-4 ${selectedConv.isPotential ? 'text-amber-500 fill-amber-500' : 'text-gray-400'}`} /> {selectedConv.isPotential ? 'Quitar potencial' : 'Marcar como potencial'}
+                              </button>
+                              <button onClick={() => { setIsTagEditorOpen(true); setIsChatMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
+                                <Tag className="w-4 h-4 text-gray-400" /> Etiquetas
                               </button>
                               <button onClick={() => handleBlockContact(selectedConv.contactId?._id)} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
                                 <Shield className={`w-4 h-4 ${blockedContacts.has(selectedConv.contactId?._id || '') ? 'text-red-500' : 'text-gray-400'}`} /> {blockedContacts.has(selectedConv.contactId?._id || '') ? 'Bloqueado' : 'Bloquear'}
