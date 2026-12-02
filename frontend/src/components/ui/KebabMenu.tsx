@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreVertical } from 'lucide-react';
 import { cn } from '../../utils/cn';
+import { getPortalContainer } from '../../utils/themePortal';
 
 export interface KebabAction {
   label: string;
@@ -93,7 +94,7 @@ export const KebabMenu = ({ actions, className, align = 'right' }: KebabMenuProp
             </button>
           ))}
         </div>,
-        document.body,
+        getPortalContainer(triggerRef.current),
       )}
     </div>
   );

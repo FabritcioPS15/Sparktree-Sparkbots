@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '../../utils/cn';
+import { getPortalContainer } from '../../utils/themePortal';
 
 export interface DropdownOption {
   value: string;
@@ -106,7 +107,7 @@ export const Dropdown = ({ value, onChange, options, placeholder, className }: D
             );
           })}
         </div>,
-        document.body,
+        getPortalContainer(triggerRef.current),
       )}
     </div>
   );

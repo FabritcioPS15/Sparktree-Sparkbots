@@ -1,37 +1,55 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 
-type Theme = 'light' | 'dark';
+export type Theme = 'light' | 'dark' | 'sidebar-dark' | 'sidebar-light';
+
+export const isContentDark = (theme: Theme): boolean => theme === 'dark' || theme === 'sidebar-light';
+export const isSidebarDark = (theme: Theme): boolean => theme === 'dark' || theme === 'sidebar-dark';
+
+const VALID_THEMES: Theme[] = ['light', 'dark', 'sidebar-dark', 'sidebar-light'];
 
 interface ThemeContextType {
   theme: Theme;
+  setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
+  /** true cuando el área de contenido está en modo oscuro */
+  isDark: boolean;
+  /** true cuando el sidebar está en modo oscuro */
+  sidebarDark: boolean;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
-  const [theme, setTheme] = useState<Theme>(() => {
+  const [theme, setThemeState] = useState<Theme>(() => {
     // Cargar tema guardado del localStorage
-    const savedTheme = localStorage.getItem('theme') as Theme;
-    return savedTheme || 'light';
+    const savedTheme = localStorage.getItem('theme') as Theme | null;
+    return savedTheme && VALID_THEMES.includes(savedTheme) ? savedTheme : 'light';
   });
+
+  const setTheme = (next: Theme) => setThemeState(next);
 
   useEffect(() => {
     // Aplicar tema al cargar y cuando cambie
     localStorage.setItem('theme', theme);
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    // La clase .dark global solo se usa cuando TODO está oscuro;
+    // en los temas mixtos cada scope aplica su propia clase .dark.
+    root.classList.toggle('dark', theme === 'dark');
   }, [theme]);
 
   const toggleTheme = () => {
-    setTheme(prev => prev === 'light' ? 'dark' : 'light');
+    setThemeState(prev => prev === 'dark' ? 'light' : 'dark');
   };
 
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
+    <ThemeContext.Provider value={{
+      theme,
+      setTheme,
+      toggleTheme,
+      isDark: isContentDark(theme),
+      sidebarDark: isSidebarDark(theme),
+    }}>
       {children}
     </ThemeContext.Provider>
   );

@@ -61,7 +61,8 @@ export const BannerPattern = ({ className }: BannerPatternProps) => {
       const ctx = target.getContext('2d');
       if (!ctx) return;
 
-      const isDark = document.documentElement.classList.contains('dark');
+      const themeAttr = document.documentElement.dataset.theme;
+      const isDark = themeAttr === 'dark' || themeAttr === 'sidebar-light';
 
       target.width = Math.max(1, Math.floor(width * dpr));
       target.height = Math.max(1, Math.floor(height * dpr));

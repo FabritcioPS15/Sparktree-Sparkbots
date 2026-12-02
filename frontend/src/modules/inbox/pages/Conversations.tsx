@@ -81,6 +81,14 @@ const formatWindowDateTime = (date: Date) => {
   return `${date.toLocaleDateString('es-PE', { day: 'numeric', month: 'short' })} ${time}`;
 };
 
+const CONVERSATIONS_PAGE_SIZE = 100;
+
+const sortConversationsByRecent = (list: any[]) =>
+  [...list].sort((a, b) =>
+    new Date(b.lastMessageAt || b.createdAt || 0).getTime() -
+    new Date(a.lastMessageAt || a.createdAt || 0).getTime()
+  );
+
 const QUICK_REPLIES_STORAGE_KEY = 'sparkbot_quick_replies';
 const DEFAULT_QUICK_REPLIES = ['Gracias', 'Perfecto', 'Enviado', 'Confirmado', 'Te llamo'];
 
@@ -290,7 +298,7 @@ const CHAT_THEMES: ChatTheme[] = [
 
 export const Conversations = () => {
   const { addNotification } = useNotifications();
-  const { theme } = useTheme();
+  const { isDark } = useTheme();
   const { accentRgb } = useCustomization();
   const { id } = useParams();
   const [searchParams] = useSearchParams();
@@ -328,6 +336,10 @@ export const Conversations = () => {
   const [isTagEditorOpen, setIsTagEditorOpen] = useState(false);
   const [tagInput, setTagInput] = useState('');
   const [savingConversationMeta, setSavingConversationMeta] = useState(false);
+  const [pendingReplyCount, setPendingReplyCount] = useState(0);
+  const [hasMoreConversations, setHasMoreConversations] = useState(true);
+  const [loadingMoreConversations, setLoadingMoreConversations] = useState(false);
+  const nextConversationOffset = useRef(CONVERSATIONS_PAGE_SIZE);
 
   useEffect(() => {
     const interval = window.setInterval(() => setWindowClock(Date.now()), 60000);
@@ -466,29 +478,65 @@ export const Conversations = () => {
     }
   };
 
+  const fetchPendingReplyCount = async () => {
+    try {
+      const res = await api.get('/conversations/pending-reply-count');
+      setPendingReplyCount(Number(res.data?.count) || 0);
+    } catch (err) {
+      console.warn('Failed to load pending reply count', err);
+    }
+  };
+
+  const mergeConversationPage = (page: any[]) => {
+    setAllConversations(prev => {
+      const map = new Map(prev.map((c: any) => [c._id, c]));
+      page.forEach((c: any) => map.set(c._id, c));
+      return sortConversationsByRecent([...map.values()]);
+    });
+  };
+
   const fetchConversationsList = async (): Promise<boolean> => {
     try {
-      const data = await getConversations();
-      const conversationsArray = Array.isArray(data) ? data : [];
+      // Solo refresca la primera página; las páginas ya cargadas por scroll se conservan.
+      const data = await getConversations({ limit: CONVERSATIONS_PAGE_SIZE, offset: 0 });
+      const page = Array.isArray(data) ? data : [];
 
-      const newHash = JSON.stringify(conversationsArray.map((c: any) => ({
+      const newHash = JSON.stringify(page.map((c: any) => ({
         id: c._id,
         last: c.lastMessageAt,
         lastInbound: c.lastInboundMessageAt,
         unread: c.unreadCount
       })));
-      if (newHash === lastConversationsHash.current && lastConversationsHash.current !== '') {
-        return true;
+      if (newHash !== lastConversationsHash.current || lastConversationsHash.current === '') {
+        lastConversationsHash.current = newHash;
+        mergeConversationPage(page);
       }
-      lastConversationsHash.current = newHash;
-
-      setAllConversations(conversationsArray);
+      setHasMoreConversations(page.length === CONVERSATIONS_PAGE_SIZE);
       return true;
     } catch (err) {
       console.warn('Failed to load conversations (se reintentará con backoff)');
       return false;
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadMoreConversations = async () => {
+    if (loadingMoreConversations || !hasMoreConversations) return;
+    setLoadingMoreConversations(true);
+    try {
+      const data = await getConversations({
+        limit: CONVERSATIONS_PAGE_SIZE,
+        offset: nextConversationOffset.current,
+      });
+      const page = Array.isArray(data) ? data : [];
+      nextConversationOffset.current += page.length;
+      if (page.length < CONVERSATIONS_PAGE_SIZE) setHasMoreConversations(false);
+      mergeConversationPage(page);
+    } catch (err) {
+      console.warn('Failed to load more conversations:', err);
+    } finally {
+      setLoadingMoreConversations(false);
     }
   };
 
@@ -696,6 +744,7 @@ export const Conversations = () => {
       if (cancelled) return;
       if (!document.hidden) {
         const ok = await fetchConversationsList();
+        void fetchPendingReplyCount();
         if (cancelled) return;
         delay = ok ? BASE : Math.min(MAX, delay * 2);
       }
@@ -1119,7 +1168,7 @@ export const Conversations = () => {
     });
 
   const chatTheme = CHAT_THEMES.find(t => t.id === chatThemeId) || CHAT_THEMES[0];
-  const chatThemeMode = getThemeAppearance(chatTheme, theme === 'dark');
+  const chatThemeMode = getThemeAppearance(chatTheme, isDark);
   const chatThemeColors = getThemeColors(chatTheme, false);
 
   useEffect(() => {
@@ -2093,7 +2142,14 @@ export const Conversations = () => {
         {/* Sidebar Header */}
         <div className="pt-6 px-5 md:px-6 pb-3">
           <div className="flex items-center justify-between mb-5">
-            <h1 className="text-xl font-black text-gray-900 dark:text-white tracking-tight">Conversaciones</h1>
+            <div>
+              <h1 className="text-xl font-black text-gray-900 dark:text-white tracking-tight">Conversaciones</h1>
+              <p className="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest mt-0.5">
+                {pendingReplyCount === 0
+                  ? 'Sin chats pendientes'
+                  : `${pendingReplyCount} chat${pendingReplyCount !== 1 ? 's' : ''} pendiente${pendingReplyCount !== 1 ? 's' : ''} de respuesta`}
+              </p>
+            </div>
             <div className="flex items-center gap-1.5">
               <button
                 onClick={openNewConversationModal}
@@ -2138,7 +2194,7 @@ export const Conversations = () => {
                         type="button"
                         onClick={() => {
                           setIsWaConnectionMenuOpen(false);
-                          navigate('/multi-whatsapp');
+                          navigate('/whatsapp');
                         }}
                         className="text-[10px] font-bold text-accent-500 hover:text-accent-600 transition-colors uppercase tracking-wider"
                       >
@@ -2181,7 +2237,7 @@ export const Conversations = () => {
                             type="button"
                             onClick={() => {
                               setIsWaConnectionMenuOpen(false);
-                              navigate('/multi-whatsapp');
+                              navigate('/whatsapp');
                             }}
                             className="px-3 py-1.5 bg-[#25D366] text-white text-xs font-bold rounded-xl hover:bg-[#128C7E] transition-all shadow-sm"
                           >
@@ -2340,7 +2396,15 @@ export const Conversations = () => {
         </div>
 
         {/* Chat Items List */}
-        <div className={`flex-1 overflow-y-auto px-2 md:px-3 pb-4 space-y-1 custom-scrollbar ${!isScrolling ? 'hide-scrollbar' : ''}`}>
+        <div
+          className={`flex-1 overflow-y-auto px-2 md:px-3 pb-4 space-y-1 custom-scrollbar ${!isScrolling ? 'hide-scrollbar' : ''}`}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            if (el.scrollTop + el.clientHeight >= el.scrollHeight - 240) {
+              void loadMoreConversations();
+            }
+          }}
+        >
           {conversations.map((conv) => {
             const isSelected = selectedConv?._id === conv._id;
             const contact = conv.contactId || {};
@@ -2481,6 +2545,17 @@ export const Conversations = () => {
               </div>
             );
           })}
+
+          {loadingMoreConversations && (
+            <div className="flex items-center justify-center gap-2 py-3 text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">
+              <Loader size="xs" /> Cargando chats...
+            </div>
+          )}
+          {!loadingMoreConversations && !hasMoreConversations && conversations.length > 0 && (
+            <p className="text-center py-3 text-[10px] font-bold uppercase tracking-widest text-gray-300 dark:text-gray-600">
+              No hay más chats
+            </p>
+          )}
         </div>
 
       </div>

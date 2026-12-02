@@ -6,6 +6,7 @@ import { clearNotifications as clearStoredNotifications, deleteNotification as d
 import { useNotifications as useReapopNotifications } from 'reapop';
 import { useAuth } from './AuthContext';
 import { LIST_CELL, LIST_PRIMARY, LIST_SECONDARY } from '../components/ui/listStyles';
+import { getPortalContainer } from '../utils/themePortal';
 
 export type NotificationKind = 'info' | 'success' | 'warning' | 'error';
 
@@ -623,7 +624,7 @@ export const NotificationBell: React.FC = () => {
             </button>
           </div>
         </div>,
-        document.body,
+        getPortalContainer(triggerRef.current),
       )}
     </div>
   );

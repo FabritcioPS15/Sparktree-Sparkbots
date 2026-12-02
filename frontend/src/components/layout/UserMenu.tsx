@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Moon, Sun, LogOut, User, ChevronDown, Building2, Users, CreditCard, Palette,
+  LogOut, User, ChevronDown, Building2, Users, CreditCard, Palette,
 } from 'lucide-react';
-import { useTheme } from '../../contexts/ThemeContext';
+import { useTheme, type Theme } from '../../contexts/ThemeContext';
+import { cn } from '../../utils/cn';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCustomization } from '../../contexts/CustomizationContext';
 import { hasRouteAccess } from '../../modules/auth/constants';
@@ -17,6 +18,24 @@ interface OrganizationOption {
 
 interface UserMenuProps {
   collapsed?: boolean;
+}
+
+const THEME_OPTIONS: { value: Theme; label: string }[] = [
+  { value: 'light', label: 'Claro' },
+  { value: 'sidebar-dark', label: 'Medio claro' },
+  { value: 'sidebar-light', label: 'Medio oscuro' },
+  { value: 'dark', label: 'Oscuro' },
+];
+
+function ThemePreview({ value }: { value: Theme }) {
+  const sidebarDark = value === 'dark' || value === 'sidebar-dark';
+  const contentDark = value === 'dark' || value === 'sidebar-light';
+  return (
+    <span className="flex h-4 w-7 shrink-0 overflow-hidden rounded-[5px] border border-slate-300 dark:border-slate-600">
+      <span className="w-[32%] border-r border-slate-300/60 dark:border-white/10" style={{ background: sidebarDark ? '#1a1a1a' : '#ffffff' }} />
+      <span className="flex-1" style={{ background: contentDark ? '#252525' : '#f1f5f9' }} />
+    </span>
+  );
 }
 
 function MenuItem({ icon, label, onClick, disabled }: { icon: React.ReactNode; label: string; onClick: (e: any) => void; disabled?: boolean }) {
@@ -33,7 +52,7 @@ function MenuItem({ icon, label, onClick, disabled }: { icon: React.ReactNode; l
 }
 
 export const UserMenu = ({ collapsed = false }: UserMenuProps) => {
-  const { theme, toggleTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const { user, logout, activeProfile, clearProfile, organizationId, primaryOrganizationId, switchOrganization } = useAuth();
   const { setIsCustomizeOpen } = useCustomization();
   const navigate = useNavigate();
@@ -182,7 +201,26 @@ export const UserMenu = ({ collapsed = false }: UserMenuProps) => {
                 />
               )}
               <MenuItem icon={<User className="w-4 h-4" />} label="Mi Perfil y Ajustes" onClick={() => { navigate('/settings'); setIsOpen(false); }} />
-              <MenuItem icon={theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />} label={theme === 'light' ? 'Modo Oscuro' : 'Modo Claro'} onClick={(e) => { e.stopPropagation(); toggleTheme(); }} />
+
+              <p className="px-3 pt-2 pb-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Tema</p>
+              <div className="grid grid-cols-2 gap-1 px-1 pb-1">
+                {THEME_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setTheme(option.value); }}
+                    className={cn(
+                      'flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors',
+                      theme === option.value
+                        ? 'bg-accent-500/10 text-accent-600 dark:text-accent-300'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5',
+                    )}
+                  >
+                    <ThemePreview value={option.value} />
+                    {option.label}
+                  </button>
+                ))}
+              </div>
               {canManageWorkspace && <MenuItem icon={<CreditCard className="w-4 h-4" />} label="Facturación" onClick={() => { navigate('/billing'); setIsOpen(false); }} />}
               {(user.role === 'admin' || user.role === 'super_admin') && (
                 <MenuItem icon={<Palette className="w-4 h-4" />} label="Personalizar" onClick={() => { setIsCustomizeOpen(true); setIsOpen(false); }} />

@@ -1,8 +1,11 @@
 import { ReactNode, useState, useEffect, useRef, createContext, useContext } from 'react';
 import { useLocation } from 'react-router-dom';
+import { Menu } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { PageLoader } from './PageLoader';
+import { useTheme } from '../../contexts/ThemeContext';
+import { cn } from '../../utils/cn';
 
 interface LayoutContextType {
   isSidebarCollapsed: boolean;
@@ -21,6 +24,7 @@ interface LayoutProps {
 
 export const getSectionName = (pathname: string): string => {
   if (pathname === '/' || pathname === '/dashboard') return 'Dashboard';
+  if (pathname.startsWith('/clients/potentials')) return 'Clientes potenciales';
   if (pathname.startsWith('/clients')) return 'Clientes';
   if (pathname.startsWith('/conversations')) return 'Conversaciones';
   if (pathname.startsWith('/catalogs')) return 'Catálogos';
@@ -34,8 +38,9 @@ export const getSectionName = (pathname: string): string => {
   if (pathname.startsWith('/billing')) return 'Facturación';
   if (pathname.startsWith('/settings')) return 'Ajustes';
   if (pathname.startsWith('/whatsapp-qr')) return 'WhatsApp';
-  if (pathname.startsWith('/multi-whatsapp')) return 'WhatsApp Manager';
+  if (pathname.startsWith('/whatsapp-api')) return 'WhatsApp API';
   if (pathname.startsWith('/whatsapp-templates')) return 'Templates WhatsApp';
+  if (pathname.startsWith('/whatsapp')) return 'Líneas de WhatsApp';
   if (pathname.startsWith('/connections')) return 'Conexiones';
   if (pathname.startsWith('/telegram-config')) return 'Telegram';
   if (pathname.startsWith('/instagram-config')) return 'Instagram';
@@ -80,6 +85,7 @@ const getBasePath = (pathname: string): string => {
 
 export const Layout = ({ children, fullWidth = false, noPadding = false, noHeader = false }: LayoutProps) => {
   const location = useLocation();
+  const { isDark, sidebarDark } = useTheme();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     return localStorage.getItem('sidebar-collapsed') === 'true';
@@ -107,14 +113,34 @@ export const Layout = ({ children, fullWidth = false, noPadding = false, noHeade
   return (
     <LayoutContext.Provider value={{ isSidebarCollapsed }}>
       <div className="flex h-screen bg-[#F8FAFC] dark:bg-[#252525] transition-colors duration-300">
-        <Sidebar
-          onCollapsedChange={setIsSidebarCollapsed}
-          isMobileOpen={isMobileMenuOpen}
-          onMobileClose={() => setIsMobileMenuOpen(false)}
-        />
+        <div data-theme-scope="sidebar" className={cn('contents', sidebarDark && 'dark')}>
+          <Sidebar
+            onCollapsedChange={setIsSidebarCollapsed}
+            isMobileOpen={isMobileMenuOpen}
+            onMobileClose={() => setIsMobileMenuOpen(false)}
+          />
+        </div>
 
-        <div className="flex-1 flex flex-col overflow-hidden relative">
+        <div
+          data-theme-scope="content"
+          className={cn(
+            'flex-1 flex flex-col overflow-hidden relative min-w-0 transition-colors duration-300',
+            isDark ? 'dark bg-[#252525]' : 'bg-[#F8FAFC]',
+          )}
+        >
           {!noHeader && <Header onMenuClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} />}
+
+          {/* Botón flotante para abrir el menú en móvil cuando el header está oculto */}
+          {noHeader && (
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen(true)}
+              aria-label="Abrir menú"
+              className="md:hidden fixed top-3 left-3 z-[70] p-2 rounded-lg bg-white/90 dark:bg-[#1a1a1a]/90 backdrop-blur border border-slate-200 dark:border-slate-700 shadow-md text-slate-600 dark:text-slate-300"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+          )}
 
           <main className={`flex-1 overflow-y-auto overflow-x-hidden relative z-10 min-h-0 transition-all duration-300 ${noPadding ? '' : ''}`}>
             <div className={`w-full h-full mx-auto flex flex-col flex-1 min-h-0 ${fullWidth ? '' : 'layout-container'}`}>

@@ -215,10 +215,31 @@ export const deleteUsersBulk = async (ids: string[]) => {
   }
 };
 
-export const getConversations = async () => {
+export const getConversations = async (options?: { all?: boolean; limit?: number; offset?: number }) => {
   try {
-    const response = await api.get('/conversations');
-    return response.data;
+    if (!options?.all && options?.limit === undefined) {
+      const response = await api.get('/conversations');
+      return response.data;
+    }
+
+    if (!options?.all) {
+      const response = await api.get('/conversations', {
+        params: { limit: options?.limit, offset: options?.offset || 0 }
+      });
+      return response.data;
+    }
+
+    // Paginar hasta agotar resultados (tope de seguridad de 1000)
+    const PAGE_SIZE = 200;
+    const MAX_CONVERSATIONS = 1000;
+    const all: any[] = [];
+    for (let offset = 0; offset < MAX_CONVERSATIONS; offset += PAGE_SIZE) {
+      const response = await api.get('/conversations', { params: { limit: PAGE_SIZE, offset } });
+      const page = Array.isArray(response.data) ? response.data : [];
+      all.push(...page);
+      if (page.length < PAGE_SIZE) break;
+    }
+    return all;
   } catch (error: any) {
     if (error?.response?.status !== 429) console.error('Error fetching conversations:', error);
     throw error;

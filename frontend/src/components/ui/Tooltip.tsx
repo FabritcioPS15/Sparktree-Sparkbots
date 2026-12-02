@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { getPortalContainer } from '../../utils/themePortal';
 
 interface TooltipProps {
   content: string;
@@ -89,7 +90,7 @@ export const Tooltip = ({ content, children, delay = 500, placement = 'top', cla
         >
           {content}
         </div>,
-        document.body
+        getPortalContainer(triggerRef.current)
       )}
     </>
   );

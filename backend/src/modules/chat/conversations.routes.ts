@@ -260,6 +260,46 @@ router.get('/', async (req, res) => {
   }
 });
 
+// GET /api/conversations/pending-reply-count
+// Counts conversations with at least one inbound message not marked as read.
+router.get('/pending-reply-count', async (req, res) => {
+  try {
+    const orgId = (req as any).organizationId;
+    if (!orgId) return res.status(404).json({ error: 'Organization not found' });
+
+    const { data: conversations, error: convError } = await supabase
+      .from('conversations')
+      .select('id')
+      .eq('organization_id', orgId);
+
+    if (convError) throw convError;
+
+    const conversationIds = (conversations || []).map((c: any) => c.id).filter(Boolean);
+    if (conversationIds.length === 0) return res.json({ count: 0 });
+
+    const { data: unreadMessages, error: msgsError } = await supabase
+      .from('messages')
+      .select('conversation_id')
+      .in('conversation_id', conversationIds)
+      .eq('direction', 'inbound')
+      .neq('status', 'read')
+      .limit(20000);
+
+    if (msgsError) throw msgsError;
+
+    const pendingIds = new Set(
+      (unreadMessages || [])
+        .map((msg: any) => msg.conversation_id)
+        .filter(Boolean)
+    );
+
+    res.json({ count: pendingIds.size });
+  } catch (error: any) {
+    console.error('[Conversations pending-reply-count] Error:', error);
+    res.status(500).json({ error: 'Failed to count pending conversations' });
+  }
+});
+
 // GET /api/conversations/:id/messages
 router.get('/:id/messages', async (req, res) => {
   try {

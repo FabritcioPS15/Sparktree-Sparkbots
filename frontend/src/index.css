@@ -14,6 +14,10 @@
     background-color: #252525;
   }
 
+  html[data-theme="sidebar-light"] body {
+    background-color: #252525;
+  }
+
   :root {
     --accent-50: 236 253 245;
     --accent-100: 209 250 229;

@@ -24,6 +24,7 @@ import { TableCard } from '../../../components/ui/TableCard';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { Tooltip } from '../../../components/ui/Tooltip';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import { getPortalContainer } from '../../../utils/themePortal';
 
 type SortField = 'phoneNumber' | 'firstInteraction' | 'lastInteraction' | 'totalMessages' | 'attendedBy' | 'usageTime';
 type SortOrder = 'asc' | 'desc';
@@ -133,13 +134,13 @@ const ClientActionsDropdown = ({
             <span>Eliminar Cliente</span>
           </button>
         </div>,
-        document.body
+        getPortalContainer(triggerRef.current)
       )}
     </div>
   );
 };
 
-export const Clients = () => {
+export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' } = {}) => {
   const navigate = useNavigate();
   const { addNotification } = useNotifications();
   const [searchTerm, setSearchTerm] = useState('');
@@ -149,7 +150,7 @@ export const Clients = () => {
   const [sortOrder] = useState<SortOrder>('desc');
   const [users, setUsers] = useState<any[]>([]);
   const [potentialLeads, setPotentialLeads] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<'clients' | 'potentials'>('clients');
+  const [activeTab, setActiveTab] = useState<'clients' | 'potentials'>(defaultTab || 'clients');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
 
@@ -762,7 +763,7 @@ export const Clients = () => {
         <div className="flex items-center gap-1 p-1 mb-4 bg-white dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 rounded-xl w-fit">
           <button
             type="button"
-            onClick={() => { setActiveTab('clients'); setCurrentPage(1); }}
+            onClick={() => { setActiveTab('clients'); setCurrentPage(1); navigate('/clients'); }}
             className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${activeTab === 'clients'
               ? 'bg-accent-500/10 text-accent-600 dark:text-accent-400'
               : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-slate-700 dark:hover:text-slate-200'
@@ -774,7 +775,7 @@ export const Clients = () => {
           </button>
           <button
             type="button"
-            onClick={() => { setActiveTab('potentials'); setCurrentPage(1); }}
+            onClick={() => { setActiveTab('potentials'); setCurrentPage(1); navigate('/clients/potentials'); }}
             className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${activeTab === 'potentials'
               ? 'bg-accent-500/10 text-accent-600 dark:text-accent-400'
               : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-slate-700 dark:hover:text-slate-200'

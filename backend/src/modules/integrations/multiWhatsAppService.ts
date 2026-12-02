@@ -121,6 +121,13 @@ export class MultiWhatsAppService {
       await this.connectSocket(connection);
     } else {
       console.log(`\x1b[2m   ↳ [WhatsApp] Esperando conexión manual (QR) para ${connLabel}\x1b[0m`);
+      // Sin sesión restaurable no hay socket activo: el status en DB puede estar
+      // obsoleto (p.ej. 'connected' de una sesión anterior). Marcarlo como
+      // 'disconnected' para que los listados reflejen la realidad.
+      await supabase
+        .from('whatsapp_connections')
+        .update({ status: 'disconnected' })
+        .eq('id', connectionData.id);
     }
   }
 

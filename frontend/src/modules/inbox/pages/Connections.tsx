@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
 import { useState } from 'react';
-import { Plus, CheckCircle, XCircle, ArrowRight, Plug, PlugZap, WifiOff } from 'lucide-react';
+import { Plus, CheckCircle, XCircle, ArrowRight, Plug, WifiOff } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } from "react-icons/fa";
+import { IoShareSocialSharp } from "react-icons/io5";
 import { useConnections } from '../../../contexts/ConnectionsContext';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { cn } from '../../../utils/cn';
@@ -83,7 +84,7 @@ export const Connections = () => {
       <PageHeader
         title="Conexiones"
         description="Gestiona tus integraciones con redes sociales"
-        icon={PlugZap}
+        icon={IoShareSocialSharp}
       />
 
       <PageBody>

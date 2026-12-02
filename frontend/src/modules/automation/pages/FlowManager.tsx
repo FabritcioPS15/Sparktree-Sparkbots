@@ -20,6 +20,7 @@ import { SearchBar } from '../../../components/ui/SearchBar';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import { useTheme } from '../../../contexts/ThemeContext';
 
 const CATEGORY_ICONS: Record<string, any> = {
   sales: DollarSign,
@@ -46,6 +47,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 };
 
 export const FlowManager = () => {
+  const { isDark } = useTheme();
   const [flows, setFlows] = useState<FlowBot[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingFlow, setEditingFlow] = useState<FlowBot | null>(null);
@@ -272,10 +274,12 @@ export const FlowManager = () => {
   const renderEditor = () => {
     if (!editingFlow) return null;
     return createPortal(
-      <div className="fixed inset-0 z-[100000] bg-white dark:bg-[#252525] flex flex-col pt-0">
-        <ReactFlowProvider>
-          <FlowBuilderContent flowData={editingFlow} onBack={closeFlowBuilder} />
-        </ReactFlowProvider>
+      <div className={isDark ? 'dark' : undefined} style={{ display: 'contents' }}>
+        <div className="fixed inset-0 z-[100000] bg-white dark:bg-[#252525] flex flex-col pt-0">
+          <ReactFlowProvider>
+            <FlowBuilderContent flowData={editingFlow} onBack={closeFlowBuilder} />
+          </ReactFlowProvider>
+        </div>
       </div>,
       document.body
     );

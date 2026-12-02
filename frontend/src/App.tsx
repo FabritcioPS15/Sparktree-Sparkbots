@@ -72,7 +72,8 @@ const BusinessMetrics = lazy(() => import('./modules/superadmin/pages/BusinessMe
 const SystemLogs = lazy(() => import('./modules/superadmin/pages/SystemLogs').then(module => ({ default: module.SystemLogs })));
 const Email = lazy(() => import('./modules/email/pages/Email').then(module => ({ default: module.Email })));
 const Calendar = lazy(() => import('./modules/calendar/pages/Calendar').then(module => ({ default: module.Calendar })));
-const WhatsAppManager = lazy(() => import('./modules/inbox/pages/WhatsAppManager').then(module => ({ default: module.WhatsAppManager })));
+const WhatsAppAPI = lazy(() => import('./modules/inbox/pages/WhatsAppAPI').then(module => ({ default: module.WhatsAppAPI })));
+const WhatsAppLines = lazy(() => import('./modules/inbox/pages/WhatsAppLines').then(module => ({ default: module.WhatsAppLines })));
 const WhatsAppTemplates = lazy(() => import('./modules/inbox/pages/WhatsAppTemplates').then(module => ({ default: module.WhatsAppTemplates })));
 const Cotizaciones = lazy(() => import('./modules/crm/pages/Cotizaciones').then(module => ({ default: module.Cotizaciones })));
 const Campaigns = lazy(() => import('./modules/campaigns/pages/Campaigns').then(module => ({ default: module.Campaigns })));
@@ -109,8 +110,9 @@ function AppContent() {
       </Route>
       <Route path="/" element={<Suspense fallback={<PageLoader sectionName="Dashboard" />}><ProtectedRoute><Layout><Dashboard /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/clients" element={<Suspense fallback={<PageLoader sectionName="Clientes" />}><ProtectedRoute><Layout><Users /></Layout></ProtectedRoute></Suspense>} />
-      <Route path="/conversations" element={<Suspense fallback={<PageLoader sectionName="Conversaciones" />}><ProtectedRoute><Layout fullWidth noPadding><Conversations /></Layout></ProtectedRoute></Suspense>} />
-      <Route path="/conversations/:id" element={<Suspense fallback={<PageLoader sectionName="Conversación" />}><ProtectedRoute><Layout fullWidth noPadding><Conversations /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/clients/potentials" element={<Suspense fallback={<PageLoader sectionName="Clientes potenciales" />}><ProtectedRoute><Layout><Users defaultTab="potentials" /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/conversations" element={<Suspense fallback={<PageLoader sectionName="Conversaciones" />}><ProtectedRoute><Layout fullWidth noPadding noHeader><Conversations /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/conversations/:id" element={<Suspense fallback={<PageLoader sectionName="Conversación" />}><ProtectedRoute><Layout fullWidth noPadding noHeader><Conversations /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/catalogs" element={<Suspense fallback={<PageLoader sectionName="Catálogos" />}><ProtectedRoute><Layout><Catalogs /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/leads" element={<Suspense fallback={<PageLoader sectionName="Todos los leads" />}><ProtectedRoute><Layout><Leads /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/flows" element={<Suspense fallback={<PageLoader sectionName="Flujos" />}><ProtectedRoute><Layout><FlowManager /></Layout></ProtectedRoute></Suspense>} />
@@ -120,6 +122,8 @@ function AppContent() {
       <Route path="/billing" element={<Suspense fallback={<PageLoader sectionName="Facturación" />}><ProtectedRoute><Layout><Billing /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/settings" element={<Suspense fallback={<PageLoader sectionName="Ajustes" />}><ProtectedRoute><Layout><Settings /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/whatsapp-qr" element={<Suspense fallback={<PageLoader sectionName="WhatsApp" />}><ProtectedRoute><Layout><WhatsAppQR /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/whatsapp" element={<Suspense fallback={<PageLoader sectionName="Líneas de WhatsApp" />}><ProtectedRoute><Layout><WhatsAppLines /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/whatsapp-api" element={<Suspense fallback={<PageLoader sectionName="WhatsApp API" />}><ProtectedRoute><Layout><WhatsAppAPI /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/connections" element={<Suspense fallback={<PageLoader sectionName="Conexiones" />}><ProtectedRoute><Layout><Connections /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/telegram-config" element={<Suspense fallback={<PageLoader sectionName="Telegram" />}><ProtectedRoute><Layout><TelegramConfig /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/instagram-config" element={<Suspense fallback={<PageLoader sectionName="Instagram" />}><ProtectedRoute><Layout><InstagramConfig /></Layout></ProtectedRoute></Suspense>} />
@@ -171,7 +175,7 @@ function AppContent() {
       {/* AI / LLM */}
       <Route path="/ai/providers" element={<Suspense fallback={<PageLoader sectionName="Proveedores LLM" />}><ProtectedRoute><Layout><AIProviderSettings /></Layout></ProtectedRoute></Suspense>} />
       
-      <Route path="/multi-whatsapp" element={<Suspense fallback={<PageLoader sectionName="WhatsApp Manager" />}><ProtectedRoute><Layout><WhatsAppManager /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/multi-whatsapp" element={<Navigate to="/whatsapp" replace />} />
     </Routes>
   );
 }

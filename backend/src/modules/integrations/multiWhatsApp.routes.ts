@@ -25,7 +25,15 @@ router.get('/connections', authenticateUser, async (req: any, res: any) => {
       return res.status(500).json({ error: error.message });
     }
 
-    res.json(connections || []);
+    // El status en memoria es la fuente de verdad mientras el servidor corre:
+    // la columna en DB puede quedar desactualizada si el proceso se reinició
+    // sin sesión restaurable.
+    const liveConnections = (connections || []).map((conn: any) => {
+      const live = multiWhatsAppService.getConnection(conn.id);
+      return live ? { ...conn, status: live.status, phone_number: live.phoneNumber || conn.phone_number } : conn;
+    });
+
+    res.json(liveConnections);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

@@ -1,14 +1,15 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { getPortalContainer } from '../../utils/themePortal';
 import { useAuth } from '../../contexts/AuthContext';
 import { UserMenu } from './UserMenu';
 import { useNotifications as useNotificationContext } from '../../contexts/NotificationContext';
 import {
   LayoutDashboard, Users, MessageSquare, BarChart3,
-  TrendingUp, Share2, Plug, Store,
+  TrendingUp, Store,
   ChevronLeft, ChevronRight, ChevronDown,
-  ShoppingBag, Tag, MessageSquareText, UserCheck,
+  ShoppingBag, Tag, MessageSquareText, Sparkles,
   Bot, Bell, Webhook,
   Activity, Globe, DollarSign,
   Mail, Calendar as CalendarIcon, Plus, Minus,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import { SiDialogflow } from 'react-icons/si';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } from 'react-icons/fa';
+import { IoShareSocialSharp } from 'react-icons/io5';
 
 interface SubMenuItem {
   label: string;
@@ -68,7 +70,7 @@ const sidebarGroups: SidebarGroup[] = [
     icon: Users,
     items: [
       { icon: Users, label: 'Clientes', path: '/clients' },
-      { icon: UserCheck, label: 'Agentes de soporte', path: '/agents' },
+      { icon: Sparkles, label: 'Clientes potenciales', path: '/clients/potentials' },
       { icon: Bell, label: 'Recordatorios', path: '/reminders' },
     ]
   },
@@ -97,20 +99,20 @@ const sidebarGroups: SidebarGroup[] = [
   {
     id: 'channels',
     name: 'Canales & Integraciones',
-    icon: Share2,
+    icon: IoShareSocialSharp,
     items: [
       {
-        icon: Plug,
+        icon: IoShareSocialSharp,
         label: 'Conexiones',
         path: '/connections',
         subItems: [
           {
             label: 'WhatsApp',
-            path: '/whatsapp-qr',
+            path: '/whatsapp',
             icon: FaWhatsapp,
             subItems: [
               { label: 'Conectar por QR', path: '/whatsapp-qr' },
-              { label: 'Gestionar números', path: '/multi-whatsapp' },
+              { label: 'API de WhatsApp', path: '/whatsapp-api' },
             ],
           },
           { label: 'Instagram', path: '/instagram-config', icon: FaInstagram },
@@ -143,6 +145,7 @@ interface SidebarProps {
 
 export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: SidebarProps) => {
   const location = useLocation();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true');
   const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set(['/connections', '/whatsapp-qr']));
@@ -161,7 +164,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
             return ['/conversations', '/clients'].includes(item.path);
           }
           if (role === 'staff') {
-            return ['/', '/conversations', '/email', '/calendar', '/clients', '/leads', '/agents', '/notifications'].includes(item.path);
+            return ['/', '/conversations', '/email', '/calendar', '/clients', '/clients/potentials', '/leads', '/agents', '/notifications'].includes(item.path);
           }
           if (role !== 'admin' && role !== 'super_admin') {
             if (item.path === '/admin/organizations') return false;
@@ -505,8 +508,11 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
                               if (hasSubItems && !sideCollapsed) {
                                 e.preventDefault();
                                 toggleExpanded(item.path);
+                                navigate(item.path);
+                                if (mobile && onMobileClose) onMobileClose();
+                                return;
                               }
-                              if (mobile && onMobileClose && !hasSubItems) onMobileClose();
+                              if (mobile && onMobileClose) onMobileClose();
                             }}
                             className={`
                             group relative flex items-center gap-2.5 rounded-lg transition-all duration-200
@@ -555,7 +561,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
                                   return (
                                     <div key={sub.path}>
                                       <button
-                                        onClick={() => toggleExpanded(sub.path)}
+                                        onClick={() => { toggleExpanded(sub.path); navigate(sub.path); }}
                                         className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all duration-200 ${isSubActive
                                           ? 'text-slate-900 dark:text-accent-300 font-semibold bg-slate-100 dark:bg-accent-500/10'
                                           : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-accent-300 hover:bg-slate-50 dark:hover:bg-white/5 font-medium'
@@ -617,7 +623,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
         </nav>
 
         {/* ===== FOOTER / ACCIONES RÁPIDAS & COLLAPSE ===== */}
-        <div className="border-t border-[#E5E7EB] dark:border-[#3a3a3a] px-2 py-2 space-y-1">
+        <div className="border-t border-[#E5E7EB] dark:border-[#3a3a3a] bg-slate-50 dark:bg-[#101010] px-2 py-2 space-y-1">
           {/* Enlaces inferiores: Ajustes y Centro de Notificaciones */}
           <div className="space-y-0.5">
             {footerActions.map((action) => {
@@ -820,7 +826,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
             })}
           </nav>
         </div>,
-        document.body
+        getPortalContainer(collapsedGroupButtons.current[activeCollapsedGroupId ?? ''] ?? null)
       )}
 
       {/* Mobile sidebar overlay */}
