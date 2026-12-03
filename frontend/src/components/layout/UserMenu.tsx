@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  LogOut, User, ChevronDown, Building2, Users, CreditCard, Palette,
+  LogOut, User, ChevronDown, ChevronLeft, ChevronRight, Building2, Users, CreditCard, Palette,
 } from 'lucide-react';
 import { useTheme, type Theme } from '../../contexts/ThemeContext';
 import { cn } from '../../utils/cn';
@@ -31,7 +31,7 @@ function ThemePreview({ value }: { value: Theme }) {
   const sidebarDark = value === 'dark' || value === 'sidebar-dark';
   const contentDark = value === 'dark' || value === 'sidebar-light';
   return (
-    <span className="flex h-4 w-7 shrink-0 overflow-hidden rounded-[5px] border border-slate-300 dark:border-slate-600">
+    <span className="flex h-5 w-9 shrink-0 overflow-hidden rounded-md border border-slate-300 dark:border-slate-600">
       <span className="w-[32%] border-r border-slate-300/60 dark:border-white/10" style={{ background: sidebarDark ? '#1a1a1a' : '#ffffff' }} />
       <span className="flex-1" style={{ background: contentDark ? '#252525' : '#f1f5f9' }} />
     </span>
@@ -109,6 +109,13 @@ export const UserMenu = ({ collapsed = false }: UserMenuProps) => {
     staff: 'Usuario común',
     agent: 'Agente',
   }[user.role || ''] || 'Usuario');
+
+  const themeIndex = Math.max(0, THEME_OPTIONS.findIndex((o) => o.value === theme));
+  const currentTheme = THEME_OPTIONS[themeIndex];
+  const cycleTheme = (direction: 1 | -1) => {
+    const next = THEME_OPTIONS[(themeIndex + direction + THEME_OPTIONS.length) % THEME_OPTIONS.length];
+    setTheme(next.value);
+  };
 
   return (
     <div className={`relative ${collapsed ? 'flex justify-center' : ''}`}>
@@ -202,24 +209,44 @@ export const UserMenu = ({ collapsed = false }: UserMenuProps) => {
               )}
               <MenuItem icon={<User className="w-4 h-4" />} label="Mi Perfil y Ajustes" onClick={() => { navigate('/settings'); setIsOpen(false); }} />
 
-              <p className="px-3 pt-2 pb-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Tema</p>
-              <div className="grid grid-cols-2 gap-1 px-1 pb-1">
-                {THEME_OPTIONS.map((option) => (
+              <p className="px-3 pt-2 pb-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Tema</p>
+              <div className="px-3 pb-2">
+                <div className="flex items-center gap-1 rounded-xl border border-[#E5E7EB] dark:border-[#3a3a3a] bg-slate-50/70 dark:bg-white/[0.03] px-1.5 py-1.5">
                   <button
-                    key={option.value}
                     type="button"
-                    onClick={(e) => { e.stopPropagation(); setTheme(option.value); }}
-                    className={cn(
-                      'flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors',
-                      theme === option.value
-                        ? 'bg-accent-500/10 text-accent-600 dark:text-accent-300'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5',
-                    )}
+                    aria-label="Tema anterior"
+                    onClick={(e) => { e.stopPropagation(); cycleTheme(-1); }}
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-white/10 transition-colors"
                   >
-                    <ThemePreview value={option.value} />
-                    {option.label}
+                    <ChevronLeft className="w-4 h-4" />
                   </button>
-                ))}
+                  <div className="flex flex-1 items-center justify-center gap-2 min-w-0">
+                    <ThemePreview value={currentTheme.value} />
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">{currentTheme.label}</span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Tema siguiente"
+                    onClick={(e) => { e.stopPropagation(); cycleTheme(1); }}
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-white/10 transition-colors"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="mt-1.5 flex items-center justify-center gap-1">
+                  {THEME_OPTIONS.map((option, index) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-label={`Tema ${option.label}`}
+                      onClick={(e) => { e.stopPropagation(); setTheme(option.value); }}
+                      className={cn(
+                        'h-1 rounded-full transition-all duration-200',
+                        index === themeIndex ? 'w-4 bg-accent-500' : 'w-1.5 bg-slate-300 dark:bg-slate-600 hover:bg-slate-400',
+                      )}
+                    />
+                  ))}
+                </div>
               </div>
               {canManageWorkspace && <MenuItem icon={<CreditCard className="w-4 h-4" />} label="Facturación" onClick={() => { navigate('/billing'); setIsOpen(false); }} />}
               {(user.role === 'admin' || user.role === 'super_admin') && (

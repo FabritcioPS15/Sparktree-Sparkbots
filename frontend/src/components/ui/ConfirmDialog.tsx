@@ -42,10 +42,10 @@ export const ConfirmDialog = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-[#1a1a1a] w-full max-w-md rounded-[2rem] border border-slate-200 dark:border-white/5 shadow-2xl overflow-hidden relative animate-in zoom-in-95 fade-in duration-200">
-        <div className="absolute top-0 right-0 w-32 h-32 bg-accent-500/5 blur-3xl rounded-full -mr-16 -mt-16" />
-        <div className="p-8 relative z-10">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/50 animate-in fade-in duration-200">
+      <div className="bg-white dark:bg-[#1a1a1a] w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-2xl sm:rounded-[2rem] border border-slate-200 dark:border-white/5 shadow-2xl relative animate-in zoom-in-95 fade-in duration-200">
+        <div className="absolute top-0 right-0 w-32 h-32 bg-accent-500/5 blur-3xl rounded-full -mr-16 -mt-16 pointer-events-none" />
+        <div className="p-5 sm:p-8 relative z-10">
           <div className="flex items-center gap-4 mb-6">
             <div className={cn("p-3 rounded-2xl shadow-lg", variantStyles[variant].icon)}>
               <Icon className="w-6 h-6" />

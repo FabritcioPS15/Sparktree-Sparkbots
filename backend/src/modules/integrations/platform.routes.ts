@@ -516,6 +516,43 @@ router.post('/connections/:id/templates', tenantMiddleware, async (req: TenantRe
   }
 });
 
+// PUT /api/platform/connections/:id/templates/:templateId
+router.put('/connections/:id/templates/:templateId', tenantMiddleware, async (req: TenantRequest, res: Response) => {
+  try {
+    const { id, templateId } = req.params;
+    const orgId = req.organizationId;
+    if (!orgId) return res.status(400).json({ error: 'Organization ID required.' });
+
+    const { category, components } = req.body;
+    if (!components || !Array.isArray(components)) {
+      return res.status(400).json({ error: 'components es requerido' });
+    }
+
+    const { data: connection, error } = await supabase
+      .from('platform_connections')
+      .select('*')
+      .eq('id', id)
+      .eq('organization_id', orgId)
+      .single();
+
+    if (error || !connection) {
+      return res.status(404).json({ error: 'Connection not found' });
+    }
+
+    await whatsappCloudService.initializeConnection(connection);
+    const result = await whatsappCloudService.updateMetaTemplate(id, templateId, {
+      ...(category ? { category } : {}),
+      components,
+    });
+    return res.json({ message: 'Template actualizado y enviado a Meta para revisión', template: result });
+  } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
+    console.error('Error updating Meta template:', error?.response?.data || error.message);
+    const metaError = error?.response?.data?.error?.error_user_msg || error?.response?.data?.error?.message || error.message;
+    if (!res.headersSent) res.status(500).json({ error: metaError });
+  }
+});
+
 // DELETE /api/platform/connections/:id/templates/:templateName
 router.delete('/connections/:id/templates/:templateName', tenantMiddleware, async (req: TenantRequest, res: Response) => {
   try {

@@ -870,6 +870,31 @@ config: {
     return response.data;
   }
 
+  /** Edita un template existente en Meta (components y/o category) */
+  async updateMetaTemplate(connectionId: string, templateId: string, templateData: {
+    category?: string;
+    components: any[];
+  }): Promise<any> {
+    const connection = this.connections.get(connectionId);
+    if (!connection) throw new Error('Connection not found');
+
+    const payload: Record<string, any> = {
+      components: templateData.components,
+      ...(templateData.category ? { category: templateData.category } : {}),
+    };
+
+    console.log(`[WhatsApp Cloud] Updating template "${templateId}"`);
+
+    const response = await axios.post(
+      `https://graph.facebook.com/v21.0/${templateId}`,
+      payload,
+      { headers: { Authorization: `Bearer ${connection.config.accessToken}`, 'Content-Type': 'application/json' } }
+    );
+
+    console.log(`[WhatsApp Cloud] Template updated:`, response.data);
+    return response.data;
+  }
+
   /** Elimina un template de Meta por ID */
   async deleteMetaTemplate(connectionId: string, templateId: string, templateName: string): Promise<void> {
     const connection = this.connections.get(connectionId);

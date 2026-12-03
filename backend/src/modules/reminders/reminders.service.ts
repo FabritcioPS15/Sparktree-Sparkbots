@@ -66,9 +66,19 @@ function normalizePhone(raw: any): string {
   return digits;
 }
 
-// Convierte valores de celdas: fechas de Excel (serial numérico u objeto Date) a YYYY-MM-DD.
+// Convierte valores de celdas: fechas de Excel (serial numérico u objeto Date) a DD/MM/YYYY.
 // Solo convierte si la columna parece fecha, para no corromper variables numéricas (DNI, montos, etc.).
 const DATE_HINT_PATTERN = /fecha|fec\.?|date|vence|vencimiento|revis|dia|day|nacimiento|nac\b|hora|fecha_revision/i;
+
+function formatExcelSerialAsDMY(serial: number): string | null {
+  const parsed: any = XLSX.SSF.parse_date_code(serial);
+  if (parsed && parsed.y && parsed.m && parsed.d) {
+    const d = String(parsed.d).padStart(2, '0');
+    const m = String(parsed.m).padStart(2, '0');
+    return `${d}/${m}/${parsed.y}`;
+  }
+  return null;
+}
 
 function normalizeCellValue(value: any, key: string): string {
   if (typeof value === 'string') return value.trim();
@@ -77,7 +87,7 @@ function normalizeCellValue(value: any, key: string): string {
     const y = value.getFullYear();
     const m = String(value.getMonth() + 1).padStart(2, '0');
     const d = String(value.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    return `${d}/${m}/${y}`;
   }
 
   const looksDate = DATE_HINT_PATTERN.test(key);
@@ -88,12 +98,8 @@ function normalizeCellValue(value: any, key: string): string {
     value >= 20000 &&
     value <= 70000
   ) {
-    const parsed: any = XLSX.SSF.parse_date_code(value);
-    if (parsed && parsed.y && parsed.m && parsed.d) {
-      const m = String(parsed.m).padStart(2, '0');
-      const d = String(parsed.d).padStart(2, '0');
-      return `${parsed.y}-${m}-${d}`;
-    }
+    const formatted = formatExcelSerialAsDMY(value);
+    if (formatted) return formatted;
   }
 
   return String(value ?? '').trim();
@@ -116,22 +122,51 @@ export function renderTemplate(template: string, variables: Record<string, strin
 
 export function parseExcelBase64(base64Data: string): ParsedExcel {
   const buffer = Buffer.from(base64Data, 'base64');
-  const workbook = XLSX.read(buffer, { type: 'buffer', cellDates: true, cellNF: false, cellText: true });
+  // cellDates: false + dateNF evita el desfase de zona horaria y el formato MM/DD/YY por defecto de SheetJS
+  const workbook = XLSX.read(buffer, {
+    type: 'buffer',
+    cellDates: false,
+    cellNF: true,
+    cellText: true,
+    dateNF: 'dd/mm/yyyy',
+  });
 
   // Buscar la hoja más adecuada que tenga datos y columna de teléfono
-  let selectedSheet: any = null;
   let bestJson: Array<Record<string, any>> = [];
   let bestPhoneKey = '';
 
   for (const sheetName of workbook.SheetNames) {
     const sheet = workbook.Sheets[sheetName];
     if (!sheet) continue;
-    const json: Array<Record<string, any>> = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false });
+
+    // Normalizar celdas con formato de fecha de Excel (incluido mm/dd/yyyy o m/d/yy) a DD/MM/YYYY
+    for (const addr of Object.keys(sheet)) {
+      if (addr.startsWith('!')) continue;
+      const cell = sheet[addr];
+      if (
+        cell &&
+        cell.t === 'n' &&
+        typeof cell.v === 'number' &&
+        cell.v >= 1 &&
+        cell.z &&
+        XLSX.SSF.is_date(cell.z)
+      ) {
+        const formatted = formatExcelSerialAsDMY(cell.v);
+        if (formatted) {
+          cell.w = formatted;
+        }
+      }
+    }
+
+    const json: Array<Record<string, any>> = XLSX.utils.sheet_to_json(sheet, {
+      defval: '',
+      raw: false,
+      dateNF: 'dd/mm/yyyy',
+    });
     if (json.length > 0) {
       const headers = Object.keys(json[0]);
       const foundPhone = headers.find((h) => PHONE_HEADER_PATTERN.test(h));
       if (foundPhone) {
-        selectedSheet = sheet;
         bestJson = json;
         bestPhoneKey = foundPhone;
         break;

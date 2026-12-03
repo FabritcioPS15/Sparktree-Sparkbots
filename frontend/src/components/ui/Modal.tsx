@@ -20,7 +20,7 @@ const sizeClasses = {
   md: 'max-w-md',
   lg: 'max-w-lg',
   xl: 'max-w-xl',
-  full: 'max-w-4xl',
+  full: 'max-w-4xl lg:max-w-5xl',
 };
 
 export const Modal = ({ open, onClose, title, subtitle, icon, children, footer, size = 'md', className, decorated = true }: ModalProps) => {
@@ -87,7 +87,7 @@ export const Modal = ({ open, onClose, title, subtitle, icon, children, footer, 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
       <div
         ref={dialogRef}
@@ -97,7 +97,7 @@ export const Modal = ({ open, onClose, title, subtitle, icon, children, footer, 
         aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
         className={cn(
-        'relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full flex flex-col max-h-[90vh] overflow-hidden focus:outline-none',
+        'relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full flex flex-col max-h-[92dvh] sm:max-h-[90dvh] overflow-hidden focus:outline-none',
         sizeClasses[size],
         className,
       )}>
@@ -130,8 +130,8 @@ export const Modal = ({ open, onClose, title, subtitle, icon, children, footer, 
             <div className="absolute inset-0 bg-gradient-to-b from-accent-500/[0.02] to-transparent pointer-events-none" />
             <div className="absolute top-0 right-0 w-32 h-32 bg-accent-500/5 blur-[60px] rounded-full pointer-events-none" />
 
-            <div className="relative flex items-start justify-between gap-4 px-6 pt-5 pb-0">
-              <div className="flex items-start gap-3 min-w-0">
+            <div className="relative flex items-start justify-between gap-3 sm:gap-4 px-4 sm:px-6 pt-4 sm:pt-5 pb-0">
+              <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
                 {icon && (
                   <div className="shrink-0 mt-0.5 relative">
                     {/* Icon glow */}
@@ -140,8 +140,8 @@ export const Modal = ({ open, onClose, title, subtitle, icon, children, footer, 
                   </div>
                 )}
                 <div className="min-w-0">
-                  <h3 id={titleId} className="text-lg font-black text-slate-900 dark:text-white truncate">{title}</h3>
-                  {subtitle && <p id={subtitleId} className="text-sm text-slate-500 mt-0.5">{subtitle}</p>}
+                  <h3 id={titleId} className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-snug break-words">{title}</h3>
+                  {subtitle && <p id={subtitleId} className="text-xs sm:text-sm text-slate-500 mt-0.5">{subtitle}</p>}
                 </div>
               </div>
               <button type="button" onClick={onClose} aria-label="Cerrar diálogo" className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
@@ -157,18 +157,18 @@ export const Modal = ({ open, onClose, title, subtitle, icon, children, footer, 
         )}
 
         {/* === SEPARATOR === */}
-        {title && <div className="relative z-10 mx-6 mt-4 mb-0 h-px bg-gradient-to-r from-accent-500/10 via-slate-200 dark:via-slate-700 to-accent-500/10" />}
+        {title && <div className="relative z-10 mx-4 sm:mx-6 mt-3 sm:mt-4 mb-0 h-px bg-gradient-to-r from-accent-500/10 via-slate-200 dark:via-slate-700 to-accent-500/10" />}
 
         {/* === BODY === */}
-        <div className="relative z-10 p-6 overflow-y-auto custom-scrollbar flex-1 pt-5">
+        <div className="relative z-10 p-4 sm:p-6 overflow-y-auto custom-scrollbar flex-1 pt-4 sm:pt-5">
           {children}
         </div>
 
         {/* === FOOTER === */}
         {footer && (
-          <div className="relative z-10">
-            {title && <div className="mx-6 h-px bg-gradient-to-r from-accent-500/10 via-slate-200 dark:via-slate-700 to-accent-500/10" />}
-            <div className="p-6 pt-4">
+          <div className="relative z-10 shrink-0">
+            {title && <div className="mx-4 sm:mx-6 h-px bg-gradient-to-r from-accent-500/10 via-slate-200 dark:via-slate-700 to-accent-500/10" />}
+            <div className="p-4 sm:p-6 pt-3 sm:pt-4">
               {footer}
             </div>
           </div>

@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   RefreshCw, Plus, Trash2, CheckCircle2, Clock, XCircle, AlertTriangle,
-  Copy, Cloud, ExternalLink, Eye, FileText,
-  ChevronDown, Globe, Zap, MessageSquare, X, AlertCircle, Shield,
+  Copy, Cloud, ExternalLink, Eye, FileText, Pencil, Key, Smartphone,
+  ChevronDown, Globe, MessageSquare, X, AlertCircle, Shield,
   Megaphone, Wrench, ShieldCheck, ListFilter
 } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -19,11 +19,13 @@ import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { cn } from '../../../utils/cn';
 import { useNotifications } from '../../../contexts/NotificationContext';
-import { useNavigate } from 'react-router-dom';
 import api, {
   getConnectionTemplates,
   createConnectionTemplate,
+  updateConnectionTemplate,
   deleteConnectionTemplate,
+  createWhatsAppCloudConnection,
+  updateConnectionWabaId,
 } from '../../../services/api';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -59,6 +61,139 @@ interface CloudConnection {
   display_name: string;
   status: string;
   platform_account_id?: string;
+  config?: {
+    phone_number_id?: string;
+    waba_id?: string;
+    phone_number?: string;
+  };
+}
+
+// ─── Meta Template Validator ──────────────────────────────────────────────────
+
+interface ValidationCheck {
+  id: string;
+  label: string;
+  level: 'ok' | 'error' | 'warning';
+  detail?: string;
+}
+
+const extractVariables = (text: string) =>
+  [...text.matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g)].map(m => m[1].trim());
+
+function validateMetaTemplate(input: {
+  name: string;
+  headerText?: string;
+  bodyText: string;
+  footerText?: string;
+  buttons: MetaButton[];
+}): { valid: boolean; checks: ValidationCheck[]; paramMode: 'named' | 'positional' | 'none' } {
+  const checks: ValidationCheck[] = [];
+  const name = input.name.trim();
+  const header = (input.headerText || '').trim();
+  const body = input.bodyText.trim();
+  const footer = (input.footerText || '').trim();
+
+  // 1. Nombre
+  if (!name) {
+    checks.push({ id: 'name', label: 'Nombre del template', level: 'error', detail: 'El nombre es obligatorio.' });
+  } else if (!/^[a-z0-9_]+$/.test(name)) {
+    checks.push({ id: 'name', label: 'Nombre del template', level: 'error', detail: 'Solo minúsculas, números y guiones bajos (_).' });
+  } else if (name.length > 512) {
+    checks.push({ id: 'name', label: 'Nombre del template', level: 'error', detail: 'Máximo 512 caracteres.' });
+  } else {
+    checks.push({ id: 'name', label: 'Nombre válido (minúsculas y guión bajo)', level: 'ok' });
+  }
+
+  // 2. Body
+  if (!body) {
+    checks.push({ id: 'body', label: 'Cuerpo del mensaje', level: 'error', detail: 'El cuerpo del mensaje es obligatorio.' });
+  } else if (body.length > 1024) {
+    checks.push({ id: 'body', label: 'Cuerpo del mensaje', level: 'error', detail: `Excede el límite de Meta (${body.length}/1024 caracteres).` });
+  } else if (/^\{\{[^{}]+\}\}/.test(body) || /\{\{[^{}]+\}\}$/.test(body)) {
+    checks.push({ id: 'body', label: 'Posición de variables en el cuerpo', level: 'error', detail: 'Meta rechaza plantillas cuyo cuerpo empiece o termine directamente con una variable.' });
+  } else {
+    checks.push({ id: 'body', label: `Cuerpo válido (${body.length}/1024 caracteres)`, level: 'ok' });
+  }
+
+  // 3. Variables
+  const headerVars = extractVariables(header);
+  const bodyVars = extractVariables(body);
+  const allVars = [...headerVars, ...bodyVars];
+  let paramMode: 'named' | 'positional' | 'none' = 'none';
+
+  if (allVars.length > 0) {
+    const areNumeric = allVars.every(v => /^\d+$/.test(v));
+    const areNamed = allVars.every(v => /^[a-z][a-z0-9_]*$/.test(v));
+
+    if (!areNumeric && !areNamed) {
+      checks.push({
+        id: 'vars',
+        label: 'Formato de variables',
+        level: 'error',
+        detail: 'No mezcles variables numéricas ({{1}}) con nombradas ({{nombre}}), ni uses espacios o mayúsculas.',
+      });
+    } else if (areNumeric) {
+      paramMode = 'positional';
+      const nums = [...new Set(allVars.map(Number))].sort((a, b) => a - b);
+      const isSequential = nums[0] === 1 && nums.every((n, i) => n === i + 1);
+      if (!isSequential) {
+        checks.push({ id: 'vars', label: 'Variables posicionales', level: 'error', detail: 'Las variables numéricas deben ser secuenciales empezando en {{1}}, {{2}}...' });
+      } else {
+        checks.push({ id: 'vars', label: `${nums.length} variable(s) posicional(es) válida(s)`, level: 'ok' });
+      }
+    } else {
+      paramMode = 'named';
+      if (new Set(allVars).size !== allVars.length) {
+        checks.push({ id: 'vars', label: 'Variables nombradas', level: 'error', detail: 'Cada variable nombrada debe ser única.' });
+      } else {
+        checks.push({ id: 'vars', label: `${allVars.length} variable(s) nombrada(s) válida(s)`, level: 'ok' });
+      }
+    }
+  } else {
+    checks.push({ id: 'vars', label: 'Sin variables dinámicas (texto fijo)', level: 'ok' });
+  }
+
+  // 4. Header
+  if (header.length > 60) {
+    checks.push({ id: 'header', label: 'Header de texto', level: 'error', detail: `Máximo 60 caracteres (${header.length}/60).` });
+  } else if (headerVars.length > 1) {
+    checks.push({ id: 'header', label: 'Variables en Header', level: 'error', detail: 'Meta solo permite máximo 1 variable en el Header.' });
+  } else if (header) {
+    checks.push({ id: 'header', label: `Header válido (${header.length}/60 caracteres)`, level: 'ok' });
+  }
+
+  // 5. Footer
+  if (footer.length > 60) {
+    checks.push({ id: 'footer', label: 'Footer', level: 'error', detail: `Máximo 60 caracteres (${footer.length}/60).` });
+  } else if (extractVariables(footer).length > 0) {
+    checks.push({ id: 'footer', label: 'Variables en Footer', level: 'error', detail: 'Meta no permite variables {{...}} en el Footer.' });
+  } else if (footer) {
+    checks.push({ id: 'footer', label: `Footer válido (${footer.length}/60 caracteres)`, level: 'ok' });
+  }
+
+  // 6. Botones
+  if (input.buttons.length > 3) {
+    checks.push({ id: 'buttons', label: 'Límite de botones', level: 'error', detail: 'Máximo 3 botones por plantilla.' });
+  } else if (input.buttons.length > 0) {
+    const emptyBtn = input.buttons.find(b => !b.text.trim());
+    const longBtn = input.buttons.find(b => b.text.trim().length > 25);
+    const badUrl = input.buttons.find(b => b.type === 'URL' && !/^https?:\/\/.+/i.test((b.url || '').trim()));
+    const badPhone = input.buttons.find(b => b.type === 'PHONE_NUMBER' && !/^\+?\d{7,15}$/.test((b.phone_number || '').replace(/[\s-]/g, '')));
+    if (emptyBtn) {
+      checks.push({ id: 'buttons', label: 'Texto de botones', level: 'error', detail: 'Todos los botones deben tener texto.' });
+    } else if (longBtn) {
+      checks.push({ id: 'buttons', label: 'Longitud de botones', level: 'error', detail: 'El texto de cada botón no debe superar 25 caracteres.' });
+    } else if (badUrl) {
+      checks.push({ id: 'buttons', label: 'URL del botón', level: 'error', detail: 'La URL del botón debe empezar por https:// o http://.' });
+    } else if (badPhone) {
+      checks.push({ id: 'buttons', label: 'Teléfono del botón', level: 'error', detail: 'Ingresa un teléfono válido con código de país (ej. +51999888777).' });
+    } else {
+      checks.push({ id: 'buttons', label: `${input.buttons.length} botón(es) válido(s)`, level: 'ok' });
+    }
+  }
+
+  const valid = !checks.some(c => c.level === 'error');
+  return { valid, checks, paramMode };
 }
 
 // ─── Status Config ────────────────────────────────────────────────────────────
@@ -154,14 +289,21 @@ const WhatsAppPreview = ({
   );
 };
 
-// ─── Create Template Modal ────────────────────────────────────────────────────
+// ─── Template Form Modal (Crear / Editar + Validar) ──────────────────────────
 
-const CreateTemplateModal = ({
-  open, onClose, connectionId, onCreated,
-}: { open: boolean; onClose: () => void; connectionId: string; onCreated: () => void }) => {
+const TemplateFormModal = ({
+  open, onClose, connectionId, editingTemplate, onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  connectionId: string;
+  editingTemplate?: MetaTemplate | null;
+  onSaved: () => void;
+}) => {
   const { addNotification } = useNotifications();
+  const isEditing = Boolean(editingTemplate);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<'edit' | 'preview'>('edit');
+  const [activeTab, setActiveTab] = useState<'edit' | 'preview' | 'validate'>('edit');
 
   const [form, setForm] = useState({
     name: '',
@@ -171,8 +313,29 @@ const CreateTemplateModal = ({
     bodyText: '',
     footerText: '',
   });
-
   const [buttons, setButtons] = useState<MetaButton[]>([]);
+
+  useEffect(() => {
+    if (editingTemplate) {
+      const h = editingTemplate.components.find(c => c.type === 'HEADER')?.text || '';
+      const b = editingTemplate.components.find(c => c.type === 'BODY')?.text || '';
+      const f = editingTemplate.components.find(c => c.type === 'FOOTER')?.text || '';
+      const btns = editingTemplate.components.find(c => c.type === 'BUTTONS')?.buttons || [];
+      setForm({
+        name: editingTemplate.name,
+        category: editingTemplate.category,
+        language: editingTemplate.language,
+        headerText: h,
+        bodyText: b,
+        footerText: f,
+      });
+      setButtons(btns.map(btn => ({ ...btn })));
+    } else {
+      setForm({ name: '', category: 'MARKETING', language: 'es', headerText: '', bodyText: '', footerText: '' });
+      setButtons([]);
+    }
+    setActiveTab('edit');
+  }, [editingTemplate, open]);
 
   const setField = (key: string, val: string) => setForm(prev => ({ ...prev, [key]: val }));
 
@@ -185,27 +348,32 @@ const CreateTemplateModal = ({
     setButtons(prev => prev.map((b, idx) => idx === i ? { ...b, [key]: val } : b));
   };
 
-  const getNamedVariables = (text: string) =>
-    [...text.matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g)].map(m => m[1].trim());
+  const validation = useMemo(() => validateMetaTemplate({
+    name: form.name,
+    headerText: form.headerText,
+    bodyText: form.bodyText,
+    footerText: form.footerText,
+    buttons,
+  }), [form.name, form.headerText, form.bodyText, form.footerText, buttons]);
 
   const buildComponents = () => {
     const comps: any[] = [];
     if (form.headerText.trim()) {
       const headerComp: any = { type: 'HEADER', format: 'TEXT', text: form.headerText.trim() };
-      const headerVars = getNamedVariables(form.headerText);
+      const headerVars = extractVariables(form.headerText);
       if (headerVars.length > 0) {
-        headerComp.example = {
-          header_text_named_params: headerVars.map(v => ({ param_name: v, example: `[${v}]` })),
-        };
+        headerComp.example = validation.paramMode === 'positional'
+          ? { header_text: headerVars.map(v => `Ejemplo ${v}`) }
+          : { header_text_named_params: headerVars.map(v => ({ param_name: v, example: `[${v}]` })) };
       }
       comps.push(headerComp);
     }
     const bodyComp: any = { type: 'BODY', text: form.bodyText.trim() };
-    const bodyVars = getNamedVariables(form.bodyText);
+    const bodyVars = extractVariables(form.bodyText);
     if (bodyVars.length > 0) {
-      bodyComp.example = {
-        body_text_named_params: bodyVars.map(v => ({ param_name: v, example: `[${v}]` })),
-      };
+      bodyComp.example = validation.paramMode === 'positional'
+        ? { body_text: [bodyVars.map(v => `Ejemplo ${v}`)] }
+        : { body_text_named_params: bodyVars.map(v => ({ param_name: v, example: `[${v}]` })) };
     }
     comps.push(bodyComp);
     if (form.footerText.trim()) comps.push({ type: 'FOOTER', text: form.footerText.trim() });
@@ -214,9 +382,9 @@ const CreateTemplateModal = ({
         type: 'BUTTONS',
         buttons: buttons.map(b => ({
           type: b.type,
-          text: b.text,
-          ...(b.type === 'PHONE_NUMBER' ? { phone_number: b.phone_number } : {}),
-          ...(b.type === 'URL' ? { url: b.url } : {}),
+          text: b.text.trim(),
+          ...(b.type === 'PHONE_NUMBER' ? { phone_number: b.phone_number?.trim() } : {}),
+          ...(b.type === 'URL' ? { url: b.url?.trim() } : {}),
         })),
       });
     }
@@ -224,37 +392,44 @@ const CreateTemplateModal = ({
   };
 
   const handleSubmit = async () => {
-    if (!form.name.trim()) return addNotification({ type: 'error', title: 'Falta el nombre', message: 'El nombre es obligatorio.' });
-    if (!form.bodyText.trim()) return addNotification({ type: 'error', title: 'Falta el cuerpo', message: 'El cuerpo del mensaje es obligatorio.' });
-    const nameRegex = /^[a-z0-9_]+$/;
-    if (!nameRegex.test(form.name)) return addNotification({ type: 'error', title: 'Nombre inválido', message: 'Solo minúsculas, números y guiones bajos (_).' });
-
-    const allVars = [...getNamedVariables(form.headerText), ...getNamedVariables(form.bodyText)];
-    const invalidVar = allVars.find(v => !/^[a-z][a-z0-9_]*$/.test(v));
-    if (invalidVar) {
+    if (!validation.valid) {
+      setActiveTab('validate');
+      const firstErr = validation.checks.find(c => c.level === 'error');
       return addNotification({
         type: 'error',
-        title: 'Variable inválida',
-        message: `"{{${invalidVar}}}" no es válida. Usa minúsculas, números y guiones bajos, empezando con una letra.`,
+        title: firstErr?.label || 'Validación fallida',
+        message: firstErr?.detail || 'Corrige los errores antes de enviar a Meta.',
       });
-    }
-    if (new Set(allVars).size !== allVars.length) {
-      return addNotification({ type: 'error', title: 'Variables duplicadas', message: 'Cada variable debe tener un nombre distinto.' });
     }
 
     setSaving(true);
     try {
       const components = buildComponents();
-      const hasVars = components.some((c: any) => c.example);
-      await createConnectionTemplate(connectionId, {
-        name: form.name,
-        category: form.category,
-        language: form.language,
-        ...(hasVars ? { parameter_format: 'named' } : {}),
-        components,
-      });
-      addNotification({ type: 'success', title: '¡Template enviado!', message: 'Meta revisará el template. Puede tardar 24-48 horas.' });
-      onCreated();
+      if (isEditing && editingTemplate) {
+        await updateConnectionTemplate(connectionId, editingTemplate.id, {
+          category: form.category,
+          components,
+        });
+        addNotification({
+          type: 'success',
+          title: '¡Template actualizado!',
+          message: 'Los cambios se enviaron a Meta para revisión.',
+        });
+      } else {
+        await createConnectionTemplate(connectionId, {
+          name: form.name.trim(),
+          category: form.category,
+          language: form.language,
+          ...(validation.paramMode === 'named' ? { parameter_format: 'named' } : {}),
+          components,
+        });
+        addNotification({
+          type: 'success',
+          title: '¡Template enviado!',
+          message: 'Meta revisará el template. Puede tardar 24-48 horas.',
+        });
+      }
+      onSaved();
       onClose();
     } catch (err: any) {
       addNotification({ type: 'error', title: 'Error de Meta', message: err?.response?.data?.error || err.message });
@@ -265,33 +440,55 @@ const CreateTemplateModal = ({
 
   if (!open) return null;
 
+  const errorCount = validation.checks.filter(c => c.level === 'error').length;
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Nuevo Template de WhatsApp"
+      title={isEditing ? `Editar Template: ${editingTemplate?.name}` : 'Nuevo Template de WhatsApp'}
       icon={<Cloud className="w-5 h-5 text-emerald-500" />}
       footer={
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <button onClick={onClose} disabled={saving} className="px-4 h-10 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5 transition-all">
             Cancelar
           </button>
-          <button onClick={handleSubmit} disabled={saving} className="flex items-center gap-2 px-5 h-10 rounded-xl text-sm font-bold bg-emerald-500 text-white hover:bg-emerald-600 transition-all disabled:opacity-40">
-            {saving ? <Loader size="xs" /> : <Cloud className="w-4 h-4" />}
-            Enviar a Meta
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('validate')}
+              className={cn(
+                'flex items-center gap-1.5 px-3.5 h-10 rounded-xl text-xs font-bold border transition-all',
+                validation.valid
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                  : 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400'
+              )}
+            >
+              {validation.valid ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+              {validation.valid ? 'Válido' : `${errorCount} error(es)`}
+            </button>
+            <button onClick={handleSubmit} disabled={saving} className="flex items-center gap-2 px-5 h-10 rounded-xl text-sm font-bold bg-emerald-500 text-white hover:bg-emerald-600 transition-all disabled:opacity-40">
+              {saving ? <Loader size="xs" /> : <Cloud className="w-4 h-4" />}
+              {isEditing ? 'Guardar en Meta' : 'Enviar a Meta'}
+            </button>
+          </div>
         </div>
       }
     >
       {/* Tabs */}
       <div className="flex rounded-xl bg-slate-100 dark:bg-white/5 p-1 mb-5">
-        {(['edit', 'preview'] as const).map(tab => (
+        {([
+          { id: 'edit', label: 'Editar' },
+          { id: 'preview', label: 'Vista previa' },
+          { id: 'validate', label: `Validar${errorCount > 0 ? ` (${errorCount})` : ''}` },
+        ] as const).map(tab => (
           <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${activeTab === tab ? 'bg-white dark:bg-white/10 shadow text-slate-900 dark:text-white' : 'text-slate-500'}`}
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${activeTab === tab.id ? 'bg-white dark:bg-white/10 shadow text-slate-900 dark:text-white' : 'text-slate-500'}`}
           >
-            {tab === 'edit' ? '✏️ Editar' : '👁 Preview'}
+            {tab.label}
           </button>
         ))}
       </div>
@@ -305,6 +502,38 @@ const CreateTemplateModal = ({
             buttons={buttons.length > 0 ? buttons : undefined}
           />
         </div>
+      ) : activeTab === 'validate' ? (
+        <div className="space-y-2.5 py-1">
+          <div className={cn(
+            'p-3.5 rounded-xl border flex items-center gap-3',
+            validation.valid
+              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+              : 'bg-rose-500/10 border-rose-500/20 text-rose-700 dark:text-rose-300'
+          )}>
+            {validation.valid ? <CheckCircle2 className="w-5 h-5 shrink-0" /> : <XCircle className="w-5 h-5 shrink-0" />}
+            <div>
+              <p className="text-xs font-bold">
+                {validation.valid ? 'Plantilla lista para enviarse a Meta' : 'Se detectaron problemas con las reglas de Meta'}
+              </p>
+              <p className="text-[11px] opacity-80">
+                {validation.valid ? 'Cumple el formato de nombre, límites de caracteres, variables y botones.' : 'Revisa los puntos marcados en rojo antes de guardar.'}
+              </p>
+            </div>
+          </div>
+          {validation.checks.map(check => (
+            <div key={check.id} className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700/70 bg-slate-50/70 dark:bg-white/[0.02]">
+              {check.level === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+              ) : (
+                <XCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+              )}
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{check.label}</p>
+                {check.detail && <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{check.detail}</p>}
+              </div>
+            </div>
+          ))}
+        </div>
       ) : (
         <div className="space-y-4">
           <div>
@@ -313,11 +542,14 @@ const CreateTemplateModal = ({
             </label>
             <input
               value={form.name}
+              disabled={isEditing}
               onChange={e => setField('name', e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'))}
               placeholder="ej. bienvenida_nuevo_cliente"
-              className="w-full mt-1.5 px-4 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-emerald-500/50 focus:ring-4 focus:ring-emerald-500/5 outline-none transition-all text-sm font-mono text-slate-900 dark:text-white placeholder-slate-400/60"
+              className="w-full mt-1.5 px-4 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-emerald-500/50 focus:ring-4 focus:ring-emerald-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60 disabled:opacity-60"
             />
-            <p className="text-[10px] text-slate-400 mt-1">Solo minúsculas, números y guión bajo. Sin espacios.</p>
+            <p className="text-[10px] text-slate-400 mt-1">
+              {isEditing ? 'Meta no permite cambiar el nombre ni el idioma de una plantilla existente.' : 'Solo minúsculas, números y guión bajo. Sin espacios.'}
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -331,7 +563,7 @@ const CreateTemplateModal = ({
             </div>
             <div>
               <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Idioma</label>
-              <select value={form.language} onChange={e => setField('language', e.target.value)} className="w-full mt-1.5 px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white">
+              <select value={form.language} disabled={isEditing} onChange={e => setField('language', e.target.value)} className="w-full mt-1.5 px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white disabled:opacity-60">
                 {Object.entries(LANGUAGE_LABELS).map(([code, label]) => (
                   <option key={code} value={code}>{label}</option>
                 ))}
@@ -340,22 +572,22 @@ const CreateTemplateModal = ({
           </div>
 
           <div>
-            <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Header <span className="text-slate-400 font-normal normal-case">(opcional)</span></label>
+            <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Header <span className="text-slate-400 font-normal normal-case">(opcional, máx. 60)</span></label>
             <input value={form.headerText} onChange={e => setField('headerText', e.target.value)} placeholder="Título en negrita del mensaje" className="w-full mt-1.5 px-4 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-emerald-500/50 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
           </div>
 
           <div>
             <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Cuerpo del mensaje <span className="text-red-400">*</span></label>
-            <textarea value={form.bodyText} onChange={e => setField('bodyText', e.target.value)} rows={5} placeholder={'Hola {{nombre_completo}}, su vehículo con placa {{placa}} está por vencer.'} className="w-full mt-1.5 px-4 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-emerald-500/50 outline-none transition-all text-sm font-mono text-slate-900 dark:text-white placeholder-slate-400/60 resize-none" />
+            <textarea value={form.bodyText} onChange={e => setField('bodyText', e.target.value)} rows={5} placeholder={'Hola {{nombre_completo}}, su vehículo con placa {{placa}} está por vencer.'} className="w-full mt-1.5 px-4 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-emerald-500/50 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60 resize-none" />
             <div className="mt-1.5 px-3 py-2 bg-emerald-500/5 border border-emerald-500/10 rounded-lg">
               <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                <span className="text-emerald-600 dark:text-emerald-400 font-bold">Variables:</span> Usa <code className="bg-emerald-500/10 text-emerald-600 px-1 rounded font-mono">{'{{nombre}}'}</code>, <code className="bg-emerald-500/10 text-emerald-600 px-1 rounded font-mono">{'{{placa}}'}</code>... nombres descriptivos en minúsculas.
+                <span className="text-emerald-600 dark:text-emerald-400 font-bold">Variables:</span> Usa <code className="bg-emerald-500/10 text-emerald-600 px-1 rounded">{'{{nombre}}'}</code> o posicionales <code className="bg-emerald-500/10 text-emerald-600 px-1 rounded">{'{{1}}'}</code> (sin mezclarlas).
               </p>
             </div>
           </div>
 
           <div>
-            <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Footer <span className="text-slate-400 font-normal normal-case">(opcional)</span></label>
+            <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Footer <span className="text-slate-400 font-normal normal-case">(opcional, máx. 60)</span></label>
             <input value={form.footerText} onChange={e => setField('footerText', e.target.value)} placeholder="Texto pequeño al final" className="w-full mt-1.5 px-4 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-emerald-500/50 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
           </div>
 
@@ -363,7 +595,7 @@ const CreateTemplateModal = ({
             <div className="flex items-center justify-between mb-2">
               <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Botones <span className="text-slate-400 font-normal normal-case">(máx. 3)</span></label>
               {buttons.length < 3 && (
-                <button onClick={addButton} className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1">
+                <button type="button" onClick={addButton} className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1">
                   <Plus className="w-3 h-3" /> Agregar
                 </button>
               )}
@@ -377,9 +609,9 @@ const CreateTemplateModal = ({
                     <option value="URL">URL</option>
                   </select>
                   <input value={btn.text} onChange={e => updateButton(i, 'text', e.target.value)} placeholder="Texto del botón" className="flex-1 text-xs px-3 py-1.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg outline-none text-slate-900 dark:text-white placeholder-slate-400/60" />
-                  {btn.type === 'PHONE_NUMBER' && <input value={btn.phone_number || ''} onChange={e => updateButton(i, 'phone_number', e.target.value)} placeholder="+52..." className="w-24 text-xs px-2 py-1.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg outline-none text-slate-900 dark:text-white" />}
+                  {btn.type === 'PHONE_NUMBER' && <input value={btn.phone_number || ''} onChange={e => updateButton(i, 'phone_number', e.target.value)} placeholder="+51..." className="w-24 text-xs px-2 py-1.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg outline-none text-slate-900 dark:text-white" />}
                   {btn.type === 'URL' && <input value={btn.url || ''} onChange={e => updateButton(i, 'url', e.target.value)} placeholder="https://..." className="w-32 text-xs px-2 py-1.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg outline-none text-slate-900 dark:text-white" />}
-                  <button onClick={() => removeButton(i)} className="p-1 text-slate-400 hover:text-red-500 transition-colors"><X className="w-3.5 h-3.5" /></button>
+                  <button type="button" onClick={() => removeButton(i)} className="p-1 text-slate-400 hover:text-red-500 transition-colors"><X className="w-3.5 h-3.5" /></button>
                 </div>
               ))}
               {buttons.length === 0 && (
@@ -400,11 +632,286 @@ const CreateTemplateModal = ({
   );
 };
 
+// ─── Inspect & Validate Template Modal ───────────────────────────────────────
+
+const TemplateInspectModal = ({
+  template, onClose, onEdit, onSync, syncing,
+}: {
+  template: MetaTemplate | null;
+  onClose: () => void;
+  onEdit: (t: MetaTemplate) => void;
+  onSync: () => void;
+  syncing: boolean;
+}) => {
+  if (!template) return null;
+  const headerComp = template.components.find(c => c.type === 'HEADER');
+  const bodyComp = template.components.find(c => c.type === 'BODY');
+  const footerComp = template.components.find(c => c.type === 'FOOTER');
+  const buttonsComp = template.components.find(c => c.type === 'BUTTONS');
+  const status = STATUS_CONFIG[template.status] || STATUS_CONFIG.DISABLED;
+  const StatusIcon = status.icon;
+
+  const validation = validateMetaTemplate({
+    name: template.name,
+    headerText: headerComp?.text || '',
+    bodyText: bodyComp?.text || '',
+    footerText: footerComp?.text || '',
+    buttons: buttonsComp?.buttons || [],
+  });
+
+  return (
+    <Modal
+      open={Boolean(template)}
+      onClose={onClose}
+      title={`Validar y visualizar: ${template.name}`}
+      icon={<Eye className="w-5 h-5 text-emerald-500" />}
+      footer={
+        <div className="flex items-center justify-between gap-2">
+          <button onClick={onClose} className="px-4 h-10 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5">
+            Cerrar
+          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={onSync} disabled={syncing} className="flex items-center gap-1.5 px-4 h-10 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500">
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} /> Validar con Meta
+            </button>
+            <button onClick={() => { onClose(); onEdit(template); }} className="flex items-center gap-1.5 px-4 h-10 rounded-xl text-xs font-bold bg-emerald-500 text-white hover:bg-emerald-600">
+              <Pencil className="w-3.5 h-3.5" /> Editar plantilla
+            </button>
+          </div>
+        </div>
+      }
+    >
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+        <div className="py-1">
+          <WhatsAppPreview
+            header={headerComp?.text}
+            body={bodyComp?.text || ''}
+            footer={footerComp?.text}
+            buttons={buttonsComp?.buttons}
+          />
+        </div>
+        <div className="space-y-3">
+          <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700/70 bg-slate-50/70 dark:bg-white/[0.02]">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Estado en Meta</p>
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${status.className}`}>
+              <StatusIcon className="w-3.5 h-3.5" />
+              {status.label} ({template.status})
+            </span>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">{status.description}</p>
+            {template.rejected_reason && (
+              <p className="text-xs text-rose-500 mt-1.5 font-medium">Motivo: {template.rejected_reason}</p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Validación de reglas de Meta</p>
+            {validation.checks.map(c => (
+              <div key={c.id} className="flex items-start gap-2 text-xs">
+                {c.level === 'ok' ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
+                ) : (
+                  <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
+                )}
+                <div>
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">{c.label}</span>
+                  {c.detail && <p className="text-[11px] text-rose-500">{c.detail}</p>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+};
+
+// ─── Cloud API Credentials Modal ──────────────────────────────────────────────
+
+const CloudApiCredentialsModal = ({
+  open, onClose, selectedConnection, onConnected,
+}: {
+  open: boolean;
+  onClose: () => void;
+  selectedConnection?: CloudConnection | null;
+  onConnected: (connectionId?: string) => void;
+}) => {
+  const { addNotification } = useNotifications();
+  const [mode, setMode] = useState<'new' | 'waba'>(selectedConnection ? 'waba' : 'new');
+  const [saving, setSaving] = useState(false);
+  const [displayName, setDisplayName] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [phoneNumberId, setPhoneNumberId] = useState('');
+  const [wabaId, setWabaId] = useState('');
+  const [accessToken, setAccessToken] = useState('');
+  const [webhookVerifyToken, setWebhookVerifyToken] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setMode(selectedConnection ? 'waba' : 'new');
+    setWabaId(selectedConnection?.config?.waba_id || '');
+  }, [open, selectedConnection]);
+
+  const handleSave = async () => {
+    if (mode === 'waba' && selectedConnection) {
+      if (!wabaId.trim()) {
+        return addNotification({ type: 'error', title: 'WABA ID requerido', message: 'Ingresa el ID de tu cuenta de WhatsApp Business (WABA).' });
+      }
+      setSaving(true);
+      try {
+        await updateConnectionWabaId(selectedConnection.id, wabaId.trim());
+        addNotification({ type: 'success', title: 'WABA ID actualizado', message: 'Ahora se sincronizarán los templates con ese WABA.' });
+        onConnected(selectedConnection.id);
+        onClose();
+      } catch (err: any) {
+        addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || err.message });
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
+    if (!displayName.trim() || !phoneNumberId.trim() || !accessToken.trim()) {
+      return addNotification({
+        type: 'error',
+        title: 'Campos obligatorios',
+        message: 'Nombre, Phone Number ID y Access Token son obligatorios.',
+      });
+    }
+
+    setSaving(true);
+    try {
+      const resp = await createWhatsAppCloudConnection({
+        displayName: displayName.trim(),
+        phoneNumber: phoneNumber.trim() || undefined,
+        phoneNumberId: phoneNumberId.trim(),
+        accessToken: accessToken.trim(),
+        wabaId: wabaId.trim() || undefined,
+        webhookVerifyToken: webhookVerifyToken.trim() || undefined,
+      });
+      addNotification({
+        type: 'success',
+        title: 'WhatsApp Cloud API vinculado',
+        message: 'Las credenciales se guardaron y verificaron correctamente.',
+      });
+      onConnected(resp?.connection?.id);
+      onClose();
+    } catch (err: any) {
+      addNotification({
+        type: 'error',
+        title: 'No se pudo vincular Cloud API',
+        message: err?.response?.data?.error || err.message,
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!open) return null;
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Credenciales de WhatsApp Cloud API"
+      icon={<Key className="w-5 h-5 text-emerald-500" />}
+      footer={
+        <div className="flex items-center justify-between">
+          <button onClick={onClose} disabled={saving} className="px-4 h-10 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5">
+            Cancelar
+          </button>
+          <button onClick={handleSave} disabled={saving} className="flex items-center gap-2 px-5 h-10 rounded-xl text-sm font-bold bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-40">
+            {saving ? <Loader size="xs" /> : <CheckCircle2 className="w-4 h-4" />}
+            {mode === 'waba' ? 'Actualizar WABA ID' : 'Conectar Cloud API'}
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        {selectedConnection && (
+          <div className="flex rounded-xl bg-slate-100 dark:bg-white/5 p-1">
+            <button
+              type="button"
+              onClick={() => setMode('waba')}
+              className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${mode === 'waba' ? 'bg-white dark:bg-white/10 shadow text-slate-900 dark:text-white' : 'text-slate-500'}`}
+            >
+              Actualizar WABA ({selectedConnection.display_name})
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('new')}
+              className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${mode === 'new' ? 'bg-white dark:bg-white/10 shadow text-slate-900 dark:text-white' : 'text-slate-500'}`}
+            >
+              Nueva línea Cloud API
+            </button>
+          </div>
+        )}
+
+        {mode === 'waba' && selectedConnection ? (
+          <div className="space-y-3">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Si tus plantillas no cargan automáticamente, pega el <strong>WhatsApp Business Account ID (WABA ID)</strong> desde Meta Business Suite → Cuentas de WhatsApp.
+            </p>
+            <div>
+              <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">WABA ID *</label>
+              <input
+                value={wabaId}
+                onChange={e => setWabaId(e.target.value)}
+                placeholder="ej. 109876543210987"
+                className="w-full mt-1.5 px-4 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white"
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Nombre de la línea *</label>
+                <input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="ej. Ventas Principal" className="w-full mt-1.5 px-3.5 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white" />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Número WhatsApp</label>
+                <input value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)} placeholder="ej. +51999888777" className="w-full mt-1.5 px-3.5 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Phone Number ID *</label>
+                <input value={phoneNumberId} onChange={e => setPhoneNumberId(e.target.value)} placeholder="ID numérico de Meta" className="w-full mt-1.5 px-3.5 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white" />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">WABA ID (recomendado)</label>
+                <input value={wabaId} onChange={e => setWabaId(e.target.value)} placeholder="ID de la cuenta WABA" className="w-full mt-1.5 px-3.5 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white" />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Access Token permanente *</label>
+              <textarea value={accessToken} onChange={e => setAccessToken(e.target.value)} rows={3} placeholder="EAA..." className="w-full mt-1.5 px-3.5 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white resize-none" />
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Webhook Verify Token <span className="text-slate-400 font-normal normal-case">(opcional)</span></label>
+              <input value={webhookVerifyToken} onChange={e => setWebhookVerifyToken(e.target.value)} placeholder="Token de verificación de webhook" className="w-full mt-1.5 px-3.5 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white" />
+            </div>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+};
+
 // ─── Template Card ────────────────────────────────────────────────────────────
 
 const TemplateCard = ({
-  template, onDelete, onCopy,
-}: { template: MetaTemplate; onDelete: () => void; onCopy: () => void }) => {
+  template, onDelete, onCopy, onEdit, onInspect,
+}: {
+  template: MetaTemplate;
+  onDelete: () => void;
+  onCopy: () => void;
+  onEdit: () => void;
+  onInspect: () => void;
+}) => {
   const status = STATUS_CONFIG[template.status] || STATUS_CONFIG['DISABLED'];
   const StatusIcon = status.icon;
   const category = CATEGORY_CONFIG[template.category] || { label: template.category, className: 'bg-slate-500/10 text-slate-500' };
@@ -436,8 +943,10 @@ const TemplateCard = ({
           </div>
           <div className="flex items-center gap-1 shrink-0">
             <KebabMenu actions={[
+              { label: 'Ver / Validar', icon: <Eye className="w-3.5 h-3.5" />, onClick: onInspect },
+              { label: 'Editar', icon: <Pencil className="w-3.5 h-3.5" />, onClick: onEdit },
               { label: 'Copiar nombre', icon: <Copy className="w-3.5 h-3.5" />, onClick: onCopy },
-              { label: expanded ? 'Ocultar preview' : 'Ver preview', icon: <Eye className="w-3.5 h-3.5" />, onClick: () => setExpanded(e => !e) },
+              { label: expanded ? 'Ocultar preview' : 'Preview rápido', icon: <Smartphone className="w-3.5 h-3.5" />, onClick: () => setExpanded(e => !e) },
               { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: onDelete, variant: 'danger' },
             ]} />
           </div>
@@ -488,7 +997,6 @@ const TemplateCard = ({
 
 export const WhatsAppTemplates = () => {
   const { addNotification } = useNotifications();
-  const navigate = useNavigate();
 
   const [cloudConnections, setCloudConnections] = useState<CloudConnection[]>([]);
   const [selectedConnectionId, setSelectedConnectionId] = useState<string>('');
@@ -501,23 +1009,31 @@ export const WhatsAppTemplates = () => {
   const [filterCategory, setFilterCategory] = useState('ALL');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [showCreate, setShowCreate] = useState(false);
+  const [editingTemplate, setEditingTemplate] = useState<MetaTemplate | null>(null);
+  const [inspectTarget, setInspectTarget] = useState<MetaTemplate | null>(null);
+  const [showCredentialsModal, setShowCredentialsModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MetaTemplate | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const resp = await api.get('/platform/connections');
-        const waClouds = (resp.data || []).filter((c: any) => c.platform_type === 'whatsapp' && c.status === 'connected');
-        setCloudConnections(waClouds);
-        if (waClouds.length > 0) setSelectedConnectionId(waClouds[0].id);
-      } catch {
-        // silent
-      } finally {
-        setLoadingConnections(false);
+  const loadConnections = useCallback(async (preferredId?: string) => {
+    try {
+      const resp = await api.get('/platform/connections');
+      const waClouds = (resp.data || []).filter((c: any) => c.platform_type === 'whatsapp');
+      setCloudConnections(waClouds);
+      if (preferredId && waClouds.some((c: any) => c.id === preferredId)) {
+        setSelectedConnectionId(preferredId);
+      } else if (waClouds.length > 0 && !waClouds.some((c: any) => c.id === selectedConnectionId)) {
+        setSelectedConnectionId(waClouds[0].id);
       }
-    };
-    load();
+    } catch {
+      // silent
+    } finally {
+      setLoadingConnections(false);
+    }
+  }, [selectedConnectionId]);
+
+  useEffect(() => {
+    loadConnections();
   }, []);
 
   const loadTemplates = useCallback(async (silent = false) => {
@@ -618,6 +1134,8 @@ export const WhatsAppTemplates = () => {
       render: (_, t) => (
         <div className="flex items-center justify-end">
           <KebabMenu actions={[
+            { label: 'Ver / Validar', icon: <Eye className="w-3.5 h-3.5" />, onClick: () => setInspectTarget(t) },
+            { label: 'Editar', icon: <Pencil className="w-3.5 h-3.5" />, onClick: () => setEditingTemplate(t) },
             { label: 'Copiar nombre', icon: <Copy className="w-3.5 h-3.5" />, onClick: () => copyTemplateName(t.name) },
             { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(t), variant: 'danger' },
           ]} />
@@ -645,8 +1163,8 @@ export const WhatsAppTemplates = () => {
               Los templates de Meta solo están disponibles para cuentas de <strong>WhatsApp Business Cloud API</strong>. Conecta tu cuenta para ver, crear y gestionar templates aprobados por Meta.
             </p>
             <div className="flex flex-col sm:flex-row gap-3">
-              <button onClick={() => navigate('/whatsapp-api')} className="flex items-center gap-2 px-6 h-11 bg-[#25D366] text-white text-sm font-bold rounded-xl hover:bg-[#128C7E] transition-all shadow-lg shadow-[#25D366]/25">
-                <Zap className="w-4 h-4" /> Conectar Cloud API
+              <button onClick={() => setShowCredentialsModal(true)} className="flex items-center gap-2 px-6 h-11 bg-[#25D366] text-white text-sm font-bold rounded-xl hover:bg-[#128C7E] transition-all shadow-lg shadow-[#25D366]/25">
+                <Key className="w-4 h-4" /> Conectar Cloud API
               </button>
               <a href="https://business.facebook.com/wa/manage/message-templates/" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-6 h-11 border-2 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-bold rounded-xl hover:border-slate-400 transition-all">
                 <ExternalLink className="w-4 h-4" /> Meta Business Manager
@@ -654,6 +1172,11 @@ export const WhatsAppTemplates = () => {
             </div>
           </div>
         </PageBody>
+        <CloudApiCredentialsModal
+          open={showCredentialsModal}
+          onClose={() => setShowCredentialsModal(false)}
+          onConnected={(id) => loadConnections(id)}
+        />
       </PageContainer>
     );
   }
@@ -694,6 +1217,14 @@ export const WhatsAppTemplates = () => {
               )}
               <span className="text-[9px] font-black uppercase tracking-widest text-emerald-700/60 dark:text-emerald-400/70 shrink-0">Cloud API</span>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowCredentialsModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-[12px] font-semibold text-slate-700 dark:text-slate-200 hover:border-[#25D366]/40 hover:bg-[#25D366]/10 transition-all"
+            >
+              <Key className="w-3.5 h-3.5 text-[#25D366]" /> Credenciales Cloud API
+            </button>
 
             <a
               href="https://business.facebook.com/wa/manage/message-templates/"
@@ -776,7 +1307,14 @@ export const WhatsAppTemplates = () => {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {filtered.map(t => (
-              <TemplateCard key={t.id} template={t} onDelete={() => setDeleteTarget(t)} onCopy={() => copyTemplateName(t.name)} />
+              <TemplateCard
+                key={t.id}
+                template={t}
+                onDelete={() => setDeleteTarget(t)}
+                onCopy={() => copyTemplateName(t.name)}
+                onEdit={() => setEditingTemplate(t)}
+                onInspect={() => setInspectTarget(t)}
+              />
             ))}
           </div>
         )}
@@ -792,9 +1330,33 @@ export const WhatsAppTemplates = () => {
         </div>
       </PageBody>
 
-      {showCreate && selectedConnectionId && (
-        <CreateTemplateModal open={showCreate} onClose={() => setShowCreate(false)} connectionId={selectedConnectionId} onCreated={() => loadTemplates(true)} />
+      {(showCreate || editingTemplate) && selectedConnectionId && (
+        <TemplateFormModal
+          open={showCreate || Boolean(editingTemplate)}
+          onClose={() => { setShowCreate(false); setEditingTemplate(null); }}
+          connectionId={selectedConnectionId}
+          editingTemplate={editingTemplate}
+          onSaved={() => loadTemplates(true)}
+        />
       )}
+
+      <TemplateInspectModal
+        template={inspectTarget}
+        onClose={() => setInspectTarget(null)}
+        onEdit={(t) => setEditingTemplate(t)}
+        onSync={() => loadTemplates(true)}
+        syncing={syncing}
+      />
+
+      <CloudApiCredentialsModal
+        open={showCredentialsModal}
+        onClose={() => setShowCredentialsModal(false)}
+        selectedConnection={selectedConnection}
+        onConnected={(id) => {
+          loadConnections(id);
+          if (id) loadTemplates(true);
+        }}
+      />
 
       <Modal
         open={!!deleteTarget}

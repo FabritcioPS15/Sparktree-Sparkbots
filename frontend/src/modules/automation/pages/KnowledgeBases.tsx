@@ -382,8 +382,8 @@ export const KnowledgeBases = () => {
       )}
 
       {showAddDoc && selectedBase && (
-        <div className="fixed inset-0 z-[100000] bg-black/50 flex items-center justify-center" onClick={() => setShowAddDoc(false)}>
-          <div className="bg-white dark:bg-dark-card rounded-2xl shadow-2xl w-[480px] p-6" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[100000] bg-black/50 flex items-center justify-center p-3 sm:p-4" onClick={() => setShowAddDoc(false)}>
+          <div className="bg-white dark:bg-dark-card rounded-2xl shadow-2xl w-full max-w-[480px] max-h-[90dvh] overflow-y-auto custom-scrollbar p-4 sm:p-6" onClick={e => e.stopPropagation()}>
             <h2 className="font-black text-lg text-slate-900 dark:text-white mb-4">Agregar Documento</h2>
             <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-lg p-1 mb-4">
               <button onClick={() => setDocTab('text')}

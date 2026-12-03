@@ -1948,6 +1948,31 @@ export const createConnectionTemplate = async (connectionId: string, data: {
   }
 };
 
+/** Edita un template existente en Meta */
+export const updateConnectionTemplate = async (connectionId: string, templateId: string, data: {
+  category?: string;
+  components: any[];
+}) => {
+  try {
+    const response = await api.put(`/platform/connections/${connectionId}/templates/${encodeURIComponent(templateId)}`, data);
+    return response.data;
+  } catch (error) {
+    console.error('Error updating connection template:', error);
+    throw error;
+  }
+};
+
+/** Actualiza el WABA ID de una conexión Cloud API existente */
+export const updateConnectionWabaId = async (connectionId: string, wabaId: string) => {
+  try {
+    const response = await api.patch(`/platform/connections/${connectionId}/waba`, { wabaId });
+    return response.data;
+  } catch (error) {
+    console.error('Error updating connection WABA ID:', error);
+    throw error;
+  }
+};
+
 /** Elimina un template de Meta */
 export const deleteConnectionTemplate = async (connectionId: string, templateName: string, templateId?: string) => {
   try {

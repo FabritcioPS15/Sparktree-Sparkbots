@@ -553,7 +553,7 @@ export const CreateCampaignModal = ({ open, onClose, onCreated }: CreateCampaign
       {/* STEP 3: Review */}
       {step === 3 && parsed && (
         <div className="space-y-5">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
             <div className="px-4 py-4 bg-accent-500/5 border border-accent-500/20 rounded-xl text-center">
               <p className="text-2xl font-black text-accent-500">{parsed.total}</p>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-1">Contactos</p>

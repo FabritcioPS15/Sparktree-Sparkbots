@@ -108,19 +108,19 @@ export async function handleIncomingMessage(
   };
 
   // Limpia el bot_state de confirmación cuando el usuario responde por botón
-// (nativo/número) al nodo confirmation. Evita que el siguiente texto libre se
-// siga interpretando como respuesta sí/no de una confirmación ya completada.
-const clearConfirmationState = async () => {
-  const state = (contactData as any)?.bot_state || '';
-  if (state.startsWith('confirmation_')) {
-    await supabase
-      .from('contacts')
-      .update({ bot_state: null })
-      .eq('id', organizationConfig.contactId);
-  }
-};
+  // (nativo/número) al nodo confirmation. Evita que el siguiente texto libre se
+  // siga interpretando como respuesta sí/no de una confirmación ya completada.
+  const clearConfirmationState = async () => {
+    const state = (contactData as any)?.bot_state || '';
+    if (state.startsWith('confirmation_')) {
+      await supabase
+        .from('contacts')
+        .update({ bot_state: null })
+        .eq('id', organizationConfig.contactId);
+    }
+  };
 
-// --- Historial de nodos para soportar "Volver" ---
+  // --- Historial de nodos para soportar "Volver" ---
   // Se mantiene una pila de nodos de espera (menús/inputs) por contacto en
   // custom_attributes.flow_history. "Volver" hace pop y re-ejecuta el anterior.
   const getFlowHistory = async (): Promise<string[]> => {
@@ -194,7 +194,7 @@ const clearConfirmationState = async () => {
         trigger_word: triggerWord,
         status: 'started'
       });
-      
+
       if (error) {
         console.error('[Flow Engine] Error tracking flow execution:', error);
       }
@@ -208,7 +208,7 @@ const clearConfirmationState = async () => {
     try {
       const { error } = await supabase
         .from('flow_executions')
-        .update({ 
+        .update({
           status,
           completed_at: status === 'completed' ? new Date().toISOString() : null
         })
@@ -219,7 +219,7 @@ const clearConfirmationState = async () => {
         .is('completed_at', null)
         .order('executed_at', { ascending: false })
         .limit(1);
-      
+
       if (error) {
         console.error('[Flow Engine] Error updating flow execution:', error);
       }
@@ -233,7 +233,7 @@ const clearConfirmationState = async () => {
 
     while (currentNodeId) {
       console.log(`[Flow Engine] Executing node ID: ${currentNodeId}`);
-      
+
       if (!flow.nodes || !Array.isArray(flow.nodes)) {
         console.error('[Flow Engine] Flow nodes missing or not an array!');
         break;
@@ -245,7 +245,7 @@ const clearConfirmationState = async () => {
         break;
       }
       console.log(`[Flow Engine] Node type: ${node.type}`);
-      
+
       // Check for conversion node / potential lead
       if (node.data?.isConversionNode) {
         console.log(`[Flow Engine] Conversion node hit! Marking contact ${organizationConfig.contactId} as potential lead.`);
@@ -253,9 +253,9 @@ const clearConfirmationState = async () => {
           const currentAttributes = (contactData as any)?.custom_attributes || {};
           await supabase
             .from('contacts')
-            .update({ 
-               custom_attributes: { ...currentAttributes, is_potential_lead: true },
-               // We could also add a dedicated column if it existed, but custom_attributes is safe
+            .update({
+              custom_attributes: { ...currentAttributes, is_potential_lead: true },
+              // We could also add a dedicated column if it existed, but custom_attributes is safe
             })
             .eq('id', organizationConfig.contactId);
         } catch (error) {
@@ -266,7 +266,7 @@ const clearConfirmationState = async () => {
       if (node.type === 'trigger') {
         console.log(`[Flow Engine] Trigger node detected. Proceeding to connected block.`);
         // Al llegar al menú principal se reinicia el historial de "volver".
-        try { await setFlowHistory([]); } catch (e) {}
+        try { await setFlowHistory([]); } catch (e) { }
       } else if (node.type === 'text') {
         try {
           console.log(`[Flow Engine] Sending text message: "${node.data?.text}" to ${senderPhone} (JID: ${contactJid || 'using phone'})`);
@@ -287,8 +287,8 @@ const clearConfirmationState = async () => {
             { jid: contactJid, showBackButton: history.length > 0, backButtonLabel: '↩ Volver' }
           );
           console.log(`[Flow Engine] Interactive message sent. Button mapping:`, res.buttonMapping);
-          
-          await saveOutgoingMessage('text', { 
+
+          await saveOutgoingMessage('text', {
             buttonMapping: res?.buttonMapping,
             bodyText: node.data?.bodyText,
             isNumericButtons: !!res?.isNumericButtons,
@@ -350,10 +350,10 @@ const clearConfirmationState = async () => {
         const url = node.data?.mediaUrl;
         const caption = node.data?.caption;
         const type = node.data?.mediaType || 'image';
-        
+
         if (url) {
           console.log(`[Flow Engine] Sending media (${type}): ${url}`);
-          const res = await waService.sendMediaMessage(senderPhone, url, { 
+          const res = await waService.sendMediaMessage(senderPhone, url, {
             jid: contactJid,
             caption: caption,
             type: type,
@@ -405,35 +405,49 @@ const clearConfirmationState = async () => {
         await new Promise(resolve => setTimeout(resolve, waitTime));
       } else if (node.type === 'knowledge_retrieval') {
         try {
-          // Extract query from message
-          const query = message?.text?.body || message?.content || '';
+          const incomingText = message?.text?.body || message?.content || '';
+          const currentAttributes = (contactData as any)?.custom_attributes || {};
+          const rawTemplate = String(node.data?.queryTemplate || '').trim();
+          const query = rawTemplate
+            ? rawTemplate
+              .replace(/\{\{message\}\}/g, incomingText)
+              .replace(/\{\{(\w+)\}\}/g, (_: string, key: string) => {
+                const val = currentAttributes[key] ?? (contactData as any)?.[key];
+                return val !== undefined && val !== null ? String(val) : '';
+              })
+              .trim() || incomingText
+            : incomingText;
+
           console.log(`[Flow Engine] Executing RAG node for query: "${query}"`);
           const ragResult = await executeRAGNode(
             node.data || {},
             {
-              query: query,
+              query,
               organizationId: organizationConfig.organizationId,
               whatsappConnectionId: organizationConfig.whatsappConnectionId,
               conversationId: organizationConfig.conversationId,
             }
           );
-          
+
           console.log(`[Flow Engine] RAG retrieved ${ragResult.sources.length} sources`);
-          
-          // Store RAG result in contact metadata for use in subsequent nodes
-          const currentAttributes = (contactData as any)?.custom_attributes || {};
+
+          const updatedAttributes = {
+            ...currentAttributes,
+            rag_context: ragResult.context,
+            rag_sources: ragResult.sources,
+            rag_query: ragResult.query,
+          };
+
+          // Actualizar en memoria para los nodos siguientes del mismo turno (ej. LLM / Text)
+          if (contactData) {
+            (contactData as any).custom_attributes = updatedAttributes;
+          }
+
           await supabase
             .from('contacts')
-            .update({
-              custom_attributes: {
-                ...currentAttributes,
-                rag_context: ragResult.context,
-                rag_sources: ragResult.sources,
-                rag_query: ragResult.query,
-              }
-            })
+            .update({ custom_attributes: updatedAttributes })
             .eq('id', organizationConfig.contactId);
-            
+
           console.log(`[Flow Engine] RAG context stored in contact metadata`);
         } catch (error) {
           console.error('[Flow Engine] RAG node failed:', error);
@@ -569,10 +583,10 @@ const clearConfirmationState = async () => {
     if (contact?.bot_state?.startsWith('capture_')) {
       const nodeId = contact.bot_state.replace('capture_', '');
       const node = flow.nodes.find((n: any) => n.id === nodeId);
-      
+
       if (node) {
         console.log(`[Bot Engine] Capture mode active for node: ${nodeId}. Input: "${textBody}"`);
-        
+
         // Validation logic
         const valType = node.data?.validationType || 'any';
         const variableName = node.data?.variableName || `var_${nodeId}`;
@@ -595,10 +609,10 @@ const clearConfirmationState = async () => {
 
         if (isValid || isSkip) {
           console.log(`[Bot Engine] Input valid or skipped. Saving variable: ${variableName}`);
-          
+
           // Persistence: Save to custom_attributes
           const currentAttributes = contact.custom_attributes || {};
-          
+
           if (!isSkip) {
             currentAttributes[variableName] = savedValue;
           }
@@ -725,14 +739,14 @@ const clearConfirmationState = async () => {
               interactiveData = parsed;
               break;
             }
-          } catch (e) {}
+          } catch (e) { }
         }
       }
 
       if (interactiveData) {
         try {
           console.log(`[Flow Engine] Found interactive data:`, interactiveData);
-          
+
           if (interactiveData.buttonMapping && interactiveData.buttonMapping[buttonNumber]) {
             const buttonId = interactiveData.buttonMapping[buttonNumber];
             console.log(`[Flow Engine] Mapped numeric ${buttonNumber} to button ID: ${buttonId}`);
@@ -786,21 +800,21 @@ const clearConfirmationState = async () => {
       const lastExecTime = new Date(lastExec.executed_at).getTime();
       const now = new Date().getTime();
       const diffMin = (now - lastExecTime) / (1000 * 60);
-      
+
       if (diffMin < waitTimeMin) {
         console.log(`[Bot Engine] Blocking reactivation for flow "${flow.name}". User ${senderPhone} last executed ${Math.round(diffMin)}m ago (Threshold: ${waitTimeMin}m)`);
-        return; 
+        return;
       }
     }
 
     // PRIORITY 2: Check if this is a trigger for starting the flow
     let matchedTrigger: string | null = null;
-    
+
     if (flow.triggers && Array.isArray(flow.triggers) && flow.triggers.length > 0) {
       matchedTrigger = flow.triggers.find((trigger: string) => {
         if (!trigger) return false;
         const triggerLower = trigger.toLowerCase().trim();
-        
+
         if (strategy === 'strict') {
           // Exact match (ignoring only outer spaces)
           return textLower === triggerLower;
@@ -829,7 +843,7 @@ const clearConfirmationState = async () => {
       rememberTrigger(senderPhone, matchedTrigger.toLowerCase().trim(), now);
 
       await trackFlowExecution(flow.id, matchedTrigger);
-      
+
       if (triggerNode) {
         await executeNode(flow, triggerNode.id);
         await updateFlowExecution(flow.id, 'completed');
@@ -842,7 +856,7 @@ const clearConfirmationState = async () => {
       console.log('[Bot Engine] No trigger matched in Strict mode. Staying quiet.');
       return;
     }
-    
+
     console.log('[Bot Engine] No trigger matched. Sending fallback message.');
     const fallbackText = 'No entendí ese comando. Intenta con otras palabras clave configuradas en tus Flujos.';
     const res = await waService.sendTextMessage(senderPhone, fallbackText, { jid: contactJid });

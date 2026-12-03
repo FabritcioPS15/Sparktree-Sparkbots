@@ -1,4 +1,5 @@
-import { useCallback, useState, useRef, useEffect } from 'react';
+import { useCallback, useState, useRef, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ReactFlow,
   Background,
@@ -11,7 +12,6 @@ import {
   addEdge,
   MarkerType,
 } from '@xyflow/react';
-import { useMemo } from 'react';
 import '@xyflow/react/dist/style.css';
 
 import { TriggerNode } from './TriggerNode';
@@ -36,7 +36,8 @@ import { Dropdown } from '../../../components/ui/Dropdown';
 import {
   Save, Bot, Play, Zap, Settings, Layers,
   Trash2, GitBranch, Sparkles, Library, UserCheck,
-  ChevronRight, Plus, BadgeInfo, HelpCircle, Edit2, Mail
+  ChevronRight, Plus, BadgeInfo, HelpCircle, Edit2, Mail,
+  RefreshCw, CheckCircle2, AlertCircle
 } from 'lucide-react';
 import {
   HiMiniPlus,
@@ -52,7 +53,7 @@ import {
   HiMiniStar,
   HiMiniCheckCircle
 } from "react-icons/hi2";
-import { saveFlows, getActiveConnectionsForFlow } from '../../../services/api';
+import { saveFlows, getActiveConnectionsForFlow, getKnowledgeBases, ragQuery } from '../../../services/api';
 import { Loader } from '../../../components/ui/Loader';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 
@@ -113,7 +114,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
     confirmation: ConfirmationNode,
     media: MediaNode,
     capture: CaptureNode,
-  capture_phone: CapturePhoneNode,
+    capture_phone: CapturePhoneNode,
     webhook: WebhookNode,
     handoff: HandoffNode,
     delay: DelayNode,
@@ -151,6 +152,28 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
   const [activeConnections, setActiveConnections] = useState<any[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [knowledgeBases, setKnowledgeBases] = useState<Array<{ id: string; name: string; documentCount?: number; description?: string }>>([]);
+  const [loadingKbs, setLoadingKbs] = useState(false);
+  const [ragTestQuery, setRagTestQuery] = useState('');
+  const [ragTesting, setRagTesting] = useState(false);
+  const [ragTestResult, setRagTestResult] = useState<{ sources: any[]; context: string } | null>(null);
+  const [ragTestError, setRagTestError] = useState<string | null>(null);
+
+  const fetchKnowledgeBases = useCallback(async () => {
+    setLoadingKbs(true);
+    try {
+      const kbs = await getKnowledgeBases();
+      setKnowledgeBases(Array.isArray(kbs) ? kbs : []);
+    } catch (err) {
+      console.error('Error fetching knowledge bases:', err);
+    } finally {
+      setLoadingKbs(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchKnowledgeBases();
+  }, [fetchKnowledgeBases]);
 
   useEffect(() => {
     const flowId = flowData.id || flowData._id;
@@ -783,7 +806,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
           </ReactFlow>
 
           {/* Canvas Toolbar */}
-              <div className="absolute left-4 bottom-4 flex flex-col gap-1 z-50 bg-white dark:bg-dark-card border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden p-1">
+          <div className="absolute left-4 bottom-4 flex flex-col gap-1 z-50 bg-white dark:bg-dark-card border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden p-1">
             <button
               onClick={() => zoomIn()}
               className="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 transition-all"
@@ -848,14 +871,14 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
           {/* Toggle Sidebar Button */}
           <button
             onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-                className="absolute right-0 top-1/2 -translate-y-1/2 w-6 h-16 bg-white dark:bg-dark-card border-y border-l border-slate-200 dark:border-slate-700 flex items-center justify-center rounded-l-xl shadow-md z-50 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+            className="absolute right-0 top-1/2 -translate-y-1/2 w-6 h-16 bg-white dark:bg-dark-card border-y border-l border-slate-200 dark:border-slate-700 flex items-center justify-center rounded-l-xl shadow-md z-50 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
           >
             <ChevronRight className={`w-4 h-4 text-slate-500 transition-transform duration-300 ${isSidebarOpen ? '' : 'rotate-180'}`} />
           </button>
         </div>
 
         {/* Right Toolbar */}
-          <div className={`bg-white dark:bg-dark-card border-l border-slate-200 dark:border-slate-700 flex flex-col z-10 shadow-2xl shrink-0 transition-all duration-300 ease-in-out overflow-hidden ${isSidebarOpen ? 'w-96' : 'w-0 border-l-0'}`}>
+        <div className={`bg-white dark:bg-dark-card border-l border-slate-200 dark:border-slate-700 flex flex-col z-10 shadow-2xl shrink-0 transition-all duration-300 ease-in-out overflow-hidden ${isSidebarOpen ? 'w-96' : 'w-0 border-l-0'}`}>
           <div className="w-96 flex flex-col h-full">
             <div className="p-1.5 flex gap-1 bg-slate-100/80 dark:bg-slate-800/80 mx-5 mt-6 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 shadow-inner">
               <button
@@ -1185,7 +1208,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                             >
                               <Plus className="w-4 h-4" /> Añadir Opción
                             </button>
-)}
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1394,10 +1417,10 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                         {['telefono', 'phone', 'celular'].some((kw) =>
                           (selectedNode.data.variableName || '').toLowerCase().includes(kw)
                         ) && (
-                          <p className="mt-2 text-[9px] font-bold text-cyan-600 dark:text-cyan-400 uppercase tracking-wide">
-                            Se guardará como el número de teléfono del contacto.
-                          </p>
-                        )}
+                            <p className="mt-2 text-[9px] font-bold text-cyan-600 dark:text-cyan-400 uppercase tracking-wide">
+                              Se guardará como el número de teléfono del contacto.
+                            </p>
+                          )}
                       </div>
                     </div>
                   )}
@@ -1658,20 +1681,43 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                           </div>
 
                           <div>
-                            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4 block">Prompt del Sistema</label>
+                            <div className="flex items-center justify-between mb-2">
+                              <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Prompt del Sistema</label>
+                              <button
+                                type="button"
+                                onClick={() => updateNodeData({
+                                  systemPrompt: 'Eres un asistente virtual amable y preciso. Responde únicamente usando el contexto de la base de conocimiento proporcionado. Si la información no está en el contexto, dilo con honestidad sin inventar datos.',
+                                  userPrompt: 'Pregunta del cliente: {{message}}\n\nContexto recuperado (RAG):\n{{rag_context}}',
+                                })}
+                                className="text-[10px] font-bold text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1"
+                              >
+                                <Library className="w-3 h-3" /> Plantilla RAG + IA
+                              </button>
+                            </div>
                             <textarea value={selectedNode.data.systemPrompt || ''}
                               onChange={(e) => updateNodeData({ systemPrompt: e.target.value })}
                               placeholder="Eres un asistente de ventas..."
-                              className="w-full p-5 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-sm outline-none border-2 border-transparent focus:border-violet-500 transition-all min-h-[100px]" />
+                              className="w-full p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl text-xs outline-none border-2 border-transparent focus:border-violet-500 transition-all min-h-[100px]" />
                           </div>
 
                           <div>
-                            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4 block">Prompt del Usuario</label>
+                            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-2 block">Prompt del Usuario</label>
                             <textarea value={selectedNode.data.userPrompt || ''}
                               onChange={(e) => updateNodeData({ userPrompt: e.target.value })}
                               placeholder="Responde a: {{message}}. Contexto: {{rag_context}}"
-                              className="w-full p-5 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-sm outline-none border-2 border-transparent focus:border-violet-500 transition-all min-h-[80px]" />
-                            <p className="text-[8px] text-slate-400 mt-2 font-medium">Usa {'{{variable}}'} para insertar datos capturados</p>
+                              className="w-full p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl text-xs outline-none border-2 border-transparent focus:border-violet-500 transition-all min-h-[85px]" />
+                            <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                              {['{{message}}', '{{rag_context}}', '{{rag_sources}}'].map((token) => (
+                                <button
+                                  key={token}
+                                  type="button"
+                                  onClick={() => updateNodeData({ userPrompt: `${selectedNode.data.userPrompt || ''}${selectedNode.data.userPrompt ? ' ' : ''}${token}` })}
+                                  className="px-2 py-0.5 rounded-md bg-violet-500/10 text-violet-600 dark:text-violet-300 text-[10px] font-bold hover:bg-violet-500/20 transition-colors"
+                                >
+                                  + {token}
+                                </button>
+                              ))}
+                            </div>
                           </div>
 
                           <div>
@@ -1735,50 +1781,222 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                   )}
 
                   {selectedNode.type === 'knowledge_retrieval' && (
-                    <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
-                      <div className="bg-accent-50 dark:bg-accent-500/5 p-5 rounded-sm border border-accent-100 dark:border-accent-500/10 mb-6">
-                        <div className="flex items-center gap-3">
-                          <Library className="w-5 h-5 text-accent-600" />
-                          <div>
-                            <h4 className="text-xs font-black uppercase tracking-widest text-accent-900 dark:text-accent-400">Base de Conocimiento</h4>
-                            <p className="text-[9px] font-bold text-accent-600/70 uppercase">Recupera contexto relevante</p>
+                    <div className="space-y-5 animate-in slide-in-from-right-4 duration-300">
+                      <div className="bg-teal-50 dark:bg-teal-500/10 p-4 rounded-xl border border-teal-200/70 dark:border-teal-500/20">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-xl bg-teal-500/15 flex items-center justify-center text-teal-600 dark:text-teal-400">
+                              <Library className="w-5 h-5" />
+                            </div>
+                            <div>
+                              <h4 className="text-xs font-black uppercase tracking-widest text-teal-950 dark:text-teal-300">Base de Conocimiento (RAG)</h4>
+                              <p className="text-[10px] font-medium text-teal-700/80 dark:text-teal-400/80">Recupera contexto semántico real</p>
+                            </div>
                           </div>
+                          <button
+                            type="button"
+                            onClick={fetchKnowledgeBases}
+                            title="Actualizar bases de conocimiento"
+                            className="p-2 rounded-lg text-teal-600 dark:text-teal-400 hover:bg-teal-500/15 transition-colors"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${loadingKbs ? 'animate-spin' : ''}`} />
+                          </button>
                         </div>
                       </div>
 
                       <div>
-                        <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4 block">ID de Knowledge Base</label>
-                        <input type="text" value={selectedNode.data.knowledgeBaseId || ''}
-                          onChange={(e) => updateNodeData({ knowledgeBaseId: e.target.value, knowledgeBaseName: e.target.value })}
-                          placeholder="kb-xyz..."
-                          className="w-full px-5 py-4 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-xs font-bold outline-none border-2 border-transparent focus:border-teal-500 transition-all" />
-                        <p className="text-[8px] text-slate-400 mt-2 font-medium">Configura las KBs en Ajustes &gt; Knowledge Bases</p>
+                        <div className="flex items-center justify-between mb-2">
+                          <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Base de Conocimiento</label>
+                          <Link to="/knowledge-bases" className="text-[10px] font-bold text-teal-600 dark:text-teal-400 hover:underline">
+                            Gestionar KBs
+                          </Link>
+                        </div>
+                        {knowledgeBases.length > 0 ? (
+                          <select
+                            value={selectedNode.data.knowledgeBaseId || ''}
+                            onChange={(e) => {
+                              const kbId = e.target.value;
+                              const kb = knowledgeBases.find(k => k.id === kbId);
+                              updateNodeData({
+                                knowledgeBaseId: kbId,
+                                knowledgeBaseName: kb ? kb.name : '',
+                              });
+                              setRagTestResult(null);
+                              setRagTestError(null);
+                            }}
+                            className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl text-xs font-bold outline-none border-2 border-slate-200/80 dark:border-slate-700 focus:border-teal-500 transition-all text-slate-900 dark:text-white"
+                          >
+                            <option value="">Selecciona una base de conocimiento...</option>
+                            {knowledgeBases.map(kb => (
+                              <option key={kb.id} value={kb.id}>
+                                {kb.name} {typeof kb.documentCount === 'number' ? `(${kb.documentCount} docs)` : ''}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <div className="p-3.5 rounded-xl border border-dashed border-amber-300 dark:border-amber-700/60 bg-amber-50/50 dark:bg-amber-950/10 text-xs text-amber-700 dark:text-amber-300 space-y-2">
+                            <p className="font-semibold">{loadingKbs ? 'Cargando bases de conocimiento...' : 'No tienes bases de conocimiento creadas.'}</p>
+                            {!loadingKbs && (
+                              <Link to="/knowledge-bases" className="inline-flex items-center gap-1.5 text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline">
+                                <Plus className="w-3.5 h-3.5" /> Crear primera Knowledge Base
+                              </Link>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60">
+                        <div className="pr-3">
+                          <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200">Usar KB de la línea WhatsApp</p>
+                          <p className="text-[10px] text-slate-400">Si la línea tiene una KB asignada, prioriza esa base.</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => updateNodeData({ useWhatsAppMapping: !selectedNode.data.useWhatsAppMapping })}
+                          className={`w-10 h-5 rounded-full relative shrink-0 transition-all duration-200 ${selectedNode.data.useWhatsAppMapping ? 'bg-teal-500' : 'bg-slate-300 dark:bg-slate-600'}`}
+                        >
+                          <div className={`absolute top-1 w-3 h-3 bg-white rounded-full transition-all duration-200 ${selectedNode.data.useWhatsAppMapping ? 'left-6' : 'left-1'}`} />
+                        </button>
                       </div>
 
                       <div>
-                        <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4 block">Query Template</label>
-                        <input type="text" value={selectedNode.data.queryTemplate || ''}
+                        <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-2 block">Query Template</label>
+                        <input
+                          type="text"
+                          value={selectedNode.data.queryTemplate ?? '{{message}}'}
                           onChange={(e) => updateNodeData({ queryTemplate: e.target.value })}
                           placeholder="{{message}}"
-                          className="w-full px-5 py-4 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-xs font-bold outline-none border-2 border-transparent focus:border-teal-500 transition-all" />
-                        <p className="text-[8px] text-slate-400 mt-2 font-medium">Template para generar la búsqueda. Usa {'{{variable}}'}</p>
+                          className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl text-xs font-semibold outline-none border-2 border-transparent focus:border-teal-500 transition-all text-slate-900 dark:text-white"
+                        />
+                        <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                          {['{{message}}', '{{nombre}}'].map((token) => (
+                            <button
+                              key={token}
+                              type="button"
+                              onClick={() => updateNodeData({ queryTemplate: `${selectedNode.data.queryTemplate || ''}${selectedNode.data.queryTemplate ? ' ' : ''}${token}` })}
+                              className="px-2 py-0.5 rounded-md bg-teal-500/10 text-teal-700 dark:text-teal-300 text-[10px] font-bold hover:bg-teal-500/20 transition-colors"
+                            >
+                              + {token}
+                            </button>
+                          ))}
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-2 gap-4">
                         <div>
-                          <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4 block">Top K</label>
-                          <input type="number" min="1" max="20"
+                          <div className="flex justify-between items-center mb-1.5">
+                            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Top K</label>
+                            <span className="text-xs font-bold text-teal-600 dark:text-teal-400">{selectedNode.data.topK ?? 3}</span>
+                          </div>
+                          <input
+                            type="range"
+                            min="1"
+                            max="15"
+                            step="1"
                             value={selectedNode.data.topK ?? 3}
                             onChange={(e) => updateNodeData({ topK: parseInt(e.target.value) || 3 })}
-                            className="w-full px-5 py-4 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-xs font-bold outline-none border-2 border-transparent focus:border-teal-500 transition-all" />
+                            className="w-full accent-teal-500"
+                          />
                         </div>
                         <div>
-                          <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4 block">Similitud Mínima</label>
-                          <input type="number" min="0" max="1" step="0.05"
+                          <div className="flex justify-between items-center mb-1.5">
+                            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Similitud</label>
+                            <span className="text-xs font-bold text-teal-600 dark:text-teal-400">{Math.round((selectedNode.data.minSimilarity ?? 0.7) * 100)}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min="0.3"
+                            max="0.95"
+                            step="0.05"
                             value={selectedNode.data.minSimilarity ?? 0.7}
                             onChange={(e) => updateNodeData({ minSimilarity: parseFloat(e.target.value) || 0.7 })}
-                            className="w-full px-5 py-4 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-xs font-bold outline-none border-2 border-transparent focus:border-teal-500 transition-all" />
+                            className="w-full accent-teal-500"
+                          />
                         </div>
+                      </div>
+
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60 space-y-2">
+                        <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Variables que genera este nodo</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {['{{rag_context}}', '{{rag_sources}}', '{{rag_query}}'].map(v => (
+                            <span key={v} className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                              {v}
+                            </span>
+                          ))}
+                        </div>
+                        <p className="text-[10px] text-slate-400">Úsalas en el siguiente nodo de Respuesta IA (LLM) o Mensaje de Texto.</p>
+                      </div>
+
+                      {/* Probador RAG en vivo */}
+                      <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+                        <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest block">Probar consulta RAG en vivo</label>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={ragTestQuery}
+                            onChange={(e) => setRagTestQuery(e.target.value)}
+                            placeholder="Escribe una pregunta de prueba..."
+                            className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-800/70 rounded-xl text-xs outline-none border border-slate-200 dark:border-slate-700 focus:border-teal-500"
+                          />
+                          <button
+                            type="button"
+                            disabled={ragTesting || !selectedNode.data.knowledgeBaseId || !ragTestQuery.trim()}
+                            onClick={async () => {
+                              setRagTesting(true);
+                              setRagTestError(null);
+                              setRagTestResult(null);
+                              try {
+                                const res = await ragQuery({
+                                  knowledgeBaseId: selectedNode.data.knowledgeBaseId,
+                                  query: ragTestQuery.trim(),
+                                  topK: selectedNode.data.topK ?? 3,
+                                  minSimilarity: selectedNode.data.minSimilarity ?? 0.7,
+                                });
+                                setRagTestResult({
+                                  sources: Array.isArray(res?.sources) ? res.sources : [],
+                                  context: res?.context || '',
+                                });
+                              } catch (err: any) {
+                                setRagTestError(err?.response?.data?.error || err?.message || 'Error consultando el módulo RAG');
+                              } finally {
+                                setRagTesting(false);
+                              }
+                            }}
+                            className="px-3.5 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold hover:bg-teal-700 disabled:opacity-40 transition-colors shrink-0"
+                          >
+                            {ragTesting ? 'Buscando...' : 'Probar'}
+                          </button>
+                        </div>
+
+                        {ragTestError && (
+                          <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-500">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                            <span>{ragTestError}</span>
+                          </div>
+                        )}
+
+                        {ragTestResult && (
+                          <div className="space-y-2 max-h-48 overflow-y-auto custom-scrollbar pr-1">
+                            {ragTestResult.sources.length === 0 ? (
+                              <p className="text-[11px] text-amber-600 dark:text-amber-400">Sin fragmentos con similitud suficiente. Prueba bajar el umbral.</p>
+                            ) : (
+                              ragTestResult.sources.map((src: any, idx: number) => (
+                                <div key={idx} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 text-[11px] space-y-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-bold text-slate-700 dark:text-slate-200 truncate flex items-center gap-1">
+                                      <CheckCircle2 className="w-3 h-3 text-teal-500 shrink-0" />
+                                      {src?.document?.title || src?.title || `Fuente ${idx + 1}`}
+                                    </span>
+                                    <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400 shrink-0">
+                                      {Math.round((src?.similarity || 0) * 100)}%
+                                    </span>
+                                  </div>
+                                  <p className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-3">{src?.chunk?.content || src?.content}</p>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}

@@ -464,7 +464,6 @@ export const CreateReminderModal = ({ open, onClose, onCreated }: CreateReminder
       open={open}
       onClose={onClose}
       size="full"
-      className="!max-h-[85vh]"
       title="Nuevo Recordatorio"
       subtitle="Carga contactos, personaliza el mensaje y prográma el envío automático"
       icon={<Clock className="w-5 h-5 text-accent-500" />}
@@ -791,7 +790,7 @@ export const CreateReminderModal = ({ open, onClose, onCreated }: CreateReminder
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div>
               <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1">
                 <Smartphone className="w-3 h-3" /> Conexión WhatsApp
@@ -1045,7 +1044,7 @@ export const CreateReminderModal = ({ open, onClose, onCreated }: CreateReminder
       {/* STEP 3: Schedule */}
       {step === 3 && parsed && (
         <div className="space-y-5">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
             {scheduleOptions.map((opt) => {
               const Icon = opt.icon;
               const isActive = scheduleType === opt.value;
@@ -1067,7 +1066,7 @@ export const CreateReminderModal = ({ open, onClose, onCreated }: CreateReminder
           </div>
 
           {scheduleType === 'once' && (
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               <div>
                 <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Fecha</label>
                 <input
@@ -1169,7 +1168,7 @@ export const CreateReminderModal = ({ open, onClose, onCreated }: CreateReminder
           </div>
 
           {/* Resumen en cards compactas */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="px-4 py-3 bg-slate-50 dark:bg-white/[0.02] rounded-xl border border-slate-100 dark:border-slate-800">
               <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-1">Nombre</p>
               <p className="text-sm font-bold text-slate-800 dark:text-slate-200 truncate">{name}</p>

@@ -304,12 +304,12 @@ export const Organizations = ({ embedded = false }: { embedded?: boolean }) => {
 
         {/* Modal Reusable Structure */}
         {(isModalOpen || editingOrg) && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-in fade-in duration-300">
-            <div className="bg-white dark:bg-[#0f1115] w-full max-w-md rounded-[2rem] border border-slate-200 dark:border-white/5 shadow-2xl overflow-hidden relative">
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/40 backdrop-blur-md animate-in fade-in duration-300">
+            <div className="bg-white dark:bg-[#0f1115] w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-2xl sm:rounded-[2rem] border border-slate-200 dark:border-white/5 shadow-2xl relative">
               {/* Background decoration */}
-              <div className="absolute top-0 right-0 w-32 h-32 bg-accent-500/5 blur-3xl rounded-full -mr-16 -mt-16" />
+              <div className="absolute top-0 right-0 w-32 h-32 bg-accent-500/5 blur-3xl rounded-full -mr-16 -mt-16 pointer-events-none" />
 
-              <div className="p-8 relative z-10">
+              <div className="p-5 sm:p-8 relative z-10">
                 <div className="flex items-center gap-4 mb-8">
                   <div className="p-3 bg-accent-500/10 rounded-2xl text-accent-500 shadow-lg shadow-accent-500/10">
                     <Building2 className="w-6 h-6" />
