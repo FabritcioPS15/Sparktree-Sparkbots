@@ -57,6 +57,7 @@ export const FlowSimulator: React.FC<FlowSimulatorProps> = ({ nodes, edges, matc
   const [inputValue, setInputValue] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [waitingForCaptureNodeId, setWaitingForCaptureNodeId] = useState<string | null>(null);
+  const [waitingForHandoffNodeId, setWaitingForHandoffNodeId] = useState<string | null>(null);
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
   const [capturedVars, setCapturedVars] = useState<Record<string, string>>({});
   const [flowStarted, setFlowStarted] = useState(false);
@@ -213,17 +214,18 @@ export const FlowSimulator: React.FC<FlowSimulatorProps> = ({ nodes, edges, matc
         }, 1500);
 
       } else if (node.type === 'handoff') {
-        const msg = node.data.message || 'Un agente humano atenderá tu caso pronto.';
-        addMessage({ text: msg, sender: 'bot', type: 'handoff', timestamp: ts });
-        setTimeout(() => {
-          addMessage({
-            text: '🔔 Agente humano notificado. La automatización se ha pausado.',
-            sender: 'system',
-            type: 'handoff',
-            timestamp: now(),
-          });
-          setActiveNodeId(null);
-        }, 900);
+        addMessage({
+          text: node.data.message || node.data.bodyText || '¿Te gustaría hablar con un asesor humano?',
+          sender: 'bot',
+          type: 'interactive',
+          timestamp: ts,
+          buttons: [
+            { id: 'handoff_accept', title: node.data.acceptLabel || '✅ Sí, asesor', text: node.data.acceptLabel || '✅ Sí, asesor' },
+            { id: 'handoff_decline', title: node.data.declineLabel || '❌ No, gracias', text: node.data.declineLabel || '❌ No, gracias' },
+          ],
+        });
+        setWaitingForHandoffNodeId(nodeId);
+        setActiveNodeId(nodeId);
 
       } else if (node.type === 'knowledge_retrieval') {
         const kbId = node.data.knowledgeBaseId || '';
@@ -342,11 +344,39 @@ export const FlowSimulator: React.FC<FlowSimulatorProps> = ({ nodes, edges, matc
     setInputValue('');
     setIsTyping(false);
     setWaitingForCaptureNodeId(null);
+    setWaitingForHandoffNodeId(null);
     setActiveNodeId(null);
     setCapturedVars({});
     setFlowStarted(false);
     setDelayCountdown(null);
     inputRef.current?.focus();
+  };
+
+  const resolveHandoff = (accepted: boolean) => {
+    const hid = waitingForHandoffNodeId;
+    if (!hid) return;
+    setWaitingForHandoffNodeId(null);
+    const handoffNode = nodes.find(n => n.id === hid);
+
+    if (accepted) {
+      const acceptedMsg = handoffNode?.data?.acceptedMessage || 'Perfecto. En breve un asesor humano te atenderá.';
+      setTimeout(() => {
+        addMessage({ text: acceptedMsg, sender: 'bot', type: 'text', timestamp: now() });
+        addMessage({
+          text: '🔔 Agente humano notificado. La automatización se ha pausado.',
+          sender: 'system',
+          type: 'handoff',
+          timestamp: now(),
+        });
+        setActiveNodeId(null);
+      }, 600);
+    } else {
+      const declineEdge = edges.find((e: any) => e.source === hid && e.sourceHandle === 'handoff_decline');
+      setTimeout(() => {
+        if (declineEdge?.target) executeNode(declineEdge.target);
+        else setActiveNodeId(null);
+      }, 600);
+    }
   };
 
   const handleSendText = (text: string) => {
@@ -374,6 +404,25 @@ export const FlowSimulator: React.FC<FlowSimulatorProps> = ({ nodes, edges, matc
           else setActiveNodeId(null);
         }
       }, 400);
+      return;
+    }
+
+    if (waitingForHandoffNodeId) {
+      const t = text.toLowerCase().trim();
+      const isYes = /^(s[ií]|si|yes|ok|okay|dale|claro|agente|humano|asesor|1)$/.test(t);
+      const isNo = /^(no|nop|nope|después|luego|2)$/.test(t);
+      if (isYes) resolveHandoff(true);
+      else if (isNo) resolveHandoff(false);
+      else {
+        setTimeout(() => {
+          addMessage({
+            text: '🤔 No entendí. Usa los botones para continuar.',
+            sender: 'system',
+            type: 'text',
+            timestamp: now(),
+          });
+        }, 300);
+      }
       return;
     }
 
@@ -409,6 +458,12 @@ export const FlowSimulator: React.FC<FlowSimulatorProps> = ({ nodes, edges, matc
   const handleButtonClick = (button: any) => {
     const ts = now();
     addMessage({ text: button.title || button.text, sender: 'user', type: 'text', timestamp: ts } as any);
+
+    if (waitingForHandoffNodeId && (button.id === 'handoff_accept' || button.id === 'handoff_decline')) {
+      resolveHandoff(button.id === 'handoff_accept');
+      return;
+    }
+
     const edge = edges.find(e => e.sourceHandle === button.id);
     if (edge?.target) setTimeout(() => executeNode(edge.target), 700);
   };
@@ -576,14 +631,14 @@ export const FlowSimulator: React.FC<FlowSimulatorProps> = ({ nodes, edges, matc
           </div>
 
           {/* Capture / Mode hint strip */}
-          {(waitingForCaptureNodeId || !flowStarted) && (
-            <div className={`px-3 py-1 shrink-0 border-t ${waitingForCaptureNodeId
+          {(waitingForCaptureNodeId || waitingForHandoffNodeId || !flowStarted) && (
+            <div className={`px-3 py-1 shrink-0 border-t ${waitingForCaptureNodeId || waitingForHandoffNodeId
                 ? 'bg-amber-500/10 border-amber-500/20'
                 : 'bg-[#182229]/80 border-white/5'
               }`}>
-              <p className={`text-[8px] font-black uppercase tracking-wider ${waitingForCaptureNodeId ? 'text-amber-400' : 'text-white/25'
+              <p className={`text-[8px] font-black uppercase tracking-wider ${waitingForCaptureNodeId || waitingForHandoffNodeId ? 'text-amber-400' : 'text-white/25'
                 } flex items-center gap-1.5`}>
-                {waitingForCaptureNodeId
+                {waitingForCaptureNodeId || waitingForHandoffNodeId
                   ? <><span className="w-1.5 h-1.5 bg-amber-400 rounded-full animate-pulse" /> Esperando respuesta...</>
                   : matchingStrategy === 'strict'
                     ? '⚡ Modo estricto: escribe la palabra clave exacta'

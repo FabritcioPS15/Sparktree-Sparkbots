@@ -3,6 +3,7 @@ import { supabase } from '../../../../core/config/supabase';
 import axios from 'axios';
 import { executeRAGNode } from '../../../../automation/nodes/knowledge/rag.node';
 import { normalizeMessageType } from '../../../../shared/utils/messageType';
+import { notificationService } from '../../../notifications/notification.service';
 
 const PHONE_VAR_KEYWORDS = ['telefono', 'phone', 'celular'];
 
@@ -107,12 +108,13 @@ export async function handleIncomingMessage(
     }
   };
 
-  // Limpia el bot_state de confirmación cuando el usuario responde por botón
-  // (nativo/número) al nodo confirmation. Evita que el siguiente texto libre se
-  // siga interpretando como respuesta sí/no de una confirmación ya completada.
+  // Limpia el bot_state de confirmación/oferta de handoff cuando el usuario
+  // responde por botón (nativo/número) a esos nodos. Evita que el siguiente
+  // texto libre se siga interpretando como respuesta de una pregunta ya
+  // completada.
   const clearConfirmationState = async () => {
     const state = (contactData as any)?.bot_state || '';
-    if (state.startsWith('confirmation_')) {
+    if (state.startsWith('confirmation_') || state.startsWith('handoff_offer_')) {
       await supabase
         .from('contacts')
         .update({ bot_state: null })
@@ -386,20 +388,13 @@ export async function handleIncomingMessage(
           console.error('Webhook node failed:', error);
         }
       } else if (node.type === 'handoff') {
-        // Enviar mensaje de despedida/transferencia configurado en el nodo.
-        const handoffMsg = node.data?.message || 'Te conecto con un asesor humano, en un momento te atiende.';
-        try {
-          const res = await waService.sendTextMessage(senderPhone, handoffMsg, { jid: contactJid });
-          await saveOutgoingMessage('text', handoffMsg, res);
-        } catch (error) {
-          console.error(`[Flow Engine] ERROR sending handoff message:`, error);
-        }
-        await supabase
-          .from('contacts')
-          .update({ bot_state: 'handoff' })
-          .eq('id', organizationConfig.contactId)
-          .eq('organization_id', organizationConfig.organizationId);
-        break; // Pause bot
+        // Nodo de transferencia a humano: en lugar de pausar directamente, se
+        // envía una oferta con botones ("¿Deseas hablar con un asesor?"). El bot
+        // queda en estado handoff_offer_<nodeId> hasta que el cliente acepte
+        // (bot_state='handoff' + notificación interna) o rechace (sigue el flujo).
+        const history = await getFlowHistory();
+        await sendHandoffOffer(flow, node, history);
+        break; // Wait for user response
       } else if (node.type === 'delay') {
         const waitTime = (node.data?.delaySeconds || 3) * 1000;
         await new Promise(resolve => setTimeout(resolve, waitTime));
@@ -464,6 +459,126 @@ export async function handleIncomingMessage(
         currentNodeId = null;
       }
     }
+  };
+
+  // ── HANDOFF (agente humano) ──────────────────────────────────────────────
+  // El nodo envía una oferta con dos botones: aceptar deriva a un humano
+  // (bot_state='handoff' + notificación interna al equipo) y rechazar continúa
+  // el flujo por el edge 'handoff_decline' o vuelve al menú anterior.
+
+  const getHandoffButtons = (node: any) => {
+    const acceptLabel = node.data?.acceptLabel || '✅ Sí, asesor';
+    const declineLabel = node.data?.declineLabel || '❌ No, gracias';
+    return [
+      { id: 'handoff_accept', title: acceptLabel, text: acceptLabel },
+      { id: 'handoff_decline', title: declineLabel, text: declineLabel },
+    ];
+  };
+
+  const sendHandoffOffer = async (flow: any, node: any, history?: string[]) => {
+    const offerText = node.data?.message || node.data?.bodyText || '¿Te gustaría hablar con uno de nuestros asesores humanos?';
+    const buttons = getHandoffButtons(node);
+    const knownHistory = history || await getFlowHistory();
+
+    await supabase
+      .from('contacts')
+      .update({ bot_state: `handoff_offer_${node.id}` })
+      .eq('id', organizationConfig.contactId)
+      .eq('organization_id', organizationConfig.organizationId);
+
+    try {
+      console.log(`[Flow Engine] Sending handoff offer to ${senderPhone}`);
+      const res = await waService.sendButtonMessage(
+        senderPhone,
+        offerText,
+        buttons,
+        { jid: contactJid, showBackButton: knownHistory.length > 0, backButtonLabel: '↩ Volver' }
+      );
+      console.log(`[Flow Engine] Handoff offer sent. Button mapping:`, res.buttonMapping);
+
+      await saveOutgoingMessage('text', {
+        buttonMapping: res?.buttonMapping,
+        bodyText: offerText,
+        isNumericButtons: !!res?.isNumericButtons,
+        buttons: buttons.map((b) => ({ id: b.id, text: b.title })),
+      }, res);
+    } catch (error) {
+      console.error(`[Flow Engine] ERROR sending handoff offer:`, error);
+    }
+    await pushFlowHistory(node.id, knownHistory);
+  };
+
+  const acceptHandoff = async (flow: any, node: any) => {
+    const acceptedMsg = node.data?.acceptedMessage || 'Perfecto. En breve un asesor humano te atenderá.';
+    try {
+      const res = await waService.sendTextMessage(senderPhone, acceptedMsg, { jid: contactJid });
+      await saveOutgoingMessage('text', acceptedMsg, res);
+    } catch (error) {
+      console.error(`[Flow Engine] ERROR sending handoff accepted message:`, error);
+    }
+
+    await supabase
+      .from('contacts')
+      .update({ bot_state: 'handoff' })
+      .eq('id', organizationConfig.contactId)
+      .eq('organization_id', organizationConfig.organizationId);
+
+    // Notificación interna: solo si el nodo no la desactiva explícitamente.
+    if (node.data?.notifyAgents !== false && organizationConfig.organizationId) {
+      try {
+        const contactName = (contactData as any)?.profile_name || (contactData as any)?.phone_number || senderPhone;
+        await notificationService.publish(organizationConfig.organizationId, 'system', {
+          category: 'handoff',
+          severity: 'warning',
+          title: 'Solicitud de agente humano',
+          message: `${contactName} solicitó hablar con un asesor humano${flow?.name ? ` (flujo "${flow.name}")` : ''}.`,
+          action: organizationConfig.conversationId
+            ? { label: 'Ver conversación', path: `/conversations/${organizationConfig.conversationId}` }
+            : { label: 'Ver conversaciones', path: '/conversations' },
+          audience: { permissions: ['conversations.respond'] },
+          scope: 'user',
+        });
+        console.log(`[Flow Engine] Handoff notification published for contact ${organizationConfig.contactId}`);
+      } catch (error) {
+        console.error('[Flow Engine] ERROR publishing handoff notification:', error);
+      }
+    }
+  };
+
+  const declineHandoff = async (flow: any, nodeId: string) => {
+    await supabase
+      .from('contacts')
+      .update({ bot_state: null })
+      .eq('id', organizationConfig.contactId)
+      .eq('organization_id', organizationConfig.organizationId);
+
+    const declineEdge = (flow?.edges || []).find(
+      (e: any) => e.source === nodeId && e.sourceHandle === 'handoff_decline'
+    );
+    if (declineEdge?.target) {
+      await executeNode(flow, declineEdge.target);
+    } else {
+      await goBack(flow);
+    }
+  };
+
+  // Resuelve una respuesta (botón o texto) a una oferta de handoff.
+  // Retorna true si el mensaje fue consumido por el estado handoff_offer_.
+  const handleHandoffOfferResponse = async (flow: any, accepted: boolean): Promise<boolean> => {
+    const state = String((contactData as any)?.bot_state || '');
+    if (!state.startsWith('handoff_offer_')) return false;
+    const nodeId = state.replace('handoff_offer_', '');
+    const node = (flow?.nodes || []).find((n: any) => n.id === nodeId);
+    if (!node) {
+      await supabase.from('contacts').update({ bot_state: null }).eq('id', organizationConfig.contactId);
+      return true;
+    }
+    if (accepted) {
+      await acceptHandoff(flow, node);
+    } else {
+      await declineHandoff(flow, nodeId);
+    }
+    return true;
   };
 
   // Resuelve el flow activo paralelizando las consultas de flujo.
@@ -649,6 +764,43 @@ export async function handleIncomingMessage(
       }
     }
 
+    // ── HANDOFF: responder a la oferta de agente humano por texto libre ──────
+    // Acepta "sí"/"no" (y equivalentes) igual que el nodo de confirmación.
+    // Si la respuesta no es clara, se re-envía la oferta con botones.
+    if (contact?.bot_state?.startsWith('handoff_offer_')) {
+      const nodeId = contact.bot_state.replace('handoff_offer_', '');
+      const node = flow.nodes.find((n: any) => n.id === nodeId);
+
+      if (node) {
+        const trimmed = textBody.trim();
+        const trimmedLower = trimmed.toLowerCase();
+        const isYes = /^(s[ií]|si|yes|ok|okay|dale|claro|agente|humano|asesor)$/.test(trimmedLower) || trimmed === '1';
+        const isNo = /^(no|nop|nope|después|luego|2)$/.test(trimmedLower) || trimmed === '2';
+
+        if (isYes || isNo) {
+          console.log(`[Bot Engine] Handoff offer "${isYes ? 'aceptada' : 'rechazada'}" from ${senderPhone}`);
+          if (isYes) {
+            await acceptHandoff(flow, node);
+          } else {
+            await declineHandoff(flow, nodeId);
+          }
+          return;
+        }
+
+        // Reintento: reenviar la oferta con botones.
+        const history = await getFlowHistory();
+        await sendHandoffOffer(flow, node, history);
+        return;
+      }
+
+      // Estado huérfano (el nodo ya no existe en el flujo): limpiarlo.
+      await supabase
+        .from('contacts')
+        .update({ bot_state: null })
+        .eq('id', organizationConfig.contactId)
+        .eq('organization_id', organizationConfig.organizationId);
+    }
+
     // ── CONFIRMACIÓN: responder por texto libre "sí"/"no" ───────────────────
     // Cuando el bot espera confirmación (bot_state confirmation_<nodeId>), se
     // acepta texto libre equivalente a sí/no (además del botón rápido). Si la
@@ -756,6 +908,13 @@ export async function handleIncomingMessage(
               console.log(`[Flow Engine] "Volver" detected, going back in history`);
               await goBack(flow);
               return;
+            }
+
+            // Botones de la oferta de handoff (agente humano).
+            if ((buttonId === 'handoff_accept' || buttonId === 'handoff_decline') &&
+              String(contact?.bot_state || '').startsWith('handoff_offer_')) {
+              console.log(`[Bot Engine] Handoff offer button "${buttonId}" received`);
+              if (await handleHandoffOfferResponse(flow, buttonId === 'handoff_accept')) return;
             }
 
             if (flow && flow.edges) {
@@ -879,6 +1038,13 @@ export async function handleIncomingMessage(
       console.log(`[Flow Engine] "Volver" detected (interactive), going back in history`);
       await goBack(flow);
       return;
+    }
+
+    // Botones de la oferta de handoff (agente humano) - Cloud API nativo.
+    if (flow && (buttonId === 'handoff_accept' || buttonId === 'handoff_decline') &&
+      String((contactData as any)?.bot_state || '').startsWith('handoff_offer_')) {
+      console.log(`[Bot Engine] Handoff offer button "${buttonId}" received (interactive)`);
+      if (await handleHandoffOfferResponse(flow, buttonId === 'handoff_accept')) return;
     }
 
     if (flow && flow.edges) {

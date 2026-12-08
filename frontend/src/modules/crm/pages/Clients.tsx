@@ -6,7 +6,9 @@ import { Loader } from '../../../components/ui/Loader';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 import { Mail } from 'lucide-react';
-import { getContacts, deleteUser, deleteUsersBulk, createCrmClient, updateCrmClient, getSystemUsers, assignAgentToConversation, getLeads } from '../../../services/api';
+import { getContacts, deleteUser, deleteUsersBulk, createCrmClient, updateCrmClient, getSystemUsers, assignAgentToConversation, getLeads, getCrmClients, createCrmDeal, getConversations } from '../../../services/api';
+import { ClientConversationModal } from '../components/ClientConversationModal';
+import { addLocalDeal } from '../utils/localDeals';
 import { formatPhoneNumber } from '../../../utils/phone';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
@@ -25,6 +27,20 @@ import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles'
 import { Tooltip } from '../../../components/ui/Tooltip';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { getPortalContainer } from '../../../utils/themePortal';
+
+// Extrae el teléfono real de un contacto (el phone_number puede venir truncado).
+const getUserPhone = (user: any): string => {
+  let phone = user?.phone_number;
+  if (!phone || phone.length > 15) {
+    const attrs = user?.custom_attributes;
+    if (attrs) {
+      phone = attrs.real_phone_number || attrs.whatsapp_jid || attrs.whatsapp_number || attrs.phone || attrs.phoneNumber;
+    }
+  }
+  return phone || user?.phone_number || '';
+};
+
+const last9Digits = (value?: string) => (value || '').replace(/\D/g, '').slice(-9);
 
 type SortField = 'phoneNumber' | 'firstInteraction' | 'lastInteraction' | 'totalMessages' | 'attendedBy' | 'usageTime';
 type SortOrder = 'asc' | 'desc';
@@ -172,6 +188,10 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
   const [selectedAgentForAssign, setSelectedAgentForAssign] = useState('');
   const [assigningAgent, setAssigningAgent] = useState(false);
 
+  // Popup de chat del cliente (vista previa + agregar al pipeline)
+  const [chatPopupUser, setChatPopupUser] = useState<any>(null);
+  const [allConversations, setAllConversations] = useState<any[]>([]);
+
   const itemsPerPage = 8;
 
   useEffect(() => {
@@ -196,6 +216,10 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
     getLeads()
       .then(data => setPotentialLeads(Array.isArray(data) ? data : []))
       .catch(err => console.error('Failed to fetch potential leads', err));
+
+    getConversations()
+      .then(data => setAllConversations(Array.isArray(data) ? data : []))
+      .catch(err => console.error('Failed to fetch conversations:', err));
   };
 
   const fetchAgents = () => {
@@ -294,6 +318,66 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
       });
     } finally {
       setAssigningAgent(false);
+    }
+  };
+
+  // Conversaciones reales del contacto (getConversations expone contactId.id).
+  const convsForUser = (user: any): any[] => {
+    if (!user) return [];
+    const matched = allConversations.filter((conv: any) => {
+      const cid = conv?.contactId?.id || conv?.contactId?._id || conv?.contact_id;
+      return cid === user.id;
+    });
+    if (matched.length > 0) return matched;
+    // Fallback: el contacto tiene conversation_id pero la lista no cargó
+    if (user.conversation_id) {
+      return [{
+        id: user.conversation_id,
+        channel: detectChannel(user) || 'whatsapp',
+        lastMessageAt: user.last_active_at || user.created_at,
+        contactId: { id: user.id, phoneNumber: getUserPhone(user), name: user.profile_name },
+      }];
+    }
+    return [];
+  };
+
+  // Abre el popup de chat del cliente en lugar de navegar directo
+  const viewUserChat = (user: any) => setChatPopupUser(user);
+
+  // Crea un deal en el pipeline para el cliente del popup.
+  // Si el contacto no existe como crm_client, lo da de alta primero.
+  const handleAddUserToPipeline = async (dealData: { name: string; value: number; stage: string; probability: number }) => {
+    const user = chatPopupUser;
+    if (!user) throw new Error('No hay cliente seleccionado');
+    const phone = getUserPhone(user);
+    const name = user.profile_name || 'Sin nombre';
+
+    let clientId = '';
+    const key = last9Digits(phone);
+    if (key) {
+      try {
+        const crmClients = await getCrmClients();
+        const list = Array.isArray(crmClients) ? crmClients : (crmClients as any)?.clients || [];
+        const existing = list.find((c: any) => last9Digits(c.phone) === key);
+        if (existing?.id) clientId = existing.id;
+      } catch { /* si falla la búsqueda, se crea uno nuevo */ }
+    }
+    if (!clientId) {
+      const created = await createCrmClient({ name, phone, source: 'whatsapp' });
+      clientId = created?.id || '';
+    }
+    if (!clientId) throw new Error('No se pudo registrar el cliente en el CRM');
+
+    try {
+      await createCrmDeal({ ...dealData, client_id: clientId });
+      addNotification({ type: 'success', title: 'Deal creado', message: `"${dealData.name}" fue agregado al pipeline.` });
+    } catch {
+      addLocalDeal({
+        ...dealData,
+        client_id: clientId,
+        crm_clients: { name, phone },
+      });
+      addNotification({ type: 'warning', title: 'Guardado local', message: 'El servidor no respondió; el deal quedó guardado en este navegador.' });
     }
   };
 
@@ -509,12 +593,11 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  const conversationId = user.conversation_id || user.id;
-                  navigate(`/conversations?conversationId=${conversationId}`);
+                  viewUserChat(user);
                 }}
                 className="text-xs text-accent-500 flex items-center gap-1 mt-1 font-medium hover:text-accent-600 transition-colors"
               >
-                <MessageSquare className="w-3 h-3" /> Ir al chat
+                <MessageSquare className="w-3 h-3" /> Ver chat
               </button>
             </div>
           </div>
@@ -719,10 +802,7 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
           {
             label: 'Ver Chat',
             icon: <Eye className="w-3.5 h-3.5" />,
-            onClick: () => {
-              const conversationId = user.conversation_id || user.id;
-              navigate(`/conversations?conversationId=${conversationId}`);
-            }
+            onClick: () => viewUserChat(user),
           },
         ]} />
       )
@@ -843,18 +923,14 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
                   label: 'Ver Chat',
                   onClick: (e) => {
                     e.stopPropagation();
-                    const conversationId = user.conversation_id || user.id;
-                    navigate(`/conversations?conversationId=${conversationId}`);
+                    viewUserChat(user);
                   },
                   tooltip: 'Ver Chat'
                 },
                 {
                   element: (
                     <ClientActionsDropdown
-                      onViewChat={() => {
-                        const conversationId = user.conversation_id || user.id;
-                        navigate(`/conversations?conversationId=${conversationId}`);
-                      }}
+                      onViewChat={() => viewUserChat(user)}
                       onAssignAgent={() => {
                         setSelectedAgentForAssign(user.assigned_to || user.assigned_agent?.id || '');
                         setAssignModalUser(user);
@@ -1012,6 +1088,17 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
           />
         </TableCard>
         )}
+
+        <ClientConversationModal
+          open={!!chatPopupUser}
+          onClose={() => setChatPopupUser(null)}
+          client={chatPopupUser ? {
+            name: chatPopupUser.profile_name || 'Sin nombre',
+            phone: getUserPhone(chatPopupUser),
+          } : null}
+          conversations={convsForUser(chatPopupUser)}
+          onAddToPipeline={handleAddUserToPipeline}
+        />
       </PageBody>
 
       <ConfirmDialog

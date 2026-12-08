@@ -77,7 +77,7 @@ async function getDealsWithClients(orgId: string, includeCompany = false) {
   if (clientIds.length > 0) {
     const { data, error: clientsError } = await supabase
       .from('crm_clients')
-      .select(includeCompany ? 'id, name, email, company' : 'id, name, email')
+      .select(includeCompany ? 'id, name, email, company, phone' : 'id, name, email, phone')
       .eq('organization_id', orgId)
       .in('id', clientIds);
 

@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
-import { Kanban, Plus, DollarSign, Edit, Trash2, Building2, Goal, Columns3, Rows3, List, Clock } from 'lucide-react';
+import { Kanban, Plus, DollarSign, Edit, Trash2, Building2, Goal, Columns3, Rows3, List, Clock, MessageCircle } from 'lucide-react';
 import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { DataTable } from '../../../components/ui/DataTable';
 import { LIST_CELL, LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import dayjs from 'dayjs';
-import { getCrmPipeline, createCrmDeal, updateCrmDeal, deleteCrmDeal, getCrmClients } from '../../../services/api';
+import { getCrmPipeline, createCrmDeal, updateCrmDeal, deleteCrmDeal, getCrmClients, getContacts, createCrmClient, getConversations } from '../../../services/api';
+import { ClientConversationModal } from '../components/ClientConversationModal';
+import { getLocalDeals, addLocalDeal, updateLocalDeal, removeLocalDeal, isLocalDealId } from '../utils/localDeals';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
@@ -20,7 +22,12 @@ type PipelineView = 'horizontal' | 'vertical' | 'all';
 export const Pipeline = () => {
   const [pipeline, setPipeline] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
+  const [conversations, setConversations] = useState<any[]>([]);
+  const [contacts, setContacts] = useState<any[]>([]);
+  const [chatTarget, setChatTarget] = useState<{ client: any; clientId: string; conversations: any[] } | null>(null);
   const [viewMode, setViewMode] = useState<PipelineView>('horizontal');
+  const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
+  const [dragOverStageId, setDragOverStageId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingDeal, setEditingDeal] = useState<any>(null);
@@ -42,12 +49,16 @@ export const Pipeline = () => {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [pipelineData, clientsData] = await Promise.all([
+      const [pipelineData, clientsData, conversationsData, contactsData] = await Promise.all([
         getCrmPipeline(),
-        getCrmClients()
+        getCrmClients(),
+        getConversations().catch(() => []),
+        getContacts().catch(() => [])
       ]);
-      setPipeline(pipelineData);
+      setPipeline(mergeLocalDeals(pipelineData));
       setClients(clientsData);
+      setConversations(Array.isArray(conversationsData) ? conversationsData : []);
+      setContacts(Array.isArray(contactsData) ? contactsData : []);
     } catch (error) {
       console.error('Error fetching pipeline data:', error);
     } finally {
@@ -55,15 +66,52 @@ export const Pipeline = () => {
     }
   };
 
+  // Deals guardados en localStorage (fallback cuando el backend falla)
+  // se inyectan en las etapas del pipeline para seguir visibles.
+  const mergeLocalDeals = (pipelineData: any[]) => {
+    const localDeals = getLocalDeals();
+    if (localDeals.length === 0) return pipelineData || [];
+    return (pipelineData || []).map((stage: any) => ({
+      ...stage,
+      deals: [
+        ...(stage.deals || []),
+        ...localDeals.filter((d) => d.stage === stage.id || d.stage === stage.name),
+      ],
+    }));
+  };
+
+  // Snapshot del cliente para que el deal local muestre nombre/teléfono.
+  const resolveClientSnapshot = (clientId: string) => {
+    const crm = clients.find((c: any) => c.id === clientId);
+    if (crm) return { name: crm.name, company: crm.company, phone: crm.phone };
+    const contact = contacts.find((c: any) => c.id === clientId);
+    if (contact) return { name: contactName(contact), company: '', phone: contactPhone(contact) };
+    return null;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      if (editingDeal) {
-        await updateCrmDeal(editingDeal.id, formData);
-        addNotification({ type: 'success', title: 'Deal actualizado', message: `"${formData.name}" fue actualizado correctamente.` });
+      const clientId = await resolveDealClientId(formData.client_id).catch(() => '');
+      const payload = { ...formData, client_id: clientId };
+      if (editingDeal?._local || isLocalDealId(editingDeal?.id)) {
+        updateLocalDeal(editingDeal.id, payload);
+        addNotification({ type: 'success', title: 'Deal actualizado', message: `"${formData.name}" fue actualizado (guardado local).` });
+      } else if (editingDeal) {
+        try {
+          await updateCrmDeal(editingDeal.id, payload);
+          addNotification({ type: 'success', title: 'Deal actualizado', message: `"${formData.name}" fue actualizado correctamente.` });
+        } catch {
+          addNotification({ type: 'warning', title: 'Sin conexión', message: 'El servidor no respondió; el deal en el servidor no fue modificado.' });
+        }
       } else {
-        await createCrmDeal(formData);
-        addNotification({ type: 'success', title: 'Deal creado', message: `"${formData.name}" fue agregado al pipeline.` });
+        try {
+          await createCrmDeal(payload);
+          addNotification({ type: 'success', title: 'Deal creado', message: `"${formData.name}" fue agregado al pipeline.` });
+        } catch {
+          addLocalDeal({ ...payload, crm_clients: resolveClientSnapshot(clientId) });
+          addNotification({ type: 'warning', title: 'Guardado local', message: 'El servidor no respondió; el deal quedó guardado en este navegador.' });
+        }
       }
       setShowModal(false);
       setEditingDeal(null);
@@ -78,7 +126,7 @@ export const Pipeline = () => {
   const handleEdit = (deal: any) => {
     setEditingDeal(deal);
     setFormData({
-      client_id: deal.client_id,
+      client_id: deal.client_id ? `crm:${deal.client_id}` : '',
       name: deal.name,
       value: deal.value,
       stage: deal.stage,
@@ -92,7 +140,11 @@ export const Pipeline = () => {
   const handleDelete = async (id: string) => {
     if (confirm('¿Estás seguro de eliminar este deal?')) {
       try {
-        await deleteCrmDeal(id);
+        if (isLocalDealId(id)) {
+          removeLocalDeal(id);
+        } else {
+          await deleteCrmDeal(id);
+        }
         fetchData();
       } catch (error) {
         console.error('Error deleting deal:', error);
@@ -101,15 +153,142 @@ export const Pipeline = () => {
   };
 
   const handleMoveDeal = async (dealId: string, newStage: string) => {
+    const dealIdStr = String(dealId);
+    // Actualización optimista: mover la tarjeta al instante sin recargar todo
+    setPipeline((prev) => {
+      let moved: any = null;
+      const cleaned = prev.map((s: any) => ({
+        ...s,
+        deals: (s.deals || []).filter((d: any) => {
+          if (String(d.id) === dealIdStr) {
+            moved = { ...d, stage: newStage };
+            return false;
+          }
+          return true;
+        }),
+      }));
+      return cleaned.map((s: any) =>
+        s.id === newStage && moved ? { ...s, deals: [...(s.deals || []), moved] } : s
+      );
+    });
+
     try {
-      await updateCrmDeal(dealId, { stage: newStage });
-      fetchData();
+      if (isLocalDealId(dealId)) {
+        updateLocalDeal(dealId, { stage: newStage });
+      } else {
+        await updateCrmDeal(dealId, { stage: newStage });
+      }
     } catch (error) {
       console.error('Error moving deal:', error);
+      fetchData(); // resincroniza con el servidor si el cambio fue rechazado
     }
   };
 
   const stageOptions = pipeline.map((stage) => ({ value: stage.id, label: stage.name }));
+
+  const digitsOnly = (value?: string) => (value || '').replace(/\D/g, '');
+  const phonesMatch = (a?: string, b?: string) => {
+    const da = digitsOnly(a);
+    const db = digitsOnly(b);
+    if (!da || !db) return false;
+    if (da === db) return true;
+    return da.slice(-9) === db.slice(-9);
+  };
+
+  // getConversations() devuelve formato normalizado: contactId.phoneNumber y channel.
+  const getConversationPhone = (conv: any) =>
+    conv?.contactId?.phoneNumber ||
+    conv?.contactId?.phone_number ||
+    (Array.isArray(conv?.contacts) ? conv.contacts[0]?.phone_number : conv?.contacts?.phone_number) ||
+    conv?.contact?.phone_number ||
+    conv?.contact?.phone ||
+    '';
+
+  const findClientConversations = (client: any) => {
+    if (!client?.phone) return [];
+    return conversations.filter((conv) => phonesMatch(getConversationPhone(conv), client.phone));
+  };
+
+  const openClientChat = (deal: any) => {
+    const client = clients.find((c) => c.id === deal.client_id) || deal.crm_clients || null;
+    if (!client) return;
+    const matched = findClientConversations(client);
+    setChatTarget({ client, clientId: deal.client_id || '', conversations: matched });
+  };
+
+  const handleAddDealFromChat = async (dealData: { name: string; value: number; stage: string; probability: number }) => {
+    if (!chatTarget?.clientId) throw new Error('El deal no tiene cliente asociado');
+    try {
+      await createCrmDeal({ ...dealData, client_id: chatTarget.clientId });
+      addNotification({ type: 'success', title: 'Deal creado', message: `"${dealData.name}" fue agregado al pipeline.` });
+    } catch {
+      addLocalDeal({
+        ...dealData,
+        client_id: chatTarget.clientId,
+        crm_clients: chatTarget.client
+          ? { name: chatTarget.client.name, company: chatTarget.client.company, phone: chatTarget.client.phone }
+          : null,
+      });
+      addNotification({ type: 'warning', title: 'Guardado local', message: 'El servidor no respondió; el deal quedó guardado en este navegador.' });
+    }
+    fetchData();
+  };
+
+  // ── Lista unificada de clientes para el formulario de deal ──────────────
+  // Combina crm_clients (CRM manual) con los contactos reales (WhatsApp, etc.).
+  // Los contactos usan el prefijo "contact:" y se convierten a crm_client al guardar.
+  const contactPhone = (contact: any) =>
+    contact?.phone_number ||
+    contact?.custom_attributes?.real_phone_number ||
+    contact?.custom_attributes?.phone ||
+    contact?.phone ||
+    '';
+
+  const contactName = (contact: any) =>
+    contact?.profile_name || contact?.name || contact?.custom_attributes?.name || 'Sin nombre';
+
+  const last9 = (value?: string) => digitsOnly(value).slice(-9);
+
+  const crmClientLast9 = new Set(
+    clients.map((c: any) => last9(c.phone)).filter(Boolean)
+  );
+
+  const seenContactPhones = new Set<string>();
+  const contactOptions = contacts
+    .map((contact: any) => ({ contact, name: contactName(contact), phone: contactPhone(contact) }))
+    .filter(({ phone }) => {
+      const key = last9(phone);
+      if (!key || crmClientLast9.has(key) || seenContactPhones.has(key)) return false;
+      seenContactPhones.add(key);
+      return true;
+    });
+
+  const clientOptions = [
+    ...clients.map((client: any) => ({
+      value: `crm:${client.id}`,
+      label: `${client.name}${client.company ? ` (${client.company})` : ''}`,
+    })),
+    ...contactOptions.map(({ contact, name, phone }) => ({
+      value: `contact:${contact.id}`,
+      label: `${name} · ${phone} (Contacto)`,
+    })),
+  ];
+
+  // Resuelve el client_id del formulario: si es un contacto, lo da de alta como
+  // crm_client primero (el deal solo puede referenciar crm_clients).
+  const resolveDealClientId = async (rawClientId: string): Promise<string> => {
+    if (rawClientId.startsWith('contact:')) {
+      const contact = contacts.find((c: any) => c.id === rawClientId.slice(8));
+      if (!contact) return '';
+      const created = await createCrmClient({
+        name: contactName(contact),
+        phone: contactPhone(contact),
+        source: 'whatsapp',
+      });
+      return created?.id || '';
+    }
+    return rawClientId.startsWith('crm:') ? rawClientId.slice(4) : rawClientId;
+  };
   const allDeals = pipeline.flatMap((stage) =>
     (stage.deals || []).map((deal: any) => ({
       ...deal,
@@ -124,17 +303,79 @@ export const Pipeline = () => {
   const formatCurrency = (value: any) => `S/. ${Number(value || 0).toLocaleString('es-PE')}`;
   const formatDate = (value?: string) => value ? new Date(value).toLocaleDateString('es-ES') : 'Sin fecha';
 
+  // ── Drag & drop de deals entre etapas ──────────────────────────────────
+  const handleDealDragStart = (dealId: string) => (e: React.DragEvent) => {
+    setDraggedDealId(dealId);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', dealId);
+  };
+
+  const handleDealDragEnd = () => {
+    setDraggedDealId(null);
+    setDragOverStageId(null);
+  };
+
+  const stageDropProps = (stage: any) => ({
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      setDragOverStageId(stage.id);
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+        setDragOverStageId((prev) => (prev === stage.id ? null : prev));
+      }
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      const dealId = e.dataTransfer.getData('text/plain') || draggedDealId;
+      setDraggedDealId(null);
+      setDragOverStageId(null);
+      if (!dealId) return;
+      const deal = allDeals.find((d: any) => d.id === dealId);
+      if (deal && deal.stage !== stage.id) {
+        handleMoveDeal(dealId, stage.id);
+      }
+    },
+  });
+
+  const stageDropClass = (stage: any) =>
+    dragOverStageId === stage.id ? 'ring-2 ring-accent-500/60 border-accent-500/60' : '';
+
   const renderDealCard = (deal: any) => (
     <div
       key={deal.id}
-      className="bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700 hover:shadow-md transition-shadow"
+      draggable
+      onDragStart={handleDealDragStart(deal.id)}
+      onDragEnd={handleDealDragEnd}
+      className={`bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700 hover:shadow-md transition-shadow cursor-grab active:cursor-grabbing select-none ${
+        draggedDealId === deal.id ? 'opacity-50' : ''
+      }`}
     >
       <div className="flex items-start justify-between gap-2 mb-2">
-        <h4 className={LIST_PRIMARY}>{deal.name}</h4>
-        <KebabMenu actions={[
-          { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => handleEdit(deal) },
-          { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal.id), variant: 'danger' },
-        ]} />
+        <h4 className={`${LIST_PRIMARY} flex items-center gap-1.5`}>
+          {deal.name}
+          {deal._local && (
+            <span className="text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">Local</span>
+          )}
+        </h4>
+        <div className="flex items-center gap-1 shrink-0">
+          {deal.client_id && (
+            <button
+              type="button"
+              onClick={() => openClientChat(deal)}
+              title="Ver conversación del cliente"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-accent-600 dark:hover:text-accent-400 hover:bg-accent-500/10 transition-colors"
+            >
+              <MessageCircle className="w-4 h-4" />
+            </button>
+          )}
+          <KebabMenu actions={[
+            { label: 'Conversación', icon: <MessageCircle className="w-3.5 h-3.5" />, onClick: () => openClientChat(deal), disabled: !deal.client_id },
+            { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => handleEdit(deal) },
+            { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal.id), variant: 'danger' },
+          ]} />
+        </div>
       </div>
 
       {deal.crm_clients && (
@@ -231,6 +472,7 @@ export const Pipeline = () => {
       className: 'w-12',
       render: (_: any, deal: any) => (
         <KebabMenu actions={[
+          { label: 'Conversación', icon: <MessageCircle className="w-3.5 h-3.5" />, onClick: () => openClientChat(deal), disabled: !deal.client_id },
           { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => handleEdit(deal) },
           { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal.id), variant: 'danger' },
         ]} />
@@ -319,7 +561,11 @@ export const Pipeline = () => {
               const deals = stage.deals || [];
               const stageTotal = deals.reduce((sum: number, deal: any) => sum + Number(deal.value || 0), 0);
               return (
-                <div key={stage.id} className="w-[19rem] flex-shrink-0 rounded-2xl border border-slate-200 bg-slate-100/70 p-4 dark:border-slate-700 dark:bg-slate-800/60 sm:w-80">
+                <div
+                  key={stage.id}
+                  {...stageDropProps(stage)}
+                  className={`w-[19rem] flex-shrink-0 rounded-2xl border border-slate-200 bg-slate-100/70 p-4 transition-shadow dark:border-slate-700 dark:bg-slate-800/60 sm:w-80 ${stageDropClass(stage)}`}
+                >
                   <div className="mb-4 flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-2">
                       <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: stage.color }} />
@@ -355,7 +601,11 @@ export const Pipeline = () => {
               const deals = stage.deals || [];
               const stageTotal = deals.reduce((sum: number, deal: any) => sum + Number(deal.value || 0), 0);
               return (
-                <section key={stage.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100/70 dark:border-slate-700 dark:bg-slate-800/60">
+                <section
+                  key={stage.id}
+                  {...stageDropProps(stage)}
+                  className={`overflow-hidden rounded-2xl border border-slate-200 bg-slate-100/70 transition-shadow dark:border-slate-700 dark:bg-slate-800/60 ${stageDropClass(stage)}`}
+                >
                   <div className="flex flex-col gap-3 border-b border-slate-200 p-4 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex min-w-0 items-center gap-3">
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-xs font-black text-slate-500 shadow-sm dark:bg-slate-700 dark:text-slate-300">
@@ -414,7 +664,8 @@ export const Pipeline = () => {
                 value={formData.client_id}
                 onChange={(v) => setFormData({ ...formData, client_id: v })}
                 placeholder="Seleccionar cliente"
-                options={clients.map(client => ({ value: client.id, label: `${client.name}${client.company ? ` (${client.company})` : ''}` }))}
+                options={clientOptions}
+                searchable
               />
             </div>
             <div>
@@ -458,6 +709,14 @@ export const Pipeline = () => {
             </div>
           </form>
         </Modal>
+
+        <ClientConversationModal
+          open={!!chatTarget}
+          onClose={() => setChatTarget(null)}
+          client={chatTarget?.client || null}
+          conversations={chatTarget?.conversations || []}
+          onAddToPipeline={chatTarget?.clientId ? handleAddDealFromChat : undefined}
+        />
       </PageBody>
     </PageContainer>
   );

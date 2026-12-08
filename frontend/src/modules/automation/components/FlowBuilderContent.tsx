@@ -1614,18 +1614,70 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                           <HiMiniUserPlus className="w-8 h-8" />
                         </div>
                         <h4 className="text-xs font-black uppercase tracking-tight text-accent-900 dark:text-accent-400 mb-2">Pase a Humano</h4>
-                        <p className="text-[10px] font-medium text-accent-600/70 leading-relaxed uppercase">Cuando el flujo llegue a este punto, el bot se pausará y un agente humano podrá tomar la conversación.</p>
+                        <p className="text-[10px] font-medium text-accent-600/70 leading-relaxed uppercase">El bot preguntará al cliente si desea hablar con un asesor. Si acepta, se pausará y se notificará al equipo; si rechaza, el flujo continuará.</p>
                       </div>
 
                       <div>
-                        <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4 block">Mensaje de Despedida</label>
+                        <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4 block">Pregunta / Mensaje</label>
                         <textarea
                           value={selectedNode.data.message || ''}
                           onChange={(e) => updateNodeData({ message: e.target.value })}
-                          placeholder="Ej: Te pondré en contacto con un agente especializado para ayudarte..."
-                          className="w-full p-5 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-sm outline-none border-2 border-transparent focus:border-accent-500 transition-all min-h-[120px]"
+                          placeholder="Ej: ¿Te gustaría hablar con uno de nuestros asesores humanos?"
+                          className="w-full p-5 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-sm outline-none border-2 border-transparent focus:border-accent-500 transition-all min-h-[100px]"
                         />
                       </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 block">Botón Aceptar</label>
+                          <input
+                            type="text"
+                            value={selectedNode.data.acceptLabel || ''}
+                            onChange={(e) => updateNodeData({ acceptLabel: e.target.value })}
+                            placeholder="✅ Sí, asesor"
+                            className="w-full px-4 py-3.5 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-xs font-bold outline-none border-2 border-transparent focus:border-emerald-500 transition-all"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 block">Botón Rechazar</label>
+                          <input
+                            type="text"
+                            value={selectedNode.data.declineLabel || ''}
+                            onChange={(e) => updateNodeData({ declineLabel: e.target.value })}
+                            placeholder="❌ No, gracias"
+                            className="w-full px-4 py-3.5 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-xs font-bold outline-none border-2 border-transparent focus:border-rose-500 transition-all"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 block">Mensaje al Aceptar</label>
+                        <input
+                          type="text"
+                          value={selectedNode.data.acceptedMessage || ''}
+                          onChange={(e) => updateNodeData({ acceptedMessage: e.target.value })}
+                          placeholder="Perfecto. En breve un asesor humano te atenderá."
+                          className="w-full px-4 py-3.5 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-xs font-bold outline-none border-2 border-transparent focus:border-accent-500 transition-all"
+                        />
+                        <p className="mt-2 text-[9px] font-bold text-slate-400 uppercase tracking-wide">Conecta el handle <span className="text-rose-500">"No, gracias"</span> a otro nodo para definir qué pasa si el cliente no quiere asesor.</p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => updateNodeData({ notifyAgents: !(selectedNode.data.notifyAgents !== false) })}
+                        className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-sm border-2 transition-all ${selectedNode.data.notifyAgents !== false
+                          ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/10'
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50'
+                          }`}
+                      >
+                        <div className="text-left">
+                          <p className="text-[11px] font-black uppercase tracking-wide text-slate-700 dark:text-slate-200">Notificar al equipo</p>
+                          <p className="text-[9px] font-medium text-slate-400 mt-0.5">Enviar notificación interna cuando un cliente pida asesor</p>
+                        </div>
+                        <div className={`w-10 h-5 rounded-full relative transition-colors shrink-0 ${selectedNode.data.notifyAgents !== false ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'}`}>
+                          <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${selectedNode.data.notifyAgents !== false ? 'left-[22px]' : 'left-0.5'}`} />
+                        </div>
+                      </button>
                     </div>
                   )}
 
