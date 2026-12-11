@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Brain, Check, X, Eye, EyeOff, Trash2, RefreshCw, AlertTriangle, Settings2, Server, Sparkles, Bot } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { SiAnthropic } from 'react-icons/si';
@@ -9,6 +9,9 @@ import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
 import { cn } from '../../../utils/cn';
 import { Dropdown } from '../../../components/ui/Dropdown';
+import { getAIProviders, saveAIProvider, deleteAIProvider, testAIProvider } from '../../../services/api';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { Can } from '../../../components/auth/Can';
 
 type LLMProvider = 'openai' | 'anthropic' | 'llama' | 'local';
 
@@ -83,14 +86,9 @@ const providerMeta: Record<LLMProvider, {
   },
 };
 
-const LS_KEY = 'sparkbot_ai_providers';
-
-const loadSaved = (): Record<string, ProviderState> => {
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch { return {}; }
-};
+// Limpieza única: versiones anteriores guardaban las API keys en localStorage.
+// Las credenciales ahora viven cifradas en el backend; purgamos la copia local.
+try { localStorage.removeItem('sparkbot_ai_providers'); } catch {}
 
 const defaultModelFor = (p: LLMProvider) =>
   p === 'openai' ? 'gpt-4o' : p === 'anthropic' ? 'claude-3-sonnet' : p === 'local' ? 'llama3.3' : 'llama-3.3-70b';
@@ -111,56 +109,85 @@ const initialProvider = (provider: LLMProvider): ProviderState => ({
 });
 
 export const AIProviderSettings = () => {
-  const saved = loadSaved();
-
   const [providers, setProviders] = useState<Record<string, ProviderState>>(() => ({
-    openai: saved.openai || initialProvider('openai'),
-    anthropic: saved.anthropic || initialProvider('anthropic'),
-    llama: saved.llama || initialProvider('llama'),
-    local: saved.local || initialProvider('local'),
+    openai: initialProvider('openai'),
+    anthropic: initialProvider('anthropic'),
+    llama: initialProvider('llama'),
+    local: initialProvider('local'),
   }));
   const [editing, setEditing] = useState<LLMProvider | null>(null);
   const [showKey, setShowKey] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState<LLMProvider | null>(null);
   const [globalError, setGlobalError] = useState('');
+  const { can } = usePermissions();
+  const canConfigure = can('ai.configure');
 
-  const persist = (updated: Record<string, ProviderState>) => {
-    try {
-      const clean: Record<string, any> = {};
-      for (const [k, v] of Object.entries(updated)) {
-        clean[k] = { ...v };
-      }
-      localStorage.setItem(LS_KEY, JSON.stringify(clean));
-    } catch {}
-  };
+  useEffect(() => {
+    let mounted = true;
+    getAIProviders()
+      .then((data) => {
+        if (!mounted) return;
+        const list = Array.isArray(data) ? data : [];
+        setProviders(prev => {
+          const next = { ...prev };
+          for (const p of list) {
+            const key = p.provider as LLMProvider;
+            if (!(key in next)) continue;
+            next[key] = {
+              ...next[key],
+              apiKey: p.apiKey || '',
+              defaultModel: p.model || next[key].defaultModel,
+              baseUrl: p.baseUrl || next[key].baseUrl,
+              configured: !!p.configured,
+            };
+          }
+          return next;
+        });
+      })
+      .catch(() => { if (mounted) setGlobalError('No se pudieron cargar los proveedores de IA configurados.'); });
+    return () => { mounted = false; };
+  }, []);
 
   const updateProvider = (provider: LLMProvider, patch: Partial<ProviderState>) => {
-    setProviders(prev => {
-      const next = { ...prev, [provider]: { ...prev[provider], ...patch } };
-      return next;
-    });
+    setProviders(prev => ({
+      ...prev,
+      [provider]: { ...prev[provider], ...patch },
+    }));
   };
 
   const handleSave = async (provider: LLMProvider) => {
     setSaving(provider);
     setGlobalError('');
     const p = providers[provider];
-    if (provider !== 'local' && !p.apiKey.trim()) {
-      setGlobalError(`La API Key de ${providerMeta[provider].name} es requerida.`);
-      setSaving(null);
-      return;
-    }
     if (!p.baseUrl.trim()) {
       setGlobalError(`La Base URL de ${providerMeta[provider].name} es requerida.`);
       setSaving(null);
       return;
     }
+    // El backend exige apiKey en cada upsert; para 'local' se envía un marcador
+    // ya que los servidores locales (Ollama, LM Studio) no usan credenciales.
+    const apiKey = provider === 'local' ? (p.apiKey.trim() || 'local') : p.apiKey.trim();
+    if (!apiKey) {
+      setGlobalError(`La API Key de ${providerMeta[provider].name} es requerida.`);
+      setSaving(null);
+      return;
+    }
+    // El backend devuelve la key enmascarada; si el valor cargado es la máscara
+    // y el usuario no escribió una nueva, no podemos re-enviarla como real.
+    const looksMasked = p.apiKey.includes('...') && p.apiKey.length < 20;
+    if (provider !== 'local' && looksMasked) {
+      setGlobalError(`Ingresa la API Key completa de ${providerMeta[provider].name} para actualizar la configuración.`);
+      setSaving(null);
+      return;
+    }
     try {
-      // TODO: reemplazar con llamada real a POST /api/ai/providers
-      // await registerAIProvider(user?.tenantId, provider, { provider, apiKey: p.apiKey, defaultModel: p.defaultModel, baseUrl: p.baseUrl, organizationId: p.organizationId });
-      await new Promise(r => setTimeout(r, 600));
-      updateProvider(provider, { configured: true, testResult: 'idle', testMessage: '' });
-      persist({ ...providers, [provider]: { ...providers[provider], configured: true } });
+      const res = await saveAIProvider({
+        provider,
+        apiKey,
+        model: p.defaultModel,
+        baseUrl: p.baseUrl.trim() || undefined,
+      });
+      updateProvider(provider, { configured: true, apiKey: res?.apiKey || '', testResult: 'idle', testMessage: '' });
       setEditing(null);
     } catch (err) {
       setGlobalError(`Error al guardar configuración de ${providerMeta[provider].name}.`);
@@ -172,14 +199,8 @@ export const AIProviderSettings = () => {
     setSaving(provider);
     setGlobalError('');
     try {
-      // TODO: reemplazar con llamada real a DELETE /api/ai/providers/:tenantId/:provider
-      // await removeAIProvider(user?.tenantId, provider);
-      await new Promise(r => setTimeout(r, 300));
-      setProviders(prev => {
-        const next = { ...prev, [provider]: initialProvider(provider) };
-        persist(next);
-        return next;
-      });
+      await deleteAIProvider(provider);
+      updateProvider(provider, initialProvider(provider));
       setEditing(null);
     } catch (err) {
       setGlobalError(`Error al eliminar configuración de ${providerMeta[provider].name}.`);
@@ -190,12 +211,18 @@ export const AIProviderSettings = () => {
   const handleTest = async (provider: LLMProvider) => {
     updateProvider(provider, { testing: true, testResult: 'idle', testMessage: '' });
     try {
-      // TODO: reemplazar con llamada real a POST /api/ai/providers/:tenantId/:provider/test
-      // await testAIProvider(user?.tenantId, provider);
-      await new Promise(r => setTimeout(r, 1500));
-      updateProvider(provider, { testing: false, testResult: 'success', testMessage: 'Conexión exitosa. Modelo responde correctamente.' });
-    } catch (err) {
-      updateProvider(provider, { testing: false, testResult: 'error', testMessage: 'Error de conexión. Verifica la API Key e intenta de nuevo.' });
+      const res = await testAIProvider(provider);
+      updateProvider(provider, {
+        testing: false,
+        testResult: res?.success === false ? 'error' : 'success',
+        testMessage: res?.message || (res?.success === false ? 'La prueba de conexión falló.' : 'Conexión exitosa. Modelo responde correctamente.'),
+      });
+    } catch (err: any) {
+      updateProvider(provider, {
+        testing: false,
+        testResult: 'error',
+        testMessage: err?.response?.data?.error || 'Error de conexión. Verifica la API Key e intenta de nuevo.',
+      });
     }
   };
 
@@ -273,7 +300,7 @@ export const AIProviderSettings = () => {
                         )}
                       </div>
                     </div>
-                    {prov.configured && !isEditing && (
+                    {prov.configured && !isEditing && canConfigure && (
                       <button onClick={() => setEditing(key)}
                         className="p-2 bg-white/20 hover:bg-white/30 rounded-lg transition-colors">
                         <Settings2 className="w-4 h-4 text-white" />
@@ -293,7 +320,7 @@ export const AIProviderSettings = () => {
                           <div className="p-3 bg-slate-50 dark:bg-slate-800/30 rounded-xl border border-slate-100 dark:border-slate-700/30">
                             <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">{isLocal ? 'Servidor' : 'API Key'}</p>
                             <p className="text-sm font-bold text-slate-900 dark:text-white font-mono truncate">
-                              {isLocal ? (prov.baseUrl || 'localhost') : `${'•'.repeat(20)}${prov.apiKey.slice(-4)}`}
+                              {isLocal ? (prov.baseUrl || 'localhost') : (prov.apiKey || '••••••••••••••••••••')}
                             </p>
                           </div>
                         </div>
@@ -304,10 +331,12 @@ export const AIProviderSettings = () => {
                             {prov.testing ? <Loader size="xs" /> : <RefreshCw className="w-3 h-3" />}
                             Probar Conexión
                           </button>
-                          <button onClick={() => handleRemove(key)} disabled={saving === key}
-                            className="h-9 px-4 flex items-center justify-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 rounded-xl font-black text-[9px] uppercase tracking-widest transition-all disabled:opacity-50">
-                            <Trash2 className="w-3 h-3" />
-                          </button>
+                          <Can permission="ai.configure">
+                            <button onClick={() => handleRemove(key)} disabled={saving === key}
+                              className="h-9 px-4 flex items-center justify-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 rounded-xl font-black text-[9px] uppercase tracking-widest transition-all disabled:opacity-50">
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </Can>
                         </div>
 
                         {prov.testResult !== 'idle' && (
@@ -322,8 +351,8 @@ export const AIProviderSettings = () => {
                       </>
                     )}
 
-                    {/* Edit / Not configured form */}
-                    {(!prov.configured || isEditing) && (
+                    {/* Edit / Not configured form (requiere ai.configure) */}
+                    {canConfigure && (!prov.configured || isEditing) && (
                       <>
                         <div>
                           <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
@@ -411,6 +440,12 @@ export const AIProviderSettings = () => {
                           )}
                         </div>
                       </>
+                    )}
+
+                    {!canConfigure && !prov.configured && (
+                      <p className="text-[11px] text-slate-400">
+                        Este proveedor no está configurado. Solicita a un administrador que lo configure.
+                      </p>
                     )}
                   </div>
                 </div>

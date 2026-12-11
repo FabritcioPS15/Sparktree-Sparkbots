@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Plus, Search, Trash2,
   Upload, Link, FileText, Database,
@@ -9,6 +10,9 @@ import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { getKnowledgeBases, createKnowledgeBase, deleteKnowledgeBase, getKnowledgeDocuments, addDocument, deleteDocument, ragQuery } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
+import { Can } from '../../../components/auth/Can';
 
 interface KnowledgeBase {
   id: string;
@@ -32,15 +36,26 @@ interface Document {
 
 export const KnowledgeBases = () => {
   const { addNotification } = useNotifications();
-  const [bases, setBases] = useState<KnowledgeBase[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
+  const basesQuery = useQuery({
+    queryKey: queryKeys.knowledge.bases(organizationId),
+    queryFn: () => getKnowledgeBases(),
+  });
+  const bases = basesQuery.data || [];
+  const loading = basesQuery.isLoading;
   const [searchTerm, setSearchTerm] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [selectedBase, setSelectedBase] = useState<KnowledgeBase | null>(null);
-  const [documents, setDocuments] = useState<Document[]>([]);
-  const [docsLoading, setDocsLoading] = useState(false);
+  const docsQuery = useQuery({
+    queryKey: queryKeys.knowledge.documents(organizationId, selectedBase?.id || ''),
+    queryFn: () => getKnowledgeDocuments(selectedBase!.id),
+    enabled: !!selectedBase,
+  });
+  const documents = docsQuery.data || [];
+  const docsLoading = docsQuery.isLoading;
   const [showAddDoc, setShowAddDoc] = useState(false);
   const [docTitle, setDocTitle] = useState('');
   const [docContent, setDocContent] = useState('');
@@ -52,27 +67,32 @@ export const KnowledgeBases = () => {
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [deleteDocTarget, setDeleteDocTarget] = useState<string | null>(null);
 
-  useEffect(() => {
-    loadBases();
-  }, []);
+  const invalidateBases = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.knowledge.bases(organizationId) });
+  const invalidateDocs = (baseId?: string) =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.knowledge.documents(organizationId, baseId || selectedBase?.id || '') });
 
-  const loadBases = async () => {
-    setLoading(true);
-    try {
-      const data = await getKnowledgeBases();
-      setBases(data);
-    } catch (err) {
-      console.error('Error loading knowledge bases:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const createMutation = useMutation({
+    mutationFn: (data: { name: string; description?: string }) => createKnowledgeBase(data),
+    onSuccess: invalidateBases,
+  });
+  const deleteBaseMutation = useMutation({
+    mutationFn: (id: string) => deleteKnowledgeBase(id),
+    onSuccess: invalidateBases,
+  });
+  const addDocMutation = useMutation({
+    mutationFn: ({ baseId, data }: { baseId: string; data: any }) => addDocument(baseId, data),
+    onSuccess: (_d, { baseId }) => invalidateDocs(baseId),
+  });
+  const deleteDocMutation = useMutation({
+    mutationFn: ({ baseId, docId }: { baseId: string; docId: string }) => deleteDocument(baseId, docId),
+    onSuccess: (_d, { baseId }) => invalidateDocs(baseId),
+  });
 
   const handleCreate = async () => {
     if (!newName.trim()) return;
     try {
-      const kb = await createKnowledgeBase({ name: newName, description: newDesc });
-      setBases(prev => [...prev, kb]);
+      await createMutation.mutateAsync({ name: newName, description: newDesc });
       setShowCreate(false);
       setNewName('');
       setNewDesc('');
@@ -85,8 +105,7 @@ export const KnowledgeBases = () => {
   const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await deleteKnowledgeBase(deleteTarget);
-      setBases(prev => prev.filter(b => b.id !== deleteTarget));
+      await deleteBaseMutation.mutateAsync(deleteTarget);
       if (selectedBase?.id === deleteTarget) setSelectedBase(null);
       addNotification?.({ type: 'success', title: 'Base eliminada', message: 'La base se eliminó correctamente.' });
     } catch (err) {
@@ -96,19 +115,9 @@ export const KnowledgeBases = () => {
     }
   };
 
-  const selectBase = async (base: KnowledgeBase) => {
+  const selectBase = (base: KnowledgeBase) => {
     setSelectedBase(base);
-    setDocsLoading(true);
-    setDocuments([]);
     setRagResult(null);
-    try {
-      const docs = await getKnowledgeDocuments(base.id);
-      setDocuments(docs);
-    } catch (err) {
-      console.error('Error loading documents:', err);
-    } finally {
-      setDocsLoading(false);
-    }
   };
 
   const handleAddDocument = async () => {
@@ -117,16 +126,15 @@ export const KnowledgeBases = () => {
     if (docTab === 'url' && !docUrl.trim()) return;
     try {
       if (docTab === 'text') {
-        await addDocument(selectedBase.id, { title: docTitle, content: docContent, type: 'text' });
+        await addDocMutation.mutateAsync({ baseId: selectedBase.id, data: { title: docTitle, content: docContent, type: 'text' } });
       } else {
-        await addDocument(selectedBase.id, { title: docUrl, url: docUrl, type: 'url' });
+        await addDocMutation.mutateAsync({ baseId: selectedBase.id, data: { title: docUrl, url: docUrl, type: 'url' } });
       }
       setShowAddDoc(false);
       setDocTitle('');
       setDocContent('');
       setDocUrl('');
       addNotification?.({ type: 'success', title: 'Documento agregado', message: 'El documento se agregó correctamente.' });
-      selectBase(selectedBase);
     } catch (err) {
       addNotification?.({ type: 'error', title: 'Error al agregar documento', message: 'No se pudo agregar el documento.' });
     }
@@ -135,10 +143,8 @@ export const KnowledgeBases = () => {
   const handleDeleteDoc = async () => {
     if (!selectedBase || !deleteDocTarget) return;
     try {
-      await deleteDocument(selectedBase.id, deleteDocTarget);
-      setDocuments(prev => prev.filter(d => d.id !== deleteDocTarget));
+      await deleteDocMutation.mutateAsync({ baseId: selectedBase.id, docId: deleteDocTarget });
       addNotification?.({ type: 'success', title: 'Documento eliminado', message: 'El documento se eliminó correctamente.' });
-      selectBase(selectedBase);
     } catch (err) {
       addNotification?.({ type: 'error', title: 'Error al eliminar documento', message: 'No se pudo eliminar el documento.' });
     } finally {
@@ -179,10 +185,12 @@ export const KnowledgeBases = () => {
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">RAG</p>
               </div>
             </div>
-            <button onClick={() => setShowCreate(true)}
-              className="p-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:bg-slate-800 dark:hover:bg-slate-100 transition-all">
-              <Plus className="w-4 h-4" />
-            </button>
+            <Can permission="knowledge.manage">
+              <button onClick={() => setShowCreate(true)}
+                className="p-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:bg-slate-800 dark:hover:bg-slate-100 transition-all">
+                <Plus className="w-4 h-4" />
+              </button>
+            </Can>
           </div>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -216,10 +224,12 @@ export const KnowledgeBases = () => {
                     <p className={`${LIST_SECONDARY} mt-1 line-clamp-2`}>{base.description}</p>
                   )}
                 </div>
-                <button onClick={e => { e.stopPropagation(); setDeleteTarget(base.id); }}
-                  className="p-1.5 text-slate-300 hover:text-red-500 transition-colors shrink-0 ml-2">
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                <Can permission="knowledge.manage">
+                  <button onClick={e => { e.stopPropagation(); setDeleteTarget(base.id); }}
+                    className="p-1.5 text-slate-300 hover:text-red-500 transition-colors shrink-0 ml-2">
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </Can>
               </div>
               <div className="flex items-center gap-3 mt-3 text-[9px] text-slate-400 font-bold uppercase tracking-wider">
                 <span>{base.documentCount || 0} docs</span>
@@ -244,11 +254,13 @@ export const KnowledgeBases = () => {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <button onClick={() => setShowAddDoc(true)}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-800 dark:hover:bg-slate-100 transition-all">
-                  <Plus className="w-3.5 h-3.5" />
-                  Agregar Documento
-                </button>
+                <Can permission="knowledge.manage">
+                  <button onClick={() => setShowAddDoc(true)}
+                    className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-800 dark:hover:bg-slate-100 transition-all">
+                    <Plus className="w-3.5 h-3.5" />
+                    Agregar Documento
+                  </button>
+                </Can>
               </div>
             </div>
 
@@ -264,10 +276,12 @@ export const KnowledgeBases = () => {
                     <div className="text-center py-8 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">
                       <FileText className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
                       <p className="text-sm font-bold text-slate-400">Sin documentos</p>
-                      <button onClick={() => setShowAddDoc(true)}
-                        className="mt-2 text-[10px] font-black uppercase tracking-widest text-teal-500 hover:text-teal-600">
-                        Agregar documento
-                      </button>
+                      <Can permission="knowledge.manage">
+                        <button onClick={() => setShowAddDoc(true)}
+                          className="mt-2 text-[10px] font-black uppercase tracking-widest text-teal-500 hover:text-teal-600">
+                          Agregar documento
+                        </button>
+                      </Can>
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -294,10 +308,12 @@ export const KnowledgeBases = () => {
                               </div>
                             </div>
                           </div>
-                          <button onClick={() => setDeleteDocTarget(doc.id)}
-                            className="p-1.5 text-slate-300 hover:text-red-500 transition-colors shrink-0">
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          <Can permission="knowledge.manage">
+                            <button onClick={() => setDeleteDocTarget(doc.id)}
+                              className="p-1.5 text-slate-300 hover:text-red-500 transition-colors shrink-0">
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </Can>
                         </div>
                       ))}
                     </div>

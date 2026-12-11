@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Activity, RefreshCw, ListFilter, PlusCircle, Pencil, Trash2, LogIn, UserPlus, UserMinus, ArrowRightLeft, Bot, Download, MoreHorizontal } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
@@ -76,46 +77,44 @@ const formatTimestamp = (ts: string) => {
 };
 
 export const AuditLogs = ({ embedded = false }: { embedded?: boolean }) => {
-  const [logs, setLogs] = useState<AuditLog[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterAction, setFilterAction] = useState('all');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
 
-  const fetchLogs = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await getAuditLogs({
-        search: searchTerm || undefined,
-        action: filterAction,
-        page: currentPage,
-        pageSize,
-      });
-      const items = Array.isArray(data?.logs) ? data.logs : [];
-      setTotal(data?.total ?? items.length);
-      setLogs(items.map((l: any) => ({
-        id: l.id || '',
-        user: l.user_email || 'system',
-        action: l.action || 'OTHER',
-        resource: l.resource_type ? `${l.resource_type}${l.resource_id ? ' · ' + l.resource_id.substring(0, 8) : ''}` : '-',
-        details: l.details || '-',
-        timestamp: formatTimestamp(l.created_at),
-        ip: l.ip || '-',
-      })));
-    } catch (err) {
-      setLogs([]);
-      setTotal(0);
-    } finally {
-      setLoading(false);
-    }
-  }, [searchTerm, filterAction, currentPage]);
+  const { data, isLoading: loading, isFetching, refetch } = useQuery({
+    queryKey: ['audit-logs', searchTerm, filterAction, currentPage],
+    queryFn: async () => {
+      try {
+        const data = await getAuditLogs({
+          search: searchTerm || undefined,
+          action: filterAction,
+          page: currentPage,
+          pageSize,
+        });
+        const items = Array.isArray(data?.logs) ? data.logs : [];
+        return {
+          total: data?.total ?? items.length,
+          logs: items.map((l: any) => ({
+            id: l.id || '',
+            user: l.user_email || 'system',
+            action: l.action || 'OTHER',
+            resource: l.resource_type ? `${l.resource_type}${l.resource_id ? ' · ' + l.resource_id.substring(0, 8) : ''}` : '-',
+            details: l.details || '-',
+            timestamp: formatTimestamp(l.created_at),
+            ip: l.ip || '-',
+          })),
+        };
+      } catch (err) {
+        return { total: 0, logs: [] as AuditLog[] };
+      }
+    },
+  });
 
-  useEffect(() => {
-    fetchLogs();
-  }, [fetchLogs]);
+  const logs = data?.logs ?? [];
+  const total = data?.total ?? 0;
+  const fetchLogs = () => refetch();
 
   const columns = [
     { key: 'timestamp', header: 'Fecha/Hora' },
@@ -168,7 +167,7 @@ export const AuditLogs = ({ embedded = false }: { embedded?: boolean }) => {
                 className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
                 title="Actualizar"
               >
-                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} />
               </button>
             </div>
           </div>

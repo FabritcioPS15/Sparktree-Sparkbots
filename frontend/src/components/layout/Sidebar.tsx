@@ -19,11 +19,14 @@ import {
 import { SiDialogflow } from 'react-icons/si';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } from 'react-icons/fa';
 import { IoShareSocialSharp } from 'react-icons/io5';
+import { usePermissions } from '../../hooks/usePermissions';
+import type { Permission } from '../../types/permissions';
 
 interface SubMenuItem {
   label: string;
   path: string;
   icon?: any;
+  permission?: Permission;
   subItems?: SubMenuItem[];
 }
 
@@ -31,6 +34,7 @@ interface MenuItem {
   icon: any;
   label: string;
   path: string;
+  permission?: Permission;
   subItems?: SubMenuItem[];
 }
 
@@ -48,11 +52,11 @@ const sidebarGroups: SidebarGroup[] = [
     name: 'Principal',
     icon: LayoutDashboard,
     items: [
-      { icon: LayoutDashboard, label: 'Dashboard', path: '/' },
-      { icon: MessageSquare, label: 'Conversaciones', path: '/conversations' },
+      { icon: LayoutDashboard, label: 'Dashboard', path: '/', permission: 'dashboard.read' },
+      { icon: MessageSquare, label: 'Conversaciones', path: '/conversations', permission: 'conversations.read' },
       { icon: Mail, label: 'Correo', path: '/email' },
       { icon: CalendarIcon, label: 'Calendario', path: '/calendar' },
-      { icon: BarChart3, label: 'Analíticas', path: '/analytics' },
+      { icon: BarChart3, label: 'Analíticas', path: '/analytics', permission: 'reports.read' },
     ]
   },
   {
@@ -60,8 +64,8 @@ const sidebarGroups: SidebarGroup[] = [
     name: 'Pipelines',
     icon: Kanban,
     items: [
-      { icon: Goal, label: 'Embudo de ventas', path: '/pipeline' },
-      { icon: TrendingUp, label: 'Todos los leads', path: '/leads' },
+      { icon: Goal, label: 'Embudo de ventas', path: '/pipeline', permission: 'pipelines.read' },
+      { icon: TrendingUp, label: 'Todos los leads', path: '/leads', permission: 'leads.read' },
     ]
   },
   {
@@ -69,8 +73,8 @@ const sidebarGroups: SidebarGroup[] = [
     name: 'Clientes & Atención',
     icon: Users,
     items: [
-      { icon: Users, label: 'Clientes', path: '/clients' },
-      { icon: Sparkles, label: 'Clientes potenciales', path: '/clients/potentials' },
+      { icon: Users, label: 'Clientes', path: '/clients', permission: 'contacts.read' },
+      { icon: Sparkles, label: 'Clientes potenciales', path: '/clients/potentials', permission: 'leads.read' },
       { icon: Bell, label: 'Recordatorios', path: '/reminders' },
     ]
   },
@@ -79,11 +83,11 @@ const sidebarGroups: SidebarGroup[] = [
     name: 'Ventas & Comercial',
     icon: ShoppingBag,
     items: [
-      { icon: Store, label: 'Catálogos', path: '/catalogs' },
-      { icon: ShoppingBag, label: 'Pedidos', path: '/orders' },
-      { icon: FileText, label: 'Cotizaciones', path: '/cotizaciones' },
-      { icon: Tag, label: 'Promociones', path: '/promotions' },
-      { icon: Megaphone, label: 'Campañas', path: '/campaigns' },
+      { icon: Store, label: 'Catálogos', path: '/catalogs', permission: 'crm.read' },
+      { icon: ShoppingBag, label: 'Pedidos', path: '/orders', permission: 'crm.read' },
+      { icon: FileText, label: 'Cotizaciones', path: '/cotizaciones', permission: 'crm.read' },
+      { icon: Tag, label: 'Promociones', path: '/promotions', permission: 'crm.read' },
+      { icon: Megaphone, label: 'Campañas', path: '/campaigns', permission: 'crm.read' },
     ]
   },
   {
@@ -91,9 +95,9 @@ const sidebarGroups: SidebarGroup[] = [
     name: 'IA & Automatización',
     icon: Bot,
     items: [
-      { icon: SiDialogflow, label: 'Constructor de Bots', path: '/flow-manager' },
-      { icon: MessageSquareText, label: 'Plantillas de Mensajes', path: '/message-templates' },
-      { icon: Cloud, label: 'Templates WhatsApp', path: '/whatsapp-templates' },
+      { icon: SiDialogflow, label: 'Constructor de Bots', path: '/flow-manager', permission: 'automations.read' },
+      { icon: MessageSquareText, label: 'Plantillas de Mensajes', path: '/message-templates', permission: 'automations.read' },
+      { icon: Cloud, label: 'Templates WhatsApp', path: '/whatsapp-templates', permission: 'integrations.read' },
     ]
   },
   {
@@ -105,6 +109,7 @@ const sidebarGroups: SidebarGroup[] = [
         icon: IoShareSocialSharp,
         label: 'Conexiones',
         path: '/connections',
+        permission: 'integrations.read',
         subItems: [
           {
             label: 'WhatsApp',
@@ -121,7 +126,7 @@ const sidebarGroups: SidebarGroup[] = [
           { label: 'Messenger', path: '/facebook-config', icon: FaFacebookMessenger },
         ],
       },
-      { icon: Webhook, label: 'Webhooks / API', path: '/webhooks' },
+      { icon: Webhook, label: 'Webhooks / API', path: '/webhooks', permission: 'integrations.read' },
     ]
   },
   {
@@ -130,9 +135,9 @@ const sidebarGroups: SidebarGroup[] = [
     icon: Globe,
     roles: ['super_admin'],
     items: [
-      { icon: Globe, label: 'Todas las Empresas', path: '/superadmin/companies' },
-      { icon: DollarSign, label: 'Métricas del Negocio', path: '/superadmin/business-metrics' },
-      { icon: Activity, label: 'Logs del Sistema', path: '/superadmin/system-logs' },
+      { icon: Globe, label: 'Todas las Empresas', path: '/superadmin/companies', permission: 'platform.manage' },
+      { icon: DollarSign, label: 'Métricas del Negocio', path: '/superadmin/business-metrics', permission: 'platform.manage' },
+      { icon: Activity, label: 'Logs del Sistema', path: '/superadmin/system-logs', permission: 'platform.manage' },
     ]
   }
 ];
@@ -147,6 +152,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { can } = usePermissions();
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true');
   const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set(['/connections', '/whatsapp-qr']));
 
@@ -160,6 +166,9 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
       .filter(group => !group.roles || group.roles.includes(role))
       .map(group => {
         const filteredItems = group.items.filter(item => {
+          // Permisos del catálogo del backend (access.permissions).
+          // La autorización real sigue en el servidor; esto solo oculta UI.
+          if (item.permission && !can(item.permission)) return false;
           if (role === 'agent') {
             return ['/conversations', '/clients'].includes(item.path);
           }

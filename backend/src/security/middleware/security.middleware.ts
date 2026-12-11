@@ -48,11 +48,20 @@ export const rateLimit = (scope: string, windowMs: number = 60000, maxRequests: 
 };
 
 /**
- * Strict rate limiting for authentication endpoints.
- * 10 attempts per 15 minutes: enough for a user who mistypes a couple of
- * times, low enough to throttle credential stuffing.
+ * Strict rate limiting for credential endpoints (login, register, password
+ * recovery). 30 attempts per 15 minutes per IP: enough for typos and shared
+ * office NATs, low enough to throttle credential stuffing.
+ * Applied per-route inside auth.routes.ts — NOT on the whole /api/auth mount,
+ * so session reads (/me, /organizations) do not share this budget.
  */
-export const authRateLimit = rateLimit('auth', 15 * 60 * 1000, 30);
+export const authRateLimit = rateLimit('auth-credentials', 15 * 60 * 1000, 30);
+
+/**
+ * Session endpoints (/auth/me, /auth/organizations, /auth/organizations/select,
+ * /auth/logout). These are hit on every app bootstrap and org switch, so they
+ * get their own generous bucket instead of the credential one.
+ */
+export const authSessionRateLimit = rateLimit('auth-session', 15 * 60 * 1000, 600);
 
 /**
  * API rate limiting

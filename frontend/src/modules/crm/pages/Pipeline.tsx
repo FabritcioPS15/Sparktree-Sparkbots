@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Kanban, Plus, DollarSign, Edit, Trash2, Building2, Goal, Columns3, Rows3, List, Clock, MessageCircle } from 'lucide-react';
 import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { DataTable } from '../../../components/ui/DataTable';
@@ -16,19 +17,19 @@ import { PageBody } from '../../../components/layout/PageBody';
 import { Modal } from '../../../components/ui/Modal';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import { queryKeys } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
 
 type PipelineView = 'horizontal' | 'vertical' | 'all';
 
 export const Pipeline = () => {
-  const [pipeline, setPipeline] = useState<any[]>([]);
-  const [clients, setClients] = useState<any[]>([]);
-  const [conversations, setConversations] = useState<any[]>([]);
-  const [contacts, setContacts] = useState<any[]>([]);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
   const [chatTarget, setChatTarget] = useState<{ client: any; clientId: string; conversations: any[] } | null>(null);
   const [viewMode, setViewMode] = useState<PipelineView>('horizontal');
   const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
   const [dragOverStageId, setDragOverStageId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [localVersion, setLocalVersion] = useState(0);
   const [showModal, setShowModal] = useState(false);
   const [editingDeal, setEditingDeal] = useState<any>(null);
   const [formData, setFormData] = useState({
@@ -42,29 +43,30 @@ export const Pipeline = () => {
   });
   const { addNotification } = useNotifications();
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    try {
-      setLoading(true);
+  const pipelineQuery = useQuery({
+    queryKey: queryKeys.crm.pipeline(organizationId),
+    queryFn: async () => {
       const [pipelineData, clientsData, conversationsData, contactsData] = await Promise.all([
         getCrmPipeline(),
         getCrmClients(),
         getConversations().catch(() => []),
         getContacts().catch(() => [])
       ]);
-      setPipeline(mergeLocalDeals(pipelineData));
-      setClients(clientsData);
-      setConversations(Array.isArray(conversationsData) ? conversationsData : []);
-      setContacts(Array.isArray(contactsData) ? contactsData : []);
-    } catch (error) {
-      console.error('Error fetching pipeline data:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+      return {
+        pipeline: pipelineData,
+        clients: clientsData,
+        conversations: Array.isArray(conversationsData) ? conversationsData : [],
+        contacts: Array.isArray(contactsData) ? contactsData : [],
+      };
+    },
+  });
+  const loading = pipelineQuery.isLoading;
+  const clients = pipelineQuery.data?.clients || [];
+  const conversations = pipelineQuery.data?.conversations || [];
+  const contacts = pipelineQuery.data?.contacts || [];
+
+  const refreshPipeline = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.crm.pipeline(organizationId) });
 
   // Deals guardados en localStorage (fallback cuando el backend falla)
   // se inyectan en las etapas del pipeline para seguir visibles.
@@ -79,6 +81,12 @@ export const Pipeline = () => {
       ],
     }));
   };
+
+  const pipeline = useMemo(() => {
+    void localVersion;
+    return mergeLocalDeals(pipelineQuery.data?.pipeline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pipelineQuery.data?.pipeline, localVersion]);
 
   // Snapshot del cliente para que el deal local muestre nombre/teléfono.
   const resolveClientSnapshot = (clientId: string) => {
@@ -116,7 +124,8 @@ export const Pipeline = () => {
       setShowModal(false);
       setEditingDeal(null);
       setFormData({ client_id: '', name: '', value: 0, stage: 'prospecting', probability: 10, expected_close_date: '', notes: '' });
-      fetchData();
+      if (editingDeal?._local || isLocalDealId(editingDeal?.id)) setLocalVersion((v) => v + 1);
+      refreshPipeline();
     } catch (error) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo guardar el deal.' });
       console.error('Error saving deal:', error);
@@ -142,10 +151,11 @@ export const Pipeline = () => {
       try {
         if (isLocalDealId(id)) {
           removeLocalDeal(id);
+          setLocalVersion((v) => v + 1);
         } else {
           await deleteCrmDeal(id);
+          refreshPipeline();
         }
-        fetchData();
       } catch (error) {
         console.error('Error deleting deal:', error);
       }
@@ -154,10 +164,11 @@ export const Pipeline = () => {
 
   const handleMoveDeal = async (dealId: string, newStage: string) => {
     const dealIdStr = String(dealId);
-    // Actualización optimista: mover la tarjeta al instante sin recargar todo
-    setPipeline((prev) => {
+    // Actualización optimista en la caché de React Query
+    queryClient.setQueryData(queryKeys.crm.pipeline(organizationId), (old: any) => {
+      if (!old?.pipeline) return old;
       let moved: any = null;
-      const cleaned = prev.map((s: any) => ({
+      const stages = old.pipeline.map((s: any) => ({
         ...s,
         deals: (s.deals || []).filter((d: any) => {
           if (String(d.id) === dealIdStr) {
@@ -167,20 +178,24 @@ export const Pipeline = () => {
           return true;
         }),
       }));
-      return cleaned.map((s: any) =>
-        s.id === newStage && moved ? { ...s, deals: [...(s.deals || []), moved] } : s
-      );
+      return {
+        ...old,
+        pipeline: stages.map((s: any) =>
+          s.id === newStage && moved ? { ...s, deals: [...(s.deals || []), moved] } : s
+        ),
+      };
     });
 
     try {
       if (isLocalDealId(dealId)) {
         updateLocalDeal(dealId, { stage: newStage });
+        setLocalVersion((v) => v + 1);
       } else {
         await updateCrmDeal(dealId, { stage: newStage });
       }
     } catch (error) {
       console.error('Error moving deal:', error);
-      fetchData(); // resincroniza con el servidor si el cambio fue rechazado
+      refreshPipeline(); // resincroniza con el servidor si el cambio fue rechazado
     }
   };
 
@@ -231,7 +246,8 @@ export const Pipeline = () => {
       });
       addNotification({ type: 'warning', title: 'Guardado local', message: 'El servidor no respondió; el deal quedó guardado en este navegador.' });
     }
-    fetchData();
+    setLocalVersion((v) => v + 1);
+    refreshPipeline();
   };
 
   // ── Lista unificada de clientes para el formulario de deal ──────────────

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, Plus, Users, Crown, Clock, Edit2, Trash2, Info, ListFilter, Rocket, Zap } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
@@ -14,23 +15,28 @@ import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
+import { EmptyState } from '../../../components/ui/EmptyState';
+import { ErrorState } from '../../../components/ui/ErrorState';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
-
-const MOCK_ORGS = [
-  { id: '1', name: 'Acme Corp', plan: 'enterprise', userCount: 150, created_at: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString() },
-  { id: '2', name: 'TechFlow', plan: 'pro', userCount: 20, created_at: new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString() },
-  { id: '3', name: 'Studio Creative', plan: 'free', userCount: 3, created_at: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString() },
-  { id: '4', name: 'Global Logistics', plan: 'enterprise', userCount: 450, created_at: new Date(Date.now() - 120 * 24 * 60 * 60 * 1000).toISOString() },
-  { id: '5', name: 'Fintech Solutions', plan: 'pro', userCount: 45, created_at: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString() },
-  { id: '6', name: 'EduPlatform', plan: 'free', userCount: 5, created_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() },
-];
+import { useAuth } from '../../../contexts/AuthContext';
+import { useNotifications } from '../../../contexts/NotificationContext';
+import {
+  getAdminOrganizations,
+  createOrganization,
+  updateOrganization,
+  deleteOrganization,
+} from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
 
 type SortField = 'name' | 'plan' | 'usageTime';
 type SortOrder = 'asc' | 'desc';
 
 export const Organizations = ({ embedded = false }: { embedded?: boolean }) => {
-  const [orgs, setOrgs] = useState<any[]>(MOCK_ORGS);
-  const [loading] = useState(false);
+  const { user, organizationId } = useAuth();
+  const queryClient = useQueryClient();
+  const { addNotification } = useNotifications();
+  const isSuperAdmin = user?.role === 'super_admin';
+  const [saving, setSaving] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [editingOrg, setEditingOrg] = useState<any>(null);
@@ -52,32 +58,68 @@ export const Organizations = ({ embedded = false }: { embedded?: boolean }) => {
     return { hours: hoursDiff, days: Math.floor(hoursDiff / 24) };
   };
 
-  const handleCreateOrg = (e: React.FormEvent) => {
+  const orgsQuery = useQuery({
+    queryKey: queryKeys.organizations.admin(organizationId),
+    queryFn: async () => {
+      const data = await getAdminOrganizations();
+      return Array.isArray(data) ? data : [];
+    },
+    enabled: isSuperAdmin,
+    retry: false,
+  });
+  const orgs = orgsQuery.data || [];
+  const loading = isSuperAdmin ? orgsQuery.isLoading : false;
+  const loadError = orgsQuery.isError
+    ? (orgsQuery.error as any)?.response?.data?.error || 'No se pudieron cargar las empresas'
+    : null;
+
+  const refreshOrgs = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.organizations.admin(organizationId) });
+
+  const handleCreateOrg = async (e: React.FormEvent) => {
     e.preventDefault();
-    const newOrg = {
-      id: Math.random().toString(36).substr(2, 9),
-      name: formData.name,
-      plan: formData.plan,
-      userCount: 1,
-      created_at: new Date().toISOString()
-    };
-    setOrgs([...orgs, newOrg]);
-    setIsModalOpen(false);
-    setFormData({ name: '', plan: 'free' });
+    setSaving(true);
+    try {
+      await createOrganization({ name: formData.name, plan: formData.plan });
+      addNotification({ type: 'success', title: 'Empresa creada', message: `${formData.name} fue registrada` });
+      setIsModalOpen(false);
+      setFormData({ name: '', plan: 'free' });
+      await refreshOrgs();
+    } catch (err: any) {
+      addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || 'No se pudo crear la empresa' });
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleUpdateOrg = (e: React.FormEvent) => {
+  const handleUpdateOrg = async (e: React.FormEvent) => {
     e.preventDefault();
-    setOrgs(orgs.map(org => org.id === editingOrg.id ? { ...org, name: formData.name, plan: formData.plan } : org));
-    setEditingOrg(null);
-    setFormData({ name: '', plan: 'free' });
-    setIsModalOpen(false);
+    if (!editingOrg) return;
+    setSaving(true);
+    try {
+      await updateOrganization(editingOrg.id, { name: formData.name, plan: formData.plan });
+      addNotification({ type: 'success', title: 'Empresa actualizada', message: `${formData.name} fue actualizada` });
+      setEditingOrg(null);
+      setFormData({ name: '', plan: 'free' });
+      setIsModalOpen(false);
+      await refreshOrgs();
+    } catch (err: any) {
+      addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || 'No se pudo actualizar la empresa' });
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleDeleteOrg = () => {
+  const handleDeleteOrg = async () => {
     if (!deleteTarget) return;
-    setOrgs(orgs.filter(org => org.id !== deleteTarget));
-    setDeleteTarget(null);
+    try {
+      await deleteOrganization(deleteTarget);
+      addNotification({ type: 'success', title: 'Empresa eliminada' });
+      setDeleteTarget(null);
+      await refreshOrgs();
+    } catch (err: any) {
+      addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || 'No se pudo eliminar la empresa' });
+    }
   };
 
   const filteredOrgs = orgs.filter(org => {
@@ -173,6 +215,21 @@ export const Organizations = ({ embedded = false }: { embedded?: boolean }) => {
 
   if (loading) return <PageLoader sectionName="Organizaciones" />;
 
+  if (!isSuperAdmin) {
+    return (
+      <PageContainer>
+        <PageHeader title="Gestión de" highlight="Empresas" description="Administra el ecosistema de tenants." icon={Building2} />
+        <PageBody>
+          <EmptyState
+            icon={Building2}
+            title="Acceso restringido"
+            description="Solo los super administradores pueden gestionar empresas de la plataforma."
+          />
+        </PageBody>
+      </PageContainer>
+    );
+  }
+
   const orgActions = (
     <div className="flex items-center gap-3">
       <HeaderButton
@@ -214,6 +271,10 @@ export const Organizations = ({ embedded = false }: { embedded?: boolean }) => {
 
         <BodyWrapper>
           <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
+          {loadError ? (
+            <ErrorState message={loadError} onRetry={() => refreshOrgs()} />
+          ) : (
+          <>
           {/* ── Barra de filtros unificada ── */}
             <div className="flex flex-col sm:flex-row gap-3 mb-4">
               <SearchBar
@@ -299,6 +360,8 @@ export const Organizations = ({ embedded = false }: { embedded?: boolean }) => {
                 )}
               </>
             )}
+          </>
+          )}
           </div>
         </BodyWrapper>
 
@@ -378,9 +441,10 @@ export const Organizations = ({ embedded = false }: { embedded?: boolean }) => {
                     </button>
                     <button
                       type="submit"
-                      className="flex-1 py-3.5 bg-accent-500 text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-accent-600 hover:scale-[1.02] active:scale-[0.98] transition-all shadow-lg shadow-accent-500/25"
+                      disabled={saving}
+                      className="flex-1 py-3.5 bg-accent-500 text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-accent-600 hover:scale-[1.02] active:scale-[0.98] transition-all shadow-lg shadow-accent-500/25 disabled:opacity-60 disabled:hover:scale-100"
                     >
-                      {editingOrg ? 'Actualizar Empresa' : 'Crear Empresa'}
+                      {saving ? 'Guardando...' : editingOrg ? 'Actualizar Empresa' : 'Crear Empresa'}
                     </button>
                   </div>
                 </form>

@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useCallback } from 'react';
+import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import {
   Mail, Send, Plus, Trash2, Star, Search, ChevronRight,
   Bold, Italic, Underline, Link, Paperclip, X, Clock,
@@ -11,6 +11,7 @@ import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import { useAuth } from '../../../contexts/AuthContext';
 
 interface SentEmail {
   id: string;
@@ -46,41 +47,36 @@ interface Signature {
   content: string;
 }
 
-const MOCK_SENT: SentEmail[] = [
-  {
-    id: '1',
-    to: 'contacto@empresaabc.com',
-    subject: 'Propuesta de servicios SparkBot',
-    body: 'Estimado equipo,\n\nAdjunto encontrará nuestra propuesta de servicios para su empresa. Hemos diseñado un plan personalizado que se adapta a las necesidades de su negocio, incluyendo herramientas de automatización, CRM omnicanal y analíticas avanzadas.\n\nQuedamos atentos a cualquier pregunta o comentario.\n\nSaludos cordiales,\nEquipo SparkBot',
-    sentAt: new Date(Date.now() - 1000 * 60 * 45),
-    starred: true,
-  },
-  {
-    id: '2',
-    to: 'gerencia@clientexyz.com',
-    cc: 'ventas+fabpsandoval@gmail.com',
-    subject: 'Seguimiento reunión del jueves',
-    body: 'Buenas tardes,\n\nEscribimos para dar seguimiento a la reunión del jueves pasado. Adjunto la presentación con los puntos clave que discutimos:\n\n1. Integración con WhatsApp Business API\n2. Dashboard de métricas en tiempo real\n3. Migración de datos desde su CRM actual\n\nQuedamos a la espera de su confirmación para iniciar la implementación.\n\nSaludos,\nEquipo SparkBot',
-    sentAt: new Date(Date.now() - 1000 * 60 * 60 * 3),
-    starred: false,
-  },
-  {
-    id: '3',
-    to: 'info@distribuidora.com',
-    subject: 'Información sobre plan Growth',
-    body: 'Hola,\n\nGracias por su interés en nuestros servicios. El Plan Growth incluye:\n\n• Hasta 5,000 conversaciones/mes\n• Todos los canales (WhatsApp, Instagram, Telegram, Messenger, TikTok)\n• Soporte prioritario 24/7\n• Base de conocimiento ilimitada\n\nEl costo es de S/. 499/mes. ¿Te gustaría agendar una demo?\n\nSaludos,\nEquipo SparkBot',
-    sentAt: new Date(Date.now() - 1000 * 60 * 60 * 26),
-    starred: false,
-  },
-  {
-    id: '4',
-    to: 'director@corporativo.mx',
-    subject: 'Cotización personalizada — Q3 2026',
-    body: 'Estimado Director,\n\nConforme a su solicitud, adjuntamos la cotización para el tercer trimestre del 2026. La propuesta incluye descuentos por volumen y soporte premium.\n\nQuedamos a su disposición para cualquier ajuste.\n\nAtentamente,\nEquipo SparkBot',
-    sentAt: new Date(Date.now() - 1000 * 60 * 60 * 50),
-    starred: true,
-  },
+const SENT_STORAGE_KEY = 'sparkbot:sent-emails';
+const SIGNATURES_STORAGE_KEY = 'sparkbot:signatures';
+
+const loadSentEmails = (): SentEmail[] => {
+  try {
+    const raw = localStorage.getItem(SENT_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.map((e: any) => ({ ...e, sentAt: new Date(e.sentAt) })).filter((e: SentEmail) => !Number.isNaN(e.sentAt.getTime()))
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+const DEFAULT_SIGNATURES: Signature[] = [
+  { id: '1', name: 'Principal', isDefault: true, fullName: 'Tu Nombre', position: '', company: 'SparkBot', phone: '', email: '', website: 'sparkbot.io', logoUrl: '', socialLinks: [], layout: 'classic', showSeparator: true, accentColor: '#6366f1', fontSize: 'medium', content: 'Saludos cordiales' },
 ];
+
+const loadSignatures = (): Signature[] => {
+  try {
+    const raw = localStorage.getItem(SIGNATURES_STORAGE_KEY);
+    if (!raw) return DEFAULT_SIGNATURES;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_SIGNATURES;
+  } catch {
+    return DEFAULT_SIGNATURES;
+  }
+};
 
 const formatRelative = (d: Date) => {
   const diffMs = Date.now() - d.getTime();
@@ -162,13 +158,14 @@ const TABS: { key: Tab; label: string; icon: any }[] = [
 
 export const Email = () => {
   const { addNotification } = useNotifications();
+  const { user } = useAuth();
 
   // Tab state
   const [activeTab, setActiveTab] = useState<Tab>('compose');
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
 
   // Compose state
-  const [fromAddr, setFromAddr] = useState('ventas+fabpsandoval@gmail.com');
+  const [fromAddr, setFromAddr] = useState('');
   const [to, setTo] = useState('');
   const [cc, setCc] = useState('');
   const [bcc, setBcc] = useState('');
@@ -186,19 +183,33 @@ export const Email = () => {
   const [showSignaturePicker, setShowSignaturePicker] = useState(false);
   const [activeTemplateKey, setActiveTemplateKey] = useState<string | null>(null);
 
-  // Sent list state
-  const [sentEmails, setSentEmails] = useState<SentEmail[]>(MOCK_SENT);
+  // Sent list state (persistido localmente; el envío real usa el cliente de correo del usuario)
+  const [sentEmails, setSentEmails] = useState<SentEmail[]>(loadSentEmails);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedEmail, setSelectedEmail] = useState<SentEmail | null>(null);
 
   // Signatures state
-  const [signatures, setSignatures] = useState<Signature[]>([
-    { id: '1', name: 'Principal', isDefault: true, fullName: 'Carlos Mendoza', position: 'Director Comercial', company: 'SparkBot', phone: '+52 55 1234 5678', email: 'carlos+fabpsandoval@gmail.com', website: 'sparkbot.io', logoUrl: '', socialLinks: [{ platform: 'linkedin', url: 'https://linkedin.com/in/carlos' }, { platform: 'twitter', url: 'https://twitter.com/carlos' }], layout: 'classic', showSeparator: true, accentColor: '#6366f1', fontSize: 'medium', content: 'Saludos cordiales,\nCarlos Mendoza\nDirector Comercial\nSparkBot' },
-    { id: '2', name: 'Comercial', isDefault: false, fullName: 'Ana López', position: 'Asesor Comercial', company: 'SparkBot', phone: '+52 55 9876 5432', email: 'ana+fabpsandoval@gmail.com', website: 'sparkbot.io', logoUrl: '', socialLinks: [], layout: 'modern', showSeparator: true, accentColor: '#10b981', fontSize: 'medium', content: 'Quedo a tu disposición,\nAna López\nAsesor Comercial\nSparkBot' },
-  ]);
+  const [signatures, setSignatures] = useState<Signature[]>(loadSignatures);
   const [editingSig, setEditingSig] = useState<Signature | null>(null);
   const [sigForm, setSigForm] = useState<Signature>(() => createEmptySig());
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+
+  useEffect(() => {
+    if (user?.email && !fromAddr) setFromAddr(user.email);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.email]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SENT_STORAGE_KEY, JSON.stringify(sentEmails.map(e => ({ ...e, sentAt: e.sentAt.toISOString() }))));
+    } catch { /* almacenamiento lleno o no disponible */ }
+  }, [sentEmails]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIGNATURES_STORAGE_KEY, JSON.stringify(signatures));
+    } catch { /* almacenamiento lleno o no disponible */ }
+  }, [signatures]);
 
   const filtered = useMemo(() =>
     sentEmails.filter(e =>
@@ -215,7 +226,6 @@ export const Email = () => {
     if (bodyRef.current) setBody(bodyRef.current.innerText || '');
     if (!canSend) return;
     setIsSending(true);
-    await new Promise(r => setTimeout(r, 900));
     const finalBody = (bodyRef.current?.innerText || body).trim();
     const newEmail: SentEmail = {
       id: Math.random().toString(36).slice(2),
@@ -227,7 +237,15 @@ export const Email = () => {
       starred: false,
     };
     setSentEmails(prev => [newEmail, ...prev]);
-    addNotification({ type: 'success', title: '¡Correo enviado!', message: `Mensaje enviado a ${to.trim()}` });
+
+    // El backend no tiene servicio de correo: se abre el cliente de correo
+    // del usuario con el mensaje ya redactado (acción real, no simulada).
+    const params = new URLSearchParams({ subject: newEmail.subject, body: finalBody });
+    if (newEmail.to) params.set('to', newEmail.to);
+    if (newEmail.cc) params.set('cc', newEmail.cc);
+    window.location.href = `mailto:${newEmail.to}?${params.toString()}`;
+    addNotification({ type: 'info', title: 'Cliente de correo abierto', message: `Se abrió tu cliente de correo para enviar a ${newEmail.to}` });
+
     if (bodyRef.current) bodyRef.current.innerHTML = '';
     setTo(''); setCc(''); setBcc(''); setSubject(''); setBody('');
     setShowCc(false); setShowBcc(false);

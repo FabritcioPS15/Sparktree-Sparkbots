@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { getCurrentSession, logout as logoutRequest, selectOrganization as selectOrganizationRequest } from '../services/api';
+import { queryClient } from '../services/queryClient';
 
 interface User {
   id: string;
@@ -96,6 +97,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPrimaryOrganizationId(nextPrimaryOrganizationId);
     setPermissions(nextPermissions);
     setActiveProfile(null);
+    queryClient.clear();
 
     localStorage.setItem('sparkbot_session', JSON.stringify({
       user: nextUser,
@@ -152,6 +154,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setPrimaryOrganizationId(session.primaryOrganizationId || session.user.organization_id || null);
       setPermissions(session.access?.permissions || []);
       setActiveProfile(null);
+      // Las query keys ya incluyen el tenant, pero limpiar la caché evita
+      // mostrar datos de la organización anterior y respuestas tardías.
+      queryClient.clear();
       localStorage.setItem('sparkbot_session', JSON.stringify({
         user: session.user,
         organizationId: session.organizationId,

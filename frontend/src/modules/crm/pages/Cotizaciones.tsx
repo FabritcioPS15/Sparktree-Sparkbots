@@ -1,5 +1,6 @@
-import { useState, useMemo, useEffect } from 'react';
-import { Plus, FileText, Eye, Trash2, Send, Download, Copy, Edit3, X, Percent, Calendar, DollarSign, ClipboardList, ShoppingCart, History, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, FileText, Eye, Trash2, Send, Copy, Edit3, X, Percent, Calendar, DollarSign, ClipboardList, ShoppingCart, History, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { PageContainer } from '../../../components/layout/PageContainer';
@@ -18,6 +19,10 @@ import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Loader } from '../../../components/ui/Loader';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { getQuotes, createQuote, updateQuote, deleteQuote, createOrder } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { Can } from '../../../components/auth/Can';
 
 interface QuoteItem {
   id: string;
@@ -106,12 +111,22 @@ const mapQuote = (row: any): Quote => ({
 
 export const Cotizaciones = () => {
   const { addNotification } = useNotifications();
+  const { can } = usePermissions();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [currentPage, setCurrentPage] = useState(1);
-  const [quotes, setQuotes] = useState<Quote[]>(initialQuotes);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
+  const quotesQuery = useQuery({
+    queryKey: queryKeys.quotes.list(organizationId),
+    queryFn: async () => {
+      const rows = await getQuotes();
+      return (Array.isArray(rows) ? rows : []).map(mapQuote);
+    },
+  });
+  const quotes = quotesQuery.data || [];
+  const loading = quotesQuery.isLoading;
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState<Quote | null>(null);
   const [editingQuote, setEditingQuote] = useState<Quote | null>(null);
@@ -158,28 +173,16 @@ export const Cotizaciones = () => {
 
   const addHistory = (_quote: Quote, action: string): HistoryEntry => ({ date: today(), action, user: 'Admin' });
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const rows = await getQuotes();
-        if (!cancelled) setQuotes((Array.isArray(rows) ? rows : []).map(mapQuote));
-      } catch (err) {
-        console.error('Failed to load quotes:', err);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
+  const refreshQuotes = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.quotes.list(organizationId) });
 
   const handleDelete = async () => {
     if (!confirmDelete) return;
     const target = confirmDelete;
-    setQuotes(prev => prev.filter(q => q.id !== target.id));
     setConfirmDelete(null);
     try {
       await deleteQuote(target.id);
+      refreshQuotes();
       addNotification({ type: 'warning', title: 'Cotización eliminada', message: `Cotización ${target.number} eliminada` });
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar la cotización.' });
@@ -192,7 +195,7 @@ export const Cotizaciones = () => {
         status: 'sent',
         history: [...quote.history, addHistory(quote, 'Enviada al cliente')],
       });
-      setQuotes(prev => prev.map(q => q.id === quote.id ? mapQuote(updated) : q));
+      refreshQuotes();
       addNotification({ type: 'success', title: 'Cotización enviada', message: `Cotización ${quote.number} enviada al cliente` });
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo enviar la cotización.' });
@@ -205,7 +208,7 @@ export const Cotizaciones = () => {
         status: 'accepted',
         history: [...quote.history, addHistory(quote, 'Aceptada por el cliente')],
       });
-      setQuotes(prev => prev.map(q => q.id === quote.id ? mapQuote(updated) : q));
+      refreshQuotes();
       addNotification({ type: 'success', title: 'Cotización aceptada', message: `Cotización ${quote.number} marcada como aceptada` });
       setShowDetailModal(null);
     } catch (err) {
@@ -219,7 +222,7 @@ export const Cotizaciones = () => {
         status: 'rejected',
         history: [...quote.history, addHistory(quote, 'Rechazada por el cliente')],
       });
-      setQuotes(prev => prev.map(q => q.id === quote.id ? mapQuote(updated) : q));
+      refreshQuotes();
       addNotification({ type: 'warning', title: 'Cotización rechazada', message: `Cotización ${quote.number} marcada como rechazada` });
       setShowDetailModal(null);
     } catch (err) {
@@ -245,7 +248,7 @@ export const Cotizaciones = () => {
         createdBy: 'Admin',
         history: [{ date: today(), action: 'Duplicada desde ' + quote.number, user: 'Admin' }],
       });
-      setQuotes(prev => [mapQuote(created), ...prev]);
+      refreshQuotes();
       addNotification({ type: 'success', title: 'Cotización duplicada', message: `Cotización duplicada como ${newNumber}` });
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo duplicar la cotización.' });
@@ -264,6 +267,7 @@ export const Cotizaciones = () => {
         date: today(),
         channel: 'WhatsApp',
       });
+      queryClient.invalidateQueries({ queryKey: queryKeys.orders.list(organizationId) });
       addNotification({ type: 'success', title: 'Pedido creado', message: `Pedido ${created.id} creado desde ${quote.number}` });
       setShowDetailModal(null);
     } catch (err) {
@@ -303,7 +307,7 @@ export const Cotizaciones = () => {
           notes: formNotes,
           history: [...editingQuote.history, addHistory(editingQuote, 'Editada')],
         });
-        setQuotes(prev => prev.map(q => q.id === editingQuote.id ? mapQuote(updated) : q));
+        refreshQuotes();
         addNotification({ type: 'success', title: 'Cotización actualizada', message: `Cotización ${editingQuote.number} actualizada correctamente` });
       } else {
         const newNumber = nextNumber(quotes);
@@ -322,7 +326,7 @@ export const Cotizaciones = () => {
           createdBy: 'Admin',
           history: [{ date: today(), action: 'Creada', user: 'Admin' }],
         });
-        setQuotes(prev => [mapQuote(created), ...prev]);
+        refreshQuotes();
         addNotification({ type: 'success', title: 'Cotización creada', message: `Cotización ${newNumber} creada correctamente` });
       }
     } catch (err) {
@@ -362,11 +366,12 @@ export const Cotizaciones = () => {
       render: (_, row) => (
         <KebabMenu actions={[
           { label: 'Ver detalle', icon: <Eye className="w-3.5 h-3.5" />, onClick: () => setShowDetailModal(row) },
-          { label: 'Editar', icon: <Edit3 className="w-3.5 h-3.5" />, onClick: () => openEdit(row) },
-          ...(row.status === 'draft' ? [{ label: 'Enviar', icon: <Send className="w-3.5 h-3.5" />, onClick: () => handleSend(row) }] : []),
-          { label: 'Duplicar', icon: <Copy className="w-3.5 h-3.5" />, onClick: () => handleDuplicate(row) },
-          { label: 'Descargar PDF', icon: <Download className="w-3.5 h-3.5" />, onClick: () => {} },
-          { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setConfirmDelete(row), variant: 'danger' as const },
+          ...(can('crm.manage') ? [
+            { label: 'Editar', icon: <Edit3 className="w-3.5 h-3.5" />, onClick: () => openEdit(row) },
+            ...(row.status === 'draft' ? [{ label: 'Enviar', icon: <Send className="w-3.5 h-3.5" />, onClick: () => handleSend(row) }] : []),
+            { label: 'Duplicar', icon: <Copy className="w-3.5 h-3.5" />, onClick: () => handleDuplicate(row) },
+            { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setConfirmDelete(row), variant: 'danger' as const },
+          ] : []),
         ]} />
       ),
     },
@@ -377,9 +382,11 @@ export const Cotizaciones = () => {
       <PageHeader title="Cotizaciones" description="Gestiona tus presupuestos y cotizaciones" icon={FileText} action={
         <div className="flex items-center gap-3">
           <CountBadge count={quotes.length} />
-          <HeaderButton onClick={openCreate} icon={<Plus className="w-4 h-4" />}>
-            Nueva Cotización
-          </HeaderButton>
+          <Can permission="crm.manage">
+            <HeaderButton onClick={openCreate} icon={<Plus className="w-4 h-4" />}>
+              Nueva Cotización
+            </HeaderButton>
+          </Can>
         </div>
       } />
 
@@ -615,6 +622,7 @@ export const Cotizaciones = () => {
               )}
 
               <div className="flex gap-2 flex-wrap">
+                <Can permission="crm.manage">
                 {showDetailModal.status === 'draft' && (
                   <button onClick={() => { handleSend(showDetailModal); setShowDetailModal(null); }} className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all shadow-md"><Send className="w-3 h-3" /> Enviar</button>
                 )}
@@ -628,7 +636,7 @@ export const Cotizaciones = () => {
                   <button onClick={() => handleConvertToOrder(showDetailModal)} className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all shadow-md"><ShoppingCart className="w-3 h-3" /> Convertir a Pedido</button>
                 )}
                 <button onClick={() => handleDuplicate(showDetailModal)} className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-slate-200 dark:hover:bg-white/20 transition-all"><Copy className="w-3 h-3" /> Duplicar</button>
-                <button onClick={() => {}} className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-slate-200 dark:hover:bg-white/20 transition-all"><Download className="w-3 h-3" /> PDF</button>
+                </Can>
                 <button onClick={() => setShowDetailModal(null)} className="px-4 py-2.5 bg-slate-100 dark:bg-white/5 text-slate-500 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-slate-200 dark:hover:bg-white/10 transition-all">Cerrar</button>
               </div>
             </div>

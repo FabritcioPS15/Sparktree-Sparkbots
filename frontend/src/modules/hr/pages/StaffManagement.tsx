@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserPlus, Mail, Building, Crown, Clock, User, Lock, Info, Trash2, Settings as SettingsIcon, ListFilter, ShieldCheck, UserCog, Headphones } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
@@ -17,11 +18,30 @@ import { adminService } from '../../../services/adminService';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { SystemUser, Organization, CreateUserDTO, UserRole } from '../../../types/admin';
+import { tenantKey } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
+
+const staffKey = (orgId: string | null | undefined) => tenantKey(orgId, 'admin', 'staff-overview');
 
 export const StaffManagement = () => {
-  const [users, setUsers] = useState<SystemUser[]>([]);
-  const [orgs, setOrgs] = useState<Organization[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
+  const staffQuery = useQuery({
+    queryKey: staffKey(organizationId),
+    queryFn: async () => {
+      const [uRes, oRes] = await Promise.all([
+        adminService.getUsers(),
+        adminService.getOrganizations()
+      ]);
+      return {
+        users: Array.isArray(uRes) ? uRes : [],
+        orgs: Array.isArray(oRes) ? oRes : [],
+      };
+    },
+  });
+  const users = staffQuery.data?.users || [];
+  const orgs = staffQuery.data?.orgs || [];
+  const loading = staffQuery.isLoading;
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<SystemUser | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('table');
@@ -54,27 +74,14 @@ export const StaffManagement = () => {
   };
 
   useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    try {
-      const [uRes, oRes] = await Promise.all([
-        adminService.getUsers(),
-        adminService.getOrganizations()
-      ]);
-      setUsers(Array.isArray(uRes) ? uRes : []);
-      setOrgs(Array.isArray(oRes) ? oRes : []);
-      const orgs = Array.isArray(oRes) ? oRes : [];
-      if (orgs.length > 0 && !newUser.organization_id) {
-        setNewUser(prev => ({ ...prev, organization_id: oRes[0].id }));
-      }
-    } catch (err) {
-      console.error('Error fetching data:', err);
-    } finally {
-      setLoading(false);
+    if (orgs.length > 0) {
+      setNewUser(prev => prev.organization_id ? prev : { ...prev, organization_id: orgs[0].id });
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orgs]);
+
+  const refreshStaff = () =>
+    queryClient.invalidateQueries({ queryKey: staffKey(organizationId) });
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,7 +90,7 @@ export const StaffManagement = () => {
       addNotification({ type: 'success', title: 'Usuario creado', message: `"${newUser.full_name}" fue agregado al equipo.` });
       setIsModalOpen(false);
       setNewUser({ ...newUser, email: '', full_name: '', password: '' });
-      fetchData();
+      refreshStaff();
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo crear el usuario.' });
       console.error('Error creating user:', err);
@@ -102,7 +109,7 @@ export const StaffManagement = () => {
       });
       addNotification({ type: 'success', title: 'Usuario actualizado', message: `"${editingUser.full_name}" fue actualizado correctamente.` });
       setEditingUser(null);
-      fetchData();
+      refreshStaff();
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo actualizar el usuario.' });
       console.error('Error updating user:', err);
@@ -114,7 +121,7 @@ export const StaffManagement = () => {
     try {
       await adminService.deleteUser(deleteTarget);
       addNotification({ type: 'success', title: 'Usuario eliminado', message: 'El usuario fue eliminado del sistema.' });
-      fetchData();
+      refreshStaff();
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar el usuario.' });
       console.error('Error deleting user:', err);

@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { FaWhatsapp } from 'react-icons/fa';
 import { QrCode, Cloud, ArrowRight, RefreshCw, Smartphone, Radio } from 'lucide-react';
 import api from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageBody } from '../../../components/layout/PageBody';
@@ -121,28 +123,26 @@ const EmptyState = ({ icon: Icon, title, description, to, cta }: {
 );
 
 export const WhatsAppLines = () => {
-  const [qrLines, setQrLines] = useState<QrLine[]>([]);
-  const [cloudLines, setCloudLines] = useState<CloudLine[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const load = async () => {
-    setLoading(true);
-    try {
+  const { organizationId } = useAuth();
+  const linesQuery = useQuery({
+    queryKey: queryKeys.whatsapp.lines(organizationId),
+    queryFn: async () => {
       const [qrRes, platformRes] = await Promise.allSettled([
         api.get('/multi-whatsapp/connections'),
         api.get('/platform/connections'),
       ]);
-      if (qrRes.status === 'fulfilled') setQrLines(qrRes.value.data || []);
-      if (platformRes.status === 'fulfilled') {
-        const whatsapp = (platformRes.value.data || []).filter((c: any) => c.platform_type === 'whatsapp');
-        setCloudLines(whatsapp);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
+      const qrLines: QrLine[] = qrRes.status === 'fulfilled' ? (qrRes.value.data || []) : [];
+      const cloudLines: CloudLine[] = platformRes.status === 'fulfilled'
+        ? (platformRes.value.data || []).filter((c: any) => c.platform_type === 'whatsapp')
+        : [];
+      return { qrLines, cloudLines };
+    },
+  });
 
-  useEffect(() => { load(); }, []);
+  const load = () => linesQuery.refetch();
+  const qrLines = linesQuery.data?.qrLines || [];
+  const cloudLines = linesQuery.data?.cloudLines || [];
+  const loading = linesQuery.isLoading;
 
   const total = qrLines.length + cloudLines.length;
   const connectedCount = [...qrLines, ...cloudLines].filter(l => isOnline(l.status)).length;

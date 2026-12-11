@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
-  Menu, Search,
+  Menu, Search, User, MessageSquare, Loader2,
   Palette, Lock, ChevronRight, ChevronsLeft, ChevronsRight
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -14,6 +15,7 @@ import { IoShareSocialSharp } from 'react-icons/io5';
 import { Modal } from '../ui/Modal';
 import { StatusBadge } from '../ui/StatusBadge';
 import { getBreadcrumbs } from './breadcrumbs';
+import { searchContactsGlobal, searchConversationsGlobal } from '../../services/api';
 
 interface HeaderProps {
   onMenuClick?: () => void;
@@ -110,6 +112,102 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
   const location = useLocation();
   const breadcrumbs = getBreadcrumbs(location.pathname, location.search);
 
+  // Búsqueda global de entidades (contactos y conversaciones), con debounce.
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  const entitySearchEnabled = isSearchOpen && debouncedQuery.length >= 2;
+  const { data: contactResults = [], isFetching: searchingContacts } = useQuery({
+    queryKey: ['global-search-contacts', debouncedQuery],
+    queryFn: () => searchContactsGlobal(debouncedQuery),
+    enabled: entitySearchEnabled,
+    staleTime: 30_000,
+  });
+  const { data: conversationResults = [], isFetching: searchingConversations } = useQuery({
+    queryKey: ['global-search-conversations', debouncedQuery],
+    queryFn: () => searchConversationsGlobal(debouncedQuery),
+    enabled: entitySearchEnabled,
+    staleTime: 30_000,
+  });
+  const isSearchingEntities = entitySearchEnabled && (searchingContacts || searchingConversations);
+  const hasEntityResults = contactResults.length > 0 || conversationResults.length > 0;
+  const moduleResults = getSearchResults(searchQuery, role);
+
+  const closeSearch = () => { setIsSearchOpen(false); setSearchQuery(''); };
+
+  const searchResultsContent = (
+    <div className="max-h-80 overflow-y-auto py-1.5">
+      {entitySearchEnabled && (
+        <>
+          {isSearchingEntities && !hasEntityResults && (
+            <div className="px-4 py-3 flex items-center gap-2 text-xs text-slate-400">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Buscando...
+            </div>
+          )}
+          {contactResults.length > 0 && (
+            <div>
+              <p className="px-4 pt-2 pb-1 text-[10px] font-black uppercase tracking-widest text-slate-400">Contactos</p>
+              {contactResults.map((c: any) => (
+                <button
+                  key={c.id}
+                  onClick={() => { navigate(`/clients?search=${encodeURIComponent(c.profile_name || c.phone_number || '')}`); closeSearch(); }}
+                  className="w-full flex items-center gap-2.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors text-left"
+                >
+                  <User className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+                  <span className="truncate">{c.profile_name || 'Sin nombre'}</span>
+                  <span className="ml-auto text-[10px] text-slate-400 truncate">{c.phone_number}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {conversationResults.length > 0 && (
+            <div>
+              <p className="px-4 pt-2 pb-1 text-[10px] font-black uppercase tracking-widest text-slate-400">Conversaciones</p>
+              {conversationResults.map((c: any) => {
+                const convId = c.id || c._id;
+                const name = c.contactId?.name || c.contactId?.profile_name || c.contact?.name || 'Conversación';
+                return (
+                  <button
+                    key={convId}
+                    onClick={() => { navigate(`/conversations?conversationId=${convId}`); closeSearch(); }}
+                    className="w-full flex items-center gap-2.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors text-left"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <span className="truncate">{name}</span>
+                    <span className="ml-auto text-[10px] text-slate-400 uppercase">{c.channel || c.platform_type || ''}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {hasEntityResults && moduleResults.length > 0 && (
+            <div className="border-t border-[#E5E7EB] dark:border-[#3a3a3a] mt-1" />
+          )}
+        </>
+      )}
+      {!entitySearchEnabled && moduleResults.length === 0 && (
+        <div className="px-4 py-4 text-center text-xs text-slate-400">Escribe para buscar módulos, contactos y conversaciones</div>
+      )}
+      {entitySearchEnabled && !hasEntityResults && !isSearchingEntities && moduleResults.length === 0 && (
+        <div className="px-4 py-4 text-center text-xs text-slate-400">Sin resultados</div>
+      )}
+      {moduleResults.slice(0, 8).map((item) => (
+        <button
+          key={item.path}
+          onClick={() => { navigate(item.path); closeSearch(); }}
+          className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors text-left"
+        >
+          <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          {item.label}
+          <span className="ml-auto text-[10px] text-slate-400">{item.path}</span>
+        </button>
+      ))}
+    </div>
+  );
+
   const platformIcons: Record<string, any> = {
     whatsapp: FaWhatsapp,
     telegram: FaTelegram,
@@ -179,23 +277,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     }}
                     className="w-full px-4 py-3 bg-transparent text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 outline-none border-b border-[#E5E7EB] dark:border-[#3a3a3a]"
                   />
-                  <div className="max-h-72 overflow-y-auto py-1.5">
-                    {getSearchResults(searchQuery, role).length === 0 ? (
-                      <div className="px-4 py-4 text-center text-xs text-slate-400">Sin resultados</div>
-                    ) : (
-                      getSearchResults(searchQuery, role).slice(0, 8).map((item) => (
-                        <button
-                          key={item.path}
-                          onClick={() => { navigate(item.path); setIsSearchOpen(false); setSearchQuery(''); }}
-                          className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors text-left"
-                        >
-                          <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          {item.label}
-                          <span className="ml-auto text-[10px] text-slate-400">{item.path}</span>
-                        </button>
-                      ))
-                    )}
-                  </div>
+                  {searchResultsContent}
                 </div>
               </>
             )}
@@ -263,23 +345,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     }}
                     className="w-full px-4 py-3 bg-transparent text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 outline-none border-b border-[#E5E7EB] dark:border-[#3a3a3a]"
                   />
-                  <div className="max-h-72 overflow-y-auto py-1.5">
-                    {getSearchResults(searchQuery, role).length === 0 ? (
-                      <div className="px-4 py-4 text-center text-xs text-slate-400">Sin resultados</div>
-                    ) : (
-                      getSearchResults(searchQuery, role).slice(0, 8).map((item) => (
-                        <button
-                          key={item.path}
-                          onClick={() => { navigate(item.path); setIsSearchOpen(false); setSearchQuery(''); }}
-                          className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors text-left"
-                        >
-                          <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          {item.label}
-                          <span className="ml-auto text-[10px] text-slate-400">{item.path}</span>
-                        </button>
-                      ))
-                    )}
-                  </div>
+                  {searchResultsContent}
                 </div>
               </>
             )}

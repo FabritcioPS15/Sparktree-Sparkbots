@@ -17,6 +17,7 @@ import { sessionPersistenceService } from './sessionPersistenceService';
 import { messageQueueService } from '../../shared/services/messageQueueService';
 import { uploadChatMedia } from '../../shared/utils/chatMediaStorage';
 import { normalizeMessageType } from '../../shared/utils/messageType';
+import { truncateGraphemes } from '../../shared/utils/truncateText';
 import { io } from '../../api';
 
 interface WhatsAppConnection {
@@ -970,11 +971,19 @@ export class MultiWhatsAppService {
         // List-interactive "Ver opciones" para menús de hasta 10 opciones
         // (más cómodo de leer que la lista numerada). Más de 10 → texto numerado.
         if (buttons.length <= 10 && connection.socket) {
-          const rows = buttons.map((btn: any, index: number) => ({
-            title: (btn.text || btn.title || `Opción ${index + 1}`).substring(0, 24),
-            rowId: btn.id || `btn_${index}`,
-            description: btn.description ? btn.description.substring(0, 72) : undefined,
-          }));
+          const rows = buttons.map((btn: any, index: number) => {
+            const rawTitle = btn.text || btn.title || `Opción ${index + 1}`;
+            const title = truncateGraphemes(rawTitle, 24);
+            return {
+              title,
+              rowId: btn.id || `btn_${index}`,
+              // Si el título se recortó, la descripción muestra la etiqueta
+              // completa para que el cliente no pierda información.
+              description: btn.description
+                ? truncateGraphemes(btn.description, 72)
+                : title !== rawTitle ? truncateGraphemes(rawTitle, 72) : undefined,
+            };
+          });
 
           if (options?.showBackButton && rows.length < 10) {
             rows.push({ title: options?.backButtonLabel || '↩ Volver', rowId: 'btn_back', description: undefined });

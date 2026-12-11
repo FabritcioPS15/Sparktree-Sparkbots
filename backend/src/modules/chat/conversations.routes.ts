@@ -5,6 +5,7 @@ import { whatsappCloudService } from '../integrations/platform/whatsappCloudServ
 import { multiPlatformService } from '../integrations/platform/multiPlatformService';
 import { auditLogService } from '../audit/auditLogService';
 import { sendQuotaError } from '../../billing/quota';
+import { sanitizeSearchTerm } from '../../shared/utils/sanitizeSearch';
 
 const router = express.Router();
 
@@ -60,17 +61,82 @@ async function resolveActiveBaileysConnection(connectionId: string | undefined, 
   return { record, connection };
 }
 
+// Fetch the most recent message per conversation without N+1 queries:
+// repeatedly batch-fetch ordered messages for the still-uncovered ids.
+async function fetchLatestMessagePerConversation(
+  convIds: string[],
+  select: string,
+  extraEq?: { column: string; value: any }[]
+): Promise<Map<string, any>> {
+  const result = new Map<string, any>();
+  let remaining = [...convIds];
+
+  for (let round = 0; round < 3 && remaining.length > 0; round++) {
+    let query = supabase
+      .from('messages')
+      .select(select)
+      .in('conversation_id', remaining)
+      .order('created_at', { ascending: false })
+      .limit(Math.min(remaining.length * 25, 5000));
+
+    for (const eq of extraEq || []) {
+      query = query.eq(eq.column, eq.value);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      console.warn('[Conversations API] Batched message fetch failed:', error);
+      break;
+    }
+    for (const msg of (data || []) as any[]) {
+      if (!result.has(msg.conversation_id)) {
+        result.set(msg.conversation_id, msg);
+      }
+    }
+    remaining = remaining.filter((id) => !result.has(id));
+  }
+
+  return result;
+}
+
 // GET /api/conversations
+// Query params: limit (max 200), offset | page, search (contact name/phone).
 router.get('/', async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
-    const limit = Math.min(parseInt(req.query.limit as string) || 50, 200);
-    const offset = parseInt(req.query.offset as string) || 0;
+    const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 50, 1), 200);
+    const pageParam = parseInt(req.query.page as string);
+    const offsetParam = parseInt(req.query.offset as string);
+    const offset = Number.isFinite(offsetParam) && offsetParam >= 0
+      ? offsetParam
+      : Number.isFinite(pageParam) && pageParam > 1
+        ? (pageParam - 1) * limit
+        : 0;
+    const search = sanitizeSearchTerm(req.query.search);
+
+    // Server-side search: resolve matching contacts first, then filter
+    // conversations by contact_id. Keeps the tenant filter on both queries.
+    let contactIdFilter: string[] | null = null;
+    if (search) {
+      const { data: matchContacts, error: contactsErr } = await supabase
+        .from('contacts')
+        .select('id')
+        .eq('organization_id', orgId)
+        .or(`profile_name.ilike.%${search}%,phone_number.ilike.%${search}%`)
+        .limit(200);
+
+      if (contactsErr) {
+        console.error('[Conversations API] Search contacts error:', contactsErr);
+        return res.status(500).json({ error: 'Failed to search conversations' });
+      }
+      contactIdFilter = (matchContacts || []).map((c: any) => c.id);
+      if (contactIdFilter.length === 0) return res.json([]);
+    }
 
     // 1. Fetch conversations + contacts (with bot_state inside contacts)
-    const { data: conversations, error } = await supabase
+    let convQuery = supabase
       .from('conversations')
       // TODO(migración pendiente): cuando se aplique database/migrations/012_conversation_tags_potential.sql
       // en Supabase, restaurar 'tags, is_potential' en este select.
@@ -78,6 +144,12 @@ router.get('/', async (req, res) => {
       .eq('organization_id', orgId)
       .order('last_message_at', { ascending: false })
       .range(offset, offset + limit - 1);
+
+    if (contactIdFilter) {
+      convQuery = convQuery.in('contact_id', contactIdFilter);
+    }
+
+    const { data: conversations, error } = await convQuery;
 
     if (error) {
       console.error('[Conversations API] DB Error:', error);
@@ -143,32 +215,16 @@ router.get('/', async (req, res) => {
 
         const missingConvIds = convIds.filter((id: string) => !lastMsgMap.has(id));
         const missingInboundConvIds = convIds.filter((id: string) => !lastInboundMessageMap.has(id));
-        const [fallbackResults, fallbackInboundResults, unreadResult] = await Promise.all([
-          Promise.all(
-            missingConvIds.map(async (convId: string) => {
-              const { data } = await supabase
-                .from('messages')
-                .select('content')
-                .eq('conversation_id', convId)
-                .order('created_at', { ascending: false })
-                .limit(1)
-                .maybeSingle();
-              return { convId, content: data?.content };
-            })
-          ),
-          Promise.all(
-            missingInboundConvIds.map(async (convId: string) => {
-              const { data } = await supabase
-                .from('messages')
-                .select('created_at')
-                .eq('conversation_id', convId)
-                .eq('direction', 'inbound')
-                .order('created_at', { ascending: false })
-                .limit(1)
-                .maybeSingle();
-              return { convId, createdAt: data?.created_at };
-            })
-          ),
+
+        // Batched fallbacks: antes había una query por conversación (N+1).
+        // Ahora se agrupan en pocas consultas ordenadas.
+        const [fallbackLast, fallbackInbound, unreadResult] = await Promise.all([
+          missingConvIds.length
+            ? fetchLatestMessagePerConversation(missingConvIds, 'conversation_id, content, created_at')
+            : Promise.resolve(new Map<string, any>()),
+          missingInboundConvIds.length
+            ? fetchLatestMessagePerConversation(missingInboundConvIds, 'conversation_id, created_at', [{ column: 'direction', value: 'inbound' }])
+            : Promise.resolve(new Map<string, any>()),
           supabase
             .from('messages')
             .select('conversation_id')
@@ -178,15 +234,15 @@ router.get('/', async (req, res) => {
             .limit(10000)
         ]);
 
-        for (const result of fallbackResults) {
-          if (result.content !== undefined && result.content !== null) {
-            lastMsgMap.set(result.convId, result.content);
+        for (const [convId, msg] of fallbackLast) {
+          if (msg?.content !== undefined && msg?.content !== null) {
+            lastMsgMap.set(convId, msg.content);
           }
         }
 
-        for (const result of fallbackInboundResults) {
-          if (result.createdAt) {
-            lastInboundMessageMap.set(result.convId, result.createdAt);
+        for (const [convId, msg] of fallbackInbound) {
+          if (msg?.created_at) {
+            lastInboundMessageMap.set(convId, msg.created_at);
           }
         }
 
@@ -887,20 +943,34 @@ router.delete('/:id', async (req, res) => {
 });
 
 // GET /api/contacts - Get all contacts with platform info
+// Query params: limit (max 500), offset | page, search (name/phone).
 router.get('/contacts', async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
-    const limit = Math.min(parseInt(req.query.limit as string) || 100, 500);
-    const offset = parseInt(req.query.offset as string) || 0;
+    const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 100, 1), 500);
+    const pageParam = parseInt(req.query.page as string);
+    const offsetParam = parseInt(req.query.offset as string);
+    const offset = Number.isFinite(offsetParam) && offsetParam >= 0
+      ? offsetParam
+      : Number.isFinite(pageParam) && pageParam > 1
+        ? (pageParam - 1) * limit
+        : 0;
+    const search = sanitizeSearchTerm(req.query.search);
 
-    const { data: contacts, error } = await supabase
+    let query = supabase
       .from('contacts')
       .select('*')
       .eq('organization_id', orgId)
       .order('last_active_at', { ascending: false })
       .range(offset, offset + limit - 1);
+
+    if (search) {
+      query = query.or(`profile_name.ilike.%${search}%,phone_number.ilike.%${search}%`);
+    }
+
+    const { data: contacts, error } = await query;
 
     if (error) {
       console.error('Error fetching contacts:', error);

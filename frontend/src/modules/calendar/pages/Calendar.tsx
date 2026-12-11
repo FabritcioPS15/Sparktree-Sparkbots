@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Trash2, Clock, Users, Video, Phone, UsersRound, Presentation, Ellipsis } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
@@ -8,6 +9,8 @@ import { PageBody } from '../../../components/layout/PageBody';
 import { Modal } from '../../../components/ui/Modal';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { getCalendarEvents, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
 
 type EventType = 'meeting' | 'demo' | 'webinar' | 'review' | 'call' | 'other';
 
@@ -70,20 +73,6 @@ const getEventStyles = (ev: CalendarEvent) => {
   return EVENT_TYPE_STYLES[ev.type] || EVENT_TYPE_STYLES.other;
 };
 
-const MOCK_EVENTS: CalendarEvent[] = [
-  { id: '1', title: 'Reunión equipo ventas', date: new Date(2026, 6, 14), time: '10:00', duration: '1h', description: 'Revisión de métricas semanales y objetivos del mes.', attendees: 'Carlos, Ana, Luis', type: 'meeting', color: 'blue' },
-  { id: '2', title: 'Demo con cliente potencial', date: new Date(2026, 6, 14), time: '15:30', duration: '45m', description: 'Presentación de la plataforma para cliente del sector retail.', attendees: 'Cliente, Equipo comercial', type: 'demo', color: 'purple' },
-  { id: '3', title: 'Sprint planning', date: new Date(2026, 6, 15), time: '09:00', duration: '2h', description: 'Planificación del sprint 24. Revisión de backlog y estimaciones.', attendees: 'Dev team, PM', type: 'meeting', color: 'cyan' },
-  { id: '4', title: 'Webinar: IA en ventas', date: new Date(2026, 6, 16), time: '11:00', duration: '1h', description: 'Webinar interno sobre uso de inteligencia artificial en procesos comerciales.', attendees: 'Todo el equipo', type: 'webinar', color: 'emerald' },
-  { id: '5', title: 'Revisión trimestral', date: new Date(2026, 6, 18), time: '14:00', duration: '1.5h', description: 'Revisión de resultados del Q3 y definición de estrategia Q4.', attendees: 'Directores, Gerentes', type: 'review', color: 'amber' },
-  { id: '6', title: 'Llamada con proveedor', date: new Date(2026, 6, 14), time: '11:00', duration: '30m', description: 'Coordinación de nuevos servicios.', attendees: 'Proveedor TI', type: 'call', color: 'rose' },
-  { id: '7', title: 'Demo onboarding', date: new Date(2026, 6, 14), time: '16:30', duration: '1h', description: 'Capacitación a nuevo cliente.', attendees: 'Cliente nuevo', type: 'demo', color: 'violet' },
-  { id: '8', title: 'Revisión de campaña', date: new Date(2026, 6, 14), time: '09:00', duration: '1h', description: 'Análisis de resultados de campaña de marketing.', attendees: 'Marketing team', type: 'review', color: 'orange' },
-  { id: '9', title: 'Seguimiento leads', date: new Date(2026, 6, 15), time: '11:00', duration: '1h', description: 'Llamadas de seguimiento a leads calificados.', attendees: 'Comercial', type: 'call', color: 'rose' },
-  { id: '10', title: 'Webinar producto', date: new Date(2026, 6, 15), time: '16:00', duration: '1h', description: 'Demostración de nuevas funcionalidades.', attendees: 'Clientes', type: 'webinar', color: 'emerald' },
-  { id: '11', title: 'Reunión directiva', date: new Date(2026, 6, 15), time: '12:00', duration: '2h', description: 'Revisión de estrategia corporativa.', attendees: 'Directores', type: 'meeting', color: 'purple' },
-];
-
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const DAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
@@ -106,8 +95,17 @@ export const Calendar = () => {
   const [today] = useState(new Date());
   const [currentMonth, setCurrentMonth] = useState(today.getMonth());
   const [currentYear, setCurrentYear] = useState(today.getFullYear());
-  const [events, setEvents] = useState<CalendarEvent[]>(MOCK_EVENTS);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
+  const eventsQuery = useQuery({
+    queryKey: queryKeys.calendar.events(organizationId),
+    queryFn: async () => {
+      const rows = await getCalendarEvents();
+      return (Array.isArray(rows) ? rows : []).map(mapEvent);
+    },
+  });
+  const events = eventsQuery.data || [];
+  const loading = eventsQuery.isLoading;
   const [showCreateEvent, setShowCreateEvent] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
@@ -135,25 +133,26 @@ export const Calendar = () => {
 
   const isToday = (day: number) => today.getDate() === day && today.getMonth() === currentMonth && today.getFullYear() === currentYear;
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const rows = await getCalendarEvents();
-        if (!cancelled) setEvents((Array.isArray(rows) ? rows : []).map(mapEvent));
-      } catch (err) {
-        console.error('Failed to load calendar events:', err);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
+  const invalidateEvents = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.calendar.events(organizationId) });
+
+  const createMutation = useMutation({
+    mutationFn: (data: any) => createCalendarEvent(data),
+    onSuccess: invalidateEvents,
+  });
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: any }) => updateCalendarEvent(id, data),
+    onSuccess: invalidateEvents,
+  });
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteCalendarEvent(id),
+    onSuccess: invalidateEvents,
+  });
 
   const handleCreateEvent = async () => {
     if (!formData.title.trim()) return;
     try {
-      const created = await createCalendarEvent({
+      await createMutation.mutateAsync({
         title: formData.title,
         date: toDateStr(selectedDate || new Date(currentYear, currentMonth, 1)),
         time: formData.time,
@@ -163,7 +162,6 @@ export const Calendar = () => {
         type: formData.type,
         color: formData.color,
       });
-      setEvents(prev => [...prev, mapEvent(created)]);
       setShowCreateEvent(false);
       setFormData({ title: '', time: '09:00', duration: '1h', description: '', attendees: '', type: 'meeting', color: 'blue' });
       addNotification({ type: 'success', title: 'Evento creado', message: `"${formData.title}" agregado al calendario.` });
@@ -175,17 +173,19 @@ export const Calendar = () => {
   const handleUpdateEvent = async () => {
     if (!formData.title.trim() || !editingEvent) return;
     try {
-      const updated = await updateCalendarEvent(editingEvent.id, {
-        title: formData.title,
-        date: toDateStr(editingEvent.date),
-        time: formData.time,
-        duration: formData.duration,
-        description: formData.description,
-        attendees: formData.attendees,
-        type: formData.type,
-        color: formData.color,
+      await updateMutation.mutateAsync({
+        id: editingEvent.id,
+        data: {
+          title: formData.title,
+          date: toDateStr(editingEvent.date),
+          time: formData.time,
+          duration: formData.duration,
+          description: formData.description,
+          attendees: formData.attendees,
+          type: formData.type,
+          color: formData.color,
+        },
       });
-      setEvents(prev => prev.map(ev => ev.id === editingEvent.id ? mapEvent(updated) : ev));
       setEditingEvent(null);
       setSelectedEvent(null);
       setFormData({ title: '', time: '09:00', duration: '1h', description: '', attendees: '', type: 'meeting', color: 'blue' });
@@ -197,10 +197,9 @@ export const Calendar = () => {
 
   const handleDeleteEvent = async (id: string) => {
     const deleted = events.find(e => e.id === id);
-    setEvents(prev => prev.filter(e => e.id !== id));
     setSelectedEvent(null);
     try {
-      await deleteCalendarEvent(id);
+      await deleteMutation.mutateAsync(id);
       if (deleted) addNotification({ type: 'success', title: 'Evento eliminado', message: `"${deleted.title}" ha sido eliminado.` });
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar el evento.' });

@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, Clock, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
@@ -12,6 +13,10 @@ import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles'
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { getBusinessHours, createBusinessHour, deleteBusinessHour } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
+import { Can } from '../../../components/auth/Can';
+import { usePermissions } from '../../../hooks/usePermissions';
 import { Loader } from '../../../components/ui/Loader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
@@ -19,16 +24,6 @@ import { CountBadge } from '../../../components/ui/CountBadge';
 interface BusinessHour {
   id: string; day: string; openTime: string; closeTime: string; autoResponse: string;
 }
-
-const mockHours: BusinessHour[] = [
-  { id: 'BH-001', day: 'Lunes', openTime: '09:00', closeTime: '18:00', autoResponse: 'Gracias por contactarnos. Te responderemos en horario laboral.' },
-  { id: 'BH-002', day: 'Martes', openTime: '09:00', closeTime: '18:00', autoResponse: 'Gracias por contactarnos. Te responderemos en horario laboral.' },
-  { id: 'BH-003', day: 'Miércoles', openTime: '09:00', closeTime: '18:00', autoResponse: 'Gracias por contactarnos. Te responderemos en horario laboral.' },
-  { id: 'BH-004', day: 'Jueves', openTime: '09:00', closeTime: '18:00', autoResponse: 'Gracias por contactarnos. Te responderemos en horario laboral.' },
-  { id: 'BH-005', day: 'Viernes', openTime: '09:00', closeTime: '17:00', autoResponse: 'Gracias por contactarnos. Te responderemos en horario laboral.' },
-  { id: 'BH-006', day: 'Sábado', openTime: '10:00', closeTime: '14:00', autoResponse: 'Gracias por contactarnos. Te responderemos el lunes.' },
-  { id: 'BH-007', day: 'Domingo', openTime: '-', closeTime: '-', autoResponse: 'Cerrado. Te responderemos el lunes.' },
-];
 
 const mapHour = (row: any): BusinessHour => ({
   id: row.id,
@@ -40,40 +35,43 @@ const mapHour = (row: any): BusinessHour => ({
 
 export const BusinessHours = () => {
   const { addNotification } = useNotifications();
+  const { can } = usePermissions();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterAvail, setFilterAvail] = useState('all');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [hours, setHours] = useState<BusinessHour[]>(mockHours);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
+  const hoursQuery = useQuery({
+    queryKey: queryKeys.businessHours.list(organizationId),
+    queryFn: async () => {
+      const rows = await getBusinessHours();
+      return (Array.isArray(rows) ? rows : []).map(mapHour);
+    },
+  });
+  const hours = hoursQuery.data || [];
+  const loading = hoursQuery.isLoading;
   const [formDay, setFormDay] = useState('');
   const [formOpenTime, setFormOpenTime] = useState('');
   const [formCloseTime, setFormCloseTime] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<BusinessHour | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const rows = await getBusinessHours();
-        if (!cancelled) setHours((Array.isArray(rows) ? rows : []).map(mapHour));
-      } catch (err) {
-        console.error('Failed to load business hours:', err);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
+  const invalidateHours = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.businessHours.list(organizationId) });
+
+  const createMutation = useMutation({
+    mutationFn: (data: any) => createBusinessHour(data),
+    onSuccess: invalidateHours,
+  });
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteBusinessHour(id),
+    onSuccess: invalidateHours,
+  });
 
   const handleCreate = async () => {
     if (!formDay || !formOpenTime || !formCloseTime) return;
     try {
-      const created = await createBusinessHour({ day: formDay, openTime: formOpenTime, closeTime: formCloseTime });
-      setHours(prev => {
-        const next = prev.filter(h => h.day !== formDay);
-        return [...next, mapHour(created)];
-      });
+      await createMutation.mutateAsync({ day: formDay, openTime: formOpenTime, closeTime: formCloseTime });
       addNotification({ type: 'success', title: 'Horario creado', message: `Se ha creado el horario para ${formDay}` });
       setShowCreateModal(false);
       setFormDay(''); setFormOpenTime(''); setFormCloseTime('');
@@ -86,9 +84,8 @@ export const BusinessHours = () => {
     if (!deleteTarget) return;
     const deleted = deleteTarget;
     setDeleteTarget(null);
-    setHours(prev => prev.filter(h => h.id !== deleted.id));
     try {
-      await deleteBusinessHour(deleted.id);
+      await deleteMutation.mutateAsync(deleted.id);
       addNotification({ type: 'success', title: 'Horario eliminado', message: `Horario de ${deleted.day} eliminado.` });
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar el horario.' });
@@ -108,9 +105,11 @@ export const BusinessHours = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={hours.length} />
-            <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
-              Nuevo Horario
-            </HeaderButton>
+            <Can permission="settings.manage">
+              <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
+                Nuevo Horario
+              </HeaderButton>
+            </Can>
           </div>
         }
       />
@@ -170,9 +169,11 @@ export const BusinessHours = () => {
                   </div>
                   <div className="flex items-center gap-4">
                     <p className="text-xs text-slate-400 max-w-xs truncate hidden md:block">{hour.autoResponse}</p>
-                    <KebabMenu actions={[
-                      { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(hour), variant: 'danger' },
-                    ]} />
+                    {can('settings.manage') && (
+                      <KebabMenu actions={[
+                        { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(hour), variant: 'danger' },
+                      ]} />
+                    )}
                   </div>
                 </div>
               ))}

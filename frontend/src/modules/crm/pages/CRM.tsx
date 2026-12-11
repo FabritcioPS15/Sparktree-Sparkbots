@@ -1,6 +1,9 @@
-﻿import { useState, useEffect } from 'react';
+﻿import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Users, DollarSign, TrendingUp, Plus, Search, Filter, Edit, Trash2, Phone, Mail, Building2, UserPlus } from 'lucide-react';
 import { getCrmClients, createCrmClient, updateCrmClient, deleteCrmClient, getCrmDashboard } from '../../../services/api';
+import { tenantKey } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
@@ -11,9 +14,8 @@ import { Dropdown } from '../../../components/ui/Dropdown';
 import { useNotifications } from '../../../contexts/NotificationContext';
 
 export const CRM = () => {
-  const [clients, setClients] = useState<any[]>([]);
-  const [dashboard, setDashboard] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingClient, setEditingClient] = useState<any>(null);
@@ -28,25 +30,22 @@ export const CRM = () => {
   });
   const { addNotification } = useNotifications();
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    try {
-      setLoading(true);
+  const crmQuery = useQuery({
+    queryKey: tenantKey(organizationId, 'crm', 'overview'),
+    queryFn: async () => {
       const [clientsData, dashboardData] = await Promise.all([
         getCrmClients(),
         getCrmDashboard()
       ]);
-      setClients(clientsData);
-      setDashboard(dashboardData);
-    } catch (error) {
-      console.error('Error fetching CRM data:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+      return { clients: clientsData, dashboard: dashboardData };
+    },
+  });
+  const clients = crmQuery.data?.clients || [];
+  const dashboard = crmQuery.data?.dashboard || null;
+  const loading = crmQuery.isLoading;
+
+  const refreshCrm = () =>
+    queryClient.invalidateQueries({ queryKey: tenantKey(organizationId, 'crm') });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,7 +60,7 @@ export const CRM = () => {
       setShowModal(false);
       setEditingClient(null);
       setFormData({ name: '', email: '', phone: '', company: '', status: 'lead', source: 'manual', notes: '' });
-      fetchData();
+      refreshCrm();
     } catch (error) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo guardar el cliente.' });
       console.error('Error saving client:', error);
@@ -86,7 +85,7 @@ export const CRM = () => {
     if (confirm('¿Estás seguro de eliminar este cliente?')) {
       try {
         await deleteCrmClient(id);
-        fetchData();
+        refreshCrm();
       } catch (error) {
         console.error('Error deleting client:', error);
       }

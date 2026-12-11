@@ -14,6 +14,7 @@ import { supabase } from '../../../core/config/supabase';
 import { handleIncomingMessage } from '../../bots/engine/flow-core';
 import { uploadChatMedia } from '../../../shared/utils/chatMediaStorage';
 import { normalizeMessageType } from '../../../shared/utils/messageType';
+import { truncateGraphemes } from '../../../shared/utils/truncateText';
 import { billingService } from '../../billing/billing.service';
 
 // Convierte audio del navegador (webm/mp4) al único formato de nota de voz que
@@ -401,11 +402,17 @@ config: {
       // Meta "list" interactive: each row is clickable and opens a vertical
       // list ("Ver opciones"). Supports up to 10 rows per section.
       const buildListInteractive = () => {
-        const rows = allButtons.map((btn, index) => ({
-          id: btn.id || `btn_${index}`,
-          title: (btn.title || btn.text || `Opción ${index + 1}`).substring(0, 24),
-          description: btn.description ? btn.description.substring(0, 72) : undefined,
-        }));
+        const rows = allButtons.map((btn, index) => {
+          const rawTitle = btn.title || btn.text || `Opción ${index + 1}`;
+          const title = truncateGraphemes(rawTitle, 24);
+          return {
+            id: btn.id || `btn_${index}`,
+            title,
+            description: btn.description
+              ? truncateGraphemes(btn.description, 72)
+              : title !== rawTitle ? truncateGraphemes(rawTitle, 72) : undefined,
+          };
+        });
 
         const sections: any[] = [];
         for (let i = 0; i < rows.length; i += 10) {
@@ -420,7 +427,7 @@ config: {
           header: { type: 'text', text: catalogTitle.substring(0, 60) },
           body: { text: (bodyText || '').substring(0, 1024) },
           action: {
-            button: buttonLabel.substring(0, 20),
+            button: truncateGraphemes(buttonLabel, 20),
             sections,
           },
         };
@@ -438,15 +445,21 @@ config: {
             type: 'reply',
             reply: {
               id: btn.id || `btn_${index}`,
-              title: (btn.title || btn.text || `Opción ${index + 1}`).substring(0, 20),
+              title: truncateGraphemes(btn.title || btn.text || `Opción ${index + 1}`, 20),
             },
           })),
         },
       });
 
-      // Probamos primero botones nativos (<=3 opciones). Si Meta los rechaza
-      // (p.ej. sesión fuera de 24h), caemos al listado interactivo.
-      if (allButtons.length <= 3) {
+      // Probamos primero botones nativos (<=3 opciones) solo cuando todas las
+      // etiquetas caben completas en el límite de 20 caracteres de Meta; si
+      // alguna se truncaría, preferimos el listado interactivo que muestra la
+      // descripción con el texto completo.
+      const allTitlesFit = allButtons.every((btn) => {
+        const t = btn.title || btn.text || `Opción ${allButtons.indexOf(btn) + 1}`;
+        return truncateGraphemes(t, 20) === t;
+      });
+      if (allButtons.length <= 3 && allTitlesFit) {
         try {
           const response = await axios({
             method: 'POST',

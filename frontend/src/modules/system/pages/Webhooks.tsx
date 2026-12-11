@@ -1,162 +1,128 @@
 import { useState } from 'react';
-import { Plus, Edit, Trash2, Webhook, Copy, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
+import { Webhook, Copy, Check, MessageCircle, Store } from 'lucide-react';
+import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } from 'react-icons/fa';
 import { PageHeader } from '../../../components/layout/PageHeader';
-import { HeaderButton } from '../../../components/ui/HeaderButton';
-import { CountBadge } from '../../../components/ui/CountBadge';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
-import { DataTable } from '../../../components/ui/DataTable';
-import { SearchBar } from '../../../components/ui/SearchBar';
-import { FilterSelect } from '../../../components/ui/FilterSelect';
-import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
-import { TableCard } from '../../../components/ui/TableCard';
-import { GridCard } from '../../../components/ui/GridCard';
+import { Card } from '../../../components/ui/Card';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { LIST_SECONDARY } from '../../../components/ui/listStyles';
-import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
-import { KebabMenu } from '../../../components/ui/KebabMenu';
-import { Modal } from '../../../components/ui/Modal';
+import { useConnections, PlatformType } from '../../../contexts/ConnectionsContext';
 import { useNotifications } from '../../../contexts/NotificationContext';
 
-interface WebhookItem {
-  id: string;
-  name: string;
-  url: string;
-  events: string[];
-  status: 'active' | 'inactive';
-  lastTriggered: string;
+const API_BASE = (() => {
+  const url = import.meta.env.VITE_API_URL || '/api';
+  if (url.startsWith('http')) return url.replace(/\/$/, '');
+  return `${window.location.origin}${url}`.replace(/\/$/, '');
+})();
+
+interface WebhookEndpoint {
+  platform: PlatformType | 'mercadolibre';
+  label: string;
+  icon: any;
+  path: string;
+  method: string;
+  description: string;
 }
 
-const mockWebhooks: WebhookItem[] = [
-  { id: 'WH-001', name: 'ERP Integration', url: 'https://erp.example.com/webhook', events: ['order.created', 'order.updated'], status: 'active', lastTriggered: '2024-01-15 10:30' },
-  { id: 'WH-002', name: 'Billing System', url: 'https://billing.example.com/api', events: ['payment.completed'], status: 'active', lastTriggered: '2024-01-14 15:45' },
-  { id: 'WH-003', name: 'Analytics', url: 'https://analytics.example.com/track', events: ['*'], status: 'inactive', lastTriggered: '2024-01-10 09:00' },
+const ENDPOINTS: WebhookEndpoint[] = [
+  { platform: 'whatsapp', label: 'WhatsApp', icon: FaWhatsapp, path: '/webhook', method: 'GET/POST', description: 'Mensajes y estados de WhatsApp Cloud API' },
+  { platform: 'instagram', label: 'Instagram', icon: FaInstagram, path: '/webhooks/instagram', method: 'GET/POST', description: 'Mensajes directos y comentarios de Instagram' },
+  { platform: 'facebook_messenger', label: 'Facebook Messenger', icon: FaFacebookMessenger, path: '/webhooks/facebook_messenger', method: 'GET/POST', description: 'Mensajes de Messenger' },
+  { platform: 'telegram', label: 'Telegram', icon: FaTelegram, path: '/webhooks/telegram', method: 'GET/POST', description: 'Mensajes de bots de Telegram' },
+  { platform: 'tiktok', label: 'TikTok', icon: FaTiktok, path: '/webhooks/tiktok', method: 'GET/POST', description: 'Eventos y mensajes de TikTok' },
+  { platform: 'mercadolibre', label: 'Mercado Libre', icon: Store, path: '/webhooks/mercadolibre', method: 'GET/POST', description: 'Notificaciones de Mercado Libre' },
 ];
 
 export const Webhooks = () => {
+  const { connections, loading } = useConnections();
   const { addNotification } = useNotifications();
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filterStatus, setFilterStatus] = useState('all');
-  const [viewMode, setViewMode] = useState<ViewMode>('table');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const columns = [
-    { key: 'name', header: 'Nombre' },
-    { key: 'url', header: 'URL', render: (value: string) => <span className="truncate max-w-xs block text-xs font-mono">{value}</span> },
-    { key: 'events', header: 'Eventos', render: (value: string[]) => value.join(', ') },
-    { key: 'status', header: 'Estado', render: (value: string) => <StatusBadge status={value} /> },
-    { key: 'lastTriggered', header: 'Último Disparo' },
-    {
-      key: 'actions', header: '', className: 'w-12',
-      render: (_: any, row: WebhookItem) => (
-        <KebabMenu actions={[
-          { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: (e) => e.stopPropagation() },
-          { label: 'Duplicar', icon: <Copy className="w-3.5 h-3.5" />, onClick: (e) => e.stopPropagation() },
-          { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(row.id), variant: 'danger' },
-        ]} />
-      )
-    },
-  ];
+  const getStatus = (platform: string): string => {
+    if (platform === 'mercadolibre') return 'info';
+    const conn = connections.find(c => c.platform_type === platform);
+    if (!conn) return 'inactive';
+    if (conn.status === 'connected') return 'connected';
+    if (conn.status === 'connecting') return 'connecting';
+    return 'disconnected';
+  };
 
-  const filtered = mockWebhooks.filter(w =>
-    w.name.toLowerCase().includes(searchTerm.toLowerCase()) &&
-    (filterStatus === 'all' || w.status === filterStatus)
-  );
+  const copyUrl = async (id: string, url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      addNotification({ type: 'error', title: 'Error', message: 'No se pudo copiar la URL' });
+    }
+  };
 
   return (
     <PageContainer>
       <PageHeader
         title="Webhooks / API"
-        description="Integraciones externas (facturación, ERP)"
+        description="Endpoints entrantes que reciben eventos de cada canal"
         icon={Webhook}
-        action={
-          <div className="flex items-center gap-3">
-            <CountBadge count={mockWebhooks.length} />
-            <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
-              Nuevo Webhook
-            </HeaderButton>
-          </div>
-        }
       />
       <PageBody>
-        <TableCard>
-          <div className="flex flex-col lg:flex-row gap-4 mb-4">
-            <SearchBar
-              placeholder="Buscar webhooks..."
-              value={searchTerm}
-              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-            />
-            <div className="flex flex-wrap items-center gap-3">
-              <FilterSelect
-                value={filterStatus}
-                onChange={(v) => { setFilterStatus(v); setCurrentPage(1); }}
-                options={[
-                  { value: 'all', label: 'Todos los estados', icon: ListFilter },
-                  { value: 'active', label: 'Activo', icon: CheckCircle2 },
-                  { value: 'inactive', label: 'Inactivo', icon: XCircle },
-                ]}
-              />
-              <ViewToggle value={viewMode} onChange={setViewMode} />
-            </div>
-          </div>
-
-          {viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filtered.map((wh) => (
-                <GridCard
-                  key={wh.id}
-                  icon={<Webhook className="w-5 h-5" />}
-                  title={wh.name}
-                  subtitle={wh.url}
-                  status={<StatusBadge status={wh.status} />}
-                  actions={
-                    <>
-                      <span className={LIST_SECONDARY}>Último: {wh.lastTriggered}</span>
-                      <KebabMenu actions={[
-                        { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: (e) => e.stopPropagation() },
-                        { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(wh.id), variant: 'danger' },
-                      ]} />
-                    </>
-                  }
-                >
-                  <p className={LIST_SECONDARY}>{wh.events.join(', ')}</p>
-                </GridCard>
-              ))}
+        <Card>
+          <p className={`${LIST_SECONDARY} mb-4`}>
+            Configura estas URLs en el panel de cada plataforma (Meta, Telegram, TikTok, Mercado Libre).
+            Los mensajes recibidos se procesan automáticamente y aparecen en la bandeja de entrada.
+          </p>
+          {loading ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map(i => <div key={i} className="h-16 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" />)}
             </div>
           ) : (
-            <DataTable
-              data={filtered}
-              columns={columns}
-              pagination={{ currentPage, totalPages: Math.ceil(filtered.length / 10) || 1, onPageChange: setCurrentPage }}
-            />
+            <div className="space-y-3">
+              {ENDPOINTS.map((ep) => {
+                const Icon = ep.icon;
+                const status = getStatus(ep.platform);
+                const url = `${API_BASE}/api${ep.path}`;
+                return (
+                  <div key={ep.platform} className="flex flex-col sm:flex-row sm:items-center gap-3 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/60 bg-white dark:bg-slate-800/40">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 shrink-0">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-bold text-slate-900 dark:text-white">{ep.label}</p>
+                          <StatusBadge status={status} />
+                        </div>
+                        <p className={LIST_SECONDARY}>{ep.description}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 sm:ml-auto">
+                      <code className="text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/60 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 truncate max-w-[280px]">
+                        {url}
+                      </code>
+                      <button
+                        onClick={() => copyUrl(ep.platform, url)}
+                        className="p-2 rounded-lg text-slate-400 hover:text-accent-500 hover:bg-accent-500/10 transition-colors shrink-0"
+                        title="Copiar URL"
+                      >
+                        {copiedId === ep.platform ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           )}
-        </TableCard>
-      </PageBody>
+        </Card>
 
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={() => setDeleteTarget(null)}
-        title="Eliminar Webhook"
-        message="¿Estás seguro de eliminar este webhook?"
-        confirmText="Eliminar"
-        variant="danger"
-      />
-      <Modal
-        open={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
-        title="Nuevo Webhook"
-        icon={<Webhook className="w-5 h-5 text-accent-500" />}
-      >
-        <form onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; const name = (form.elements.namedItem('name') as HTMLInputElement).value; addNotification({ type: 'success', title: 'Webhook creado', message: `Se ha creado el webhook ${name}` }); setShowCreateModal(false); }} className="space-y-4">
-          <input type="text" name="name" placeholder="Nombre del webhook" required className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-2xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all font-bold text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
-          <input type="url" name="url" placeholder="URL del webhook" required className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-2xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all font-bold text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
-          <input type="text" name="events" placeholder="Eventos (separados por coma)" required className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-2xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all font-bold text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
-          <button type="submit" className="w-full py-3.5 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:from-accent-600 hover:to-accent-700 transition-all shadow-md">Crear Webhook</button>
-        </form>
-      </Modal>
+        <div className="mt-4 flex items-start gap-3 p-4 rounded-xl bg-accent-500/5 border border-accent-500/10">
+          <MessageCircle className="w-4 h-4 text-accent-500 mt-0.5 shrink-0" />
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Para crear webhooks salientes hacia sistemas externos (ERP, facturación), contacta al equipo de plataforma.
+            La gestión de webhooks salientes estará disponible próximamente.
+          </p>
+        </div>
+      </PageBody>
     </PageContainer>
   );
 };

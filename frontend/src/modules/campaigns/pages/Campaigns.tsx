@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Send, Play, Pause, Trash2, Eye, Plus, Megaphone, RefreshCw, AlertTriangle, ListFilter, FileText, CheckCircle2, CheckCheck, XCircle } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
@@ -20,6 +21,8 @@ import { CreateCampaignModal } from '../components/CreateCampaignModal';
 import {
   getCampaigns, getCampaign, sendCampaign, pauseCampaign, resumeCampaign, deleteCampaign,
 } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
 
 interface Campaign {
   id: string;
@@ -57,10 +60,25 @@ const campaignStatusMeta: Record<string, { variant: string; label: string }> = {
   cancelled: { variant: 'danger', label: 'Cancelada' },
 };
 
+const hasActiveSend = (list: Campaign[]) => {
+  return list.some((c) => c.status === 'sending' || c.status === 'paused');
+};
+
 export const Campaigns = () => {
   const { addNotification } = useNotifications();
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
+  const campaignsQuery = useQuery({
+    queryKey: queryKeys.campaigns.list(organizationId),
+    queryFn: async () => {
+      const rows = await getCampaigns();
+      return Array.isArray(rows) ? rows : [];
+    },
+    // Polling solo mientras haya envíos activos (equivale al setInterval anterior)
+    refetchInterval: (data) => (hasActiveSend(data || []) ? 3000 : false),
+  });
+  const campaigns = campaignsQuery.data || [];
+  const loading = campaignsQuery.isLoading;
   const [showCreate, setShowCreate] = useState(false);
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -69,40 +87,9 @@ export const Campaigns = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const hasActiveSend = useCallback((list: Campaign[]) => {
-    return list.some((c) => c.status === 'sending' || c.status === 'paused');
-  }, []);
-
-  const loadCampaigns = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    try {
-      const rows = await getCampaigns();
-      const list = Array.isArray(rows) ? rows : [];
-      setCampaigns(list);
-
-      // Reanudar/detener polling según haya envíos activos
-      const active = hasActiveSend(list);
-      if (active && !pollRef.current) {
-        pollRef.current = setInterval(() => loadCampaigns(true), 3000);
-      } else if (!active && pollRef.current) {
-        clearInterval(pollRef.current);
-        pollRef.current = null;
-      }
-    } catch (err) {
-      console.error('Failed to load campaigns:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [hasActiveSend]);
-
-  useEffect(() => {
-    loadCampaigns();
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
-  }, [loadCampaigns]);
+  const refreshCampaigns = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.list(organizationId) });
 
   const openDetail = async (campaign: Campaign) => {
     setDetailLoading(true);
@@ -120,7 +107,7 @@ export const Campaigns = () => {
     try {
       await sendCampaign(campaign.id);
       addNotification({ type: 'success', title: 'Enviando', message: `Campaña "${campaign.name}" iniciada.` });
-      await loadCampaigns(true);
+      await refreshCampaigns();
       if (detail?.id === campaign.id) openDetail(campaign);
     } catch (err: any) {
       addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || 'No se pudo iniciar el envío.' });
@@ -131,7 +118,7 @@ export const Campaigns = () => {
     try {
       await pauseCampaign(campaign.id);
       addNotification({ type: 'warning', title: 'Envío pausado', message: `La campaña "${campaign.name}" fue pausada.` });
-      await loadCampaigns(true);
+      await refreshCampaigns();
       if (detail?.id === campaign.id) openDetail(campaign);
     } catch (err: any) {
       addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || 'No se pudo pausar el envío.' });
@@ -142,7 +129,7 @@ export const Campaigns = () => {
     try {
       await resumeCampaign(campaign.id);
       addNotification({ type: 'success', title: 'Enviando', message: `La campaña "${campaign.name}" se reanudó.` });
-      await loadCampaigns(true);
+      await refreshCampaigns();
       if (detail?.id === campaign.id) openDetail(campaign);
     } catch (err: any) {
       addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || 'No se pudo reanudar el envío.' });
@@ -154,7 +141,7 @@ export const Campaigns = () => {
     setDeleting(true);
     try {
       await deleteCampaign(deleteTarget.id);
-      setCampaigns((prev) => prev.filter((c) => c.id !== deleteTarget.id));
+      refreshCampaigns();
       if (detail?.id === deleteTarget.id) setDetail(null);
       setDeleteTarget(null);
       addNotification({ type: 'success', title: 'Campaña eliminada', message: `Se eliminó "${deleteTarget.name}".` });
@@ -381,7 +368,7 @@ export const Campaigns = () => {
       <CreateCampaignModal
         open={showCreate}
         onClose={() => setShowCreate(false)}
-        onCreated={() => loadCampaigns()}
+        onCreated={() => refreshCampaigns()}
       />
 
       <Modal
@@ -411,7 +398,7 @@ export const Campaigns = () => {
                   <Trash2 className="w-4 h-4" /> Eliminar
                 </button>
               </div>
-              <button onClick={() => loadCampaigns(true)} className="flex items-center gap-2 px-4 h-10 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5 transition-all">
+              <button onClick={() => campaignsQuery.refetch()} className="flex items-center gap-2 px-4 h-10 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5 transition-all">
                 <RefreshCw className="w-4 h-4" /> Actualizar
               </button>
             </div>

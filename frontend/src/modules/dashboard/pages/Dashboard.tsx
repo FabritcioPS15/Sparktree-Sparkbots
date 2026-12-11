@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Users, MessageSquare, Activity, Box, Zap, ChevronRight, UserPlus, Share2, AlertCircle, LayoutDashboard, Play, ShoppingCart, FileText, Target, Wallet, Calendar, Gift, BellRing } from 'lucide-react';
 import { getAnalytics, getDashboardAnalytics, getCrmDashboard, getOrders, getQuotes, getPromotions, getCalendarEvents, getReminders } from '../../../services/api';
@@ -8,6 +9,7 @@ import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageLoader } from '../../../components/layout/PageLoader';
 import { useConnections } from '../../../contexts/ConnectionsContext';
 import { useAuth } from '../../../contexts/AuthContext';
+import { queryKeys } from '../../../services/queryKeys';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
@@ -30,26 +32,76 @@ const getGreeting = () => {
 
 export const Dashboard = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, organizationId } = useAuth();
   const { connections } = useConnections();
-  const [messagesData, setMessagesData] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
   const [selectedTimeRange, setSelectedTimeRange] = useState('7d');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [showCustomRange, setShowCustomRange] = useState(false);
-  const [crm, setCrm] = useState({ totalClients: 0, totalDeals: 0, totalValue: 0, wonValue: 0 });
-  const [moduleCounts, setModuleCounts] = useState({ orders: 0, quotes: 0, promotions: 0, events: 0, reminders: 0 });
-  const [dashboardStats, setDashboardStats] = useState({
+
+  // Analytics legado (mensajes de hoy)
+  const analyticsQuery = useQuery({
+    queryKey: queryKeys.dashboard.legacy(organizationId),
+    queryFn: () => getAnalytics().catch(() => null),
+  });
+  const messagesToday = (() => {
+    const analytics = analyticsQuery.data;
+    if (!analytics) return 0;
+    const isConnected = analytics?.whatsapp?.connected || false;
+    return isConnected ? (analytics.stats?.whatsappMessagesToday || 0) : (analytics.stats?.messagesToday || 0);
+  })();
+
+  // Métricas CRM
+  const crmQuery = useQuery({
+    queryKey: queryKeys.dashboard.crm(organizationId),
+    queryFn: () => getCrmDashboard().catch(() => null),
+  });
+  const crm = {
+    totalClients: crmQuery.data?.totalClients || 0,
+    totalDeals: crmQuery.data?.totalDeals || 0,
+    totalValue: crmQuery.data?.totalValue || 0,
+    wonValue: crmQuery.data?.wonValue || 0,
+  };
+
+  // Conteos de módulos (una sola query compuesta)
+  const modulesQuery = useQuery({
+    queryKey: queryKeys.dashboard.modules(organizationId),
+    queryFn: async () => {
+      const [orders, quotes, promotions, events, reminders] = await Promise.all([
+        getOrders().catch(() => []),
+        getQuotes().catch(() => []),
+        getPromotions().catch(() => []),
+        getCalendarEvents().catch(() => []),
+        getReminders().catch(() => [])
+      ]);
+      return {
+        orders: (orders || []).length,
+        quotes: (quotes || []).length,
+        promotions: (promotions || []).length,
+        events: (events || []).filter((ev: any) => new Date(ev.event_date).getTime() >= new Date().setHours(0, 0, 0, 0)).length,
+        reminders: (reminders || []).length,
+      };
+    },
+  });
+  const moduleCounts = modulesQuery.data || { orders: 0, quotes: 0, promotions: 0, events: 0, reminders: 0 };
+
+  // Gráfico + stats del rango seleccionado. refetchInterval mantiene los
+  // AI Insights frescos (equivale al polling de 60s anterior).
+  const rangeQuery = useQuery({
+    queryKey: queryKeys.dashboard.analytics(organizationId, selectedTimeRange),
+    queryFn: () => getDashboardAnalytics(selectedTimeRange),
+    refetchInterval: 60_000,
+  });
+  const dash = rangeQuery.data;
+  const messagesData = dash?.chart || [];
+  const sparklines = dash?.sparklines || {};
+  const dashboardStats = dash?.stats || {
     totalMessages: 0, messageTrend: 0, totalContacts: 0, contactTrend: 0,
     openConversations: 0, activeFlows: 0, completionRate: 0, avgResponseTime: 0,
-  });
-  const [sparklines, setSparklines] = useState<Record<string, number[]>>({});
-  const [dashboardActivity, setDashboardActivity] = useState<any[]>([]);
-  const [dashboardInsights, setDashboardInsights] = useState<any[]>([]);
-  const [messagesToday, setMessagesToday] = useState(0);
-  const [chartLoading, setChartLoading] = useState(false);
-  const initialDone = useRef({ stats: false, range: false });
+  };
+  const dashboardActivity = dash?.activity || [];
+  const dashboardInsights = dash?.insights || [];
+  const chartLoading = rangeQuery.isLoading;
 
   const platformData = [
     { id: 'whatsapp', name: 'WhatsApp', icon: FaWhatsapp, color: 'text-emerald-500', route: '/whatsapp-qr' },
@@ -59,105 +111,12 @@ export const Dashboard = () => {
     { id: 'messenger', name: 'Messenger', icon: FaFacebookMessenger, color: 'text-blue-600', route: '/facebook-config' }
   ];
 
-  // Datos independientes del rango: se cargan una sola vez al montar
-  useEffect(() => {
-    const fetchStaticData = async () => {
-      try {
-        const analytics = await getAnalytics().catch(() => null);
-        if (analytics) {
-          const isConnected = analytics?.whatsapp?.connected || false;
-          setMessagesToday(isConnected ? (analytics.stats?.whatsappMessagesToday || 0) : (analytics.stats?.messagesToday || 0));
-        }
-
-        try {
-          const crmData = await getCrmDashboard();
-          setCrm({
-            totalClients: crmData?.totalClients || 0,
-            totalDeals: crmData?.totalDeals || 0,
-            totalValue: crmData?.totalValue || 0,
-            wonValue: crmData?.wonValue || 0
-          });
-        } catch (e) {
-          console.error('Error fetching CRM metrics:', e);
-        }
-
-        try {
-          const [orders, quotes, promotions, events, reminders] = await Promise.all([
-            getOrders().catch(() => []),
-            getQuotes().catch(() => []),
-            getPromotions().catch(() => []),
-            getCalendarEvents().catch(() => []),
-            getReminders().catch(() => [])
-          ]);
-          setModuleCounts({
-            orders: (orders || []).length,
-            quotes: (quotes || []).length,
-            promotions: (promotions || []).length,
-            events: (events || []).filter((ev: any) => new Date(ev.event_date).getTime() >= new Date().setHours(0, 0, 0, 0)).length,
-            reminders: (reminders || []).length
-          });
-        } catch (e) {
-          console.error('Error fetching module counts:', e);
-        }
-      } catch (error) {
-        console.error('Error fetching dashboard data:', error);
-      } finally {
-        initialDone.current.stats = true;
-        if (initialDone.current.range) setLoading(false);
-      }
-    };
-    fetchStaticData();
-  }, []);
-
-  // Gráfico de interacciones: solo se refetch al cambiar el rango.
-  // `cancelled` descarta respuestas tardías de rangos anteriores (anti-carreras).
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadRangeData = async () => {
-      try {
-        const dash = await getDashboardAnalytics(selectedTimeRange);
-        if (cancelled) return;
-        setMessagesData(dash?.chart || []);
-        setSparklines(dash?.sparklines || {});
-        setDashboardStats(dash?.stats || {});
-        setDashboardActivity(dash?.activity || []);
-        setDashboardInsights(dash?.insights || []);
-      } catch (e) {
-        if (!cancelled) console.error('Error fetching dashboard analytics:', e);
-      } finally {
-        if (!cancelled) {
-          initialDone.current.range = true;
-          if (initialDone.current.stats) setLoading(false);
-          setChartLoading(false);
-        }
-      }
-    };
-
-    setChartLoading(true);
-    loadRangeData();
-
-    // Polling ligero: mantiene los AI Insights frescos (refresca cada 60s sin recargar la página)
-    const insightsInterval = setInterval(async () => {
-      try {
-        const dash = await getDashboardAnalytics(selectedTimeRange);
-        if (!cancelled && dash?.insights) setDashboardInsights(dash.insights);
-      } catch (e) {
-        /* silencioso */
-      }
-    }, 60000);
-
-    return () => {
-      cancelled = true;
-      clearInterval(insightsInterval);
-    };
-  }, [selectedTimeRange]);
-
   const handleRangeChange = (range: string) => {
     setSelectedTimeRange(range);
     setShowCustomRange(range === 'custom');
   };
 
+  const loading = analyticsQuery.isLoading || crmQuery.isLoading || modulesQuery.isLoading || rangeQuery.isLoading;
   if (loading) return <PageLoader sectionName="Dashboard" />;
 
   const connectedChannels = connections.filter(c => c.status === 'connected').length;

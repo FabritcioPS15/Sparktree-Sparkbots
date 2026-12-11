@@ -12,6 +12,8 @@ import { PageLoader } from './components/layout/PageLoader';
 import { NotificationsProvider, setUpNotifications, useNotifications } from 'reapop';
 import { CustomNotification } from './components/ui/CustomNotification';
 import { hasRouteAccess, ROLE_FALLBACK } from './modules/auth/constants';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from './services/queryClient';
 
 // Configure reapop notifications
 setUpNotifications({
@@ -56,7 +58,6 @@ const MessageTemplates = lazy(() => import('./modules/automation/pages/MessageTe
 const AssignmentRules = lazy(() => import('./modules/automation/pages/AssignmentRules').then(module => ({ default: module.AssignmentRules })));
 const BusinessHours = lazy(() => import('./modules/automation/pages/BusinessHours').then(module => ({ default: module.BusinessHours })));
 const Agents = lazy(() => import('./modules/support/pages/Agents').then(module => ({ default: module.Agents })));
-const KnowledgeBase = lazy(() => import('./modules/support/pages/KnowledgeBase').then(module => ({ default: module.KnowledgeBase })));
 const KnowledgeBases = lazy(() => import('./modules/automation/pages/KnowledgeBases').then(module => ({ default: module.KnowledgeBases })));
 const Support = lazy(() => import('./modules/support/pages/Support').then(module => ({ default: module.Support })));
 const Notifications = lazy(() => import('./modules/system/pages/Notifications').then(module => ({ default: module.Notifications })));
@@ -154,7 +155,7 @@ function AppContent() {
       {/* New modules - Atención */}
       <Route path="/support" element={<Suspense fallback={<PageLoader sectionName="Atención" />}><ProtectedRoute><Layout><Support /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/agents" element={<Suspense fallback={<PageLoader sectionName="Agentes" />}><ProtectedRoute><Layout><Agents /></Layout></ProtectedRoute></Suspense>} />
-      <Route path="/knowledge-base" element={<Suspense fallback={<PageLoader sectionName="Base de Conocimiento" />}><ProtectedRoute><Layout><KnowledgeBase /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/knowledge-base" element={<Suspense fallback={<PageLoader sectionName="Base de Conocimiento" />}><ProtectedRoute><Layout><KnowledgeBases /></Layout></ProtectedRoute></Suspense>} />
       
       {/* New modules - Sistema */}
       <Route path="/notifications" element={<Suspense fallback={<PageLoader sectionName="Notificaciones" />}><ProtectedRoute><Layout><Notifications /></Layout></ProtectedRoute></Suspense>} />
@@ -224,6 +225,7 @@ function App() {
   return (
     <Suspense fallback={null}>
     <AppLocalizationProvider>
+    <QueryClientProvider client={queryClient}>
     <ThemeProvider>
       <NotificationsProvider>
           <AuthProvider>
@@ -242,6 +244,7 @@ function App() {
           </AuthProvider>
       </NotificationsProvider>
     </ThemeProvider>
+    </QueryClientProvider>
     </AppLocalizationProvider>
     </Suspense>
   );

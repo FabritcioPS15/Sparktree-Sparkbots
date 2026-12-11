@@ -16,6 +16,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { Tooltip } from '../../../components/ui/Tooltip';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { EmojiStickerPicker } from '../components/EmojiStickerPicker';
+import { ClientProfileModal } from '../../crm/components/ClientProfileModal';
 import {
   loadStickers,
   persistStickers,
@@ -416,6 +417,7 @@ export const Conversations = () => {
 
   // Enviar ubicación
   const [showLocationModal, setShowLocationModal] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
   const [locationLat, setLocationLat] = useState('');
   const [locationLng, setLocationLng] = useState('');
   const [locationName, setLocationName] = useState('');
@@ -1791,6 +1793,46 @@ export const Conversations = () => {
     }
   };
 
+  // WhatsApp devuelve en list_reply/button_reply el título de la fila, que la
+  // API trunca (24/20 chars). Aquí reconstruimos el mapa id → etiqueta completa
+  // desde los botones guardados en los mensajes salientes del bot.
+  const buttonLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    map.set('btn_back', '↩ Volver');
+    for (const m of messages) {
+      if (m.direction !== 'outbound') continue;
+      try {
+        const parsed = typeof m.content === 'string' ? JSON.parse(m.content) : m.content;
+        if (Array.isArray(parsed?.buttons)) {
+          for (const b of parsed.buttons) {
+            const id = b?.id || b?.rowId;
+            const text = b?.text || b?.title;
+            if (id && text) map.set(String(id), String(text));
+          }
+        }
+      } catch { }
+    }
+    return map;
+  }, [messages]);
+
+  const getInteractiveReply = (content: any): { id?: string; title?: string } | null => {
+    if (!content) return null;
+    try {
+      const parsed = typeof content === 'string' ? JSON.parse(content) : content;
+      return parsed?.interactive?.button_reply || parsed?.interactive?.list_reply || null;
+    } catch {
+      return null;
+    }
+  };
+
+  const resolveInteractiveLabel = (content: any, fallbackBody: string): string => {
+    const reply = getInteractiveReply(content);
+    if (reply?.id && buttonLabelById.has(String(reply.id))) {
+      return buttonLabelById.get(String(reply.id))!;
+    }
+    return fallbackBody;
+  };
+
   const handleBotButtonClick = async (button: { id: string; text: string; number?: string }) => {
     if (!selectedConv || sending) return;
     setMessageText('');
@@ -2667,6 +2709,9 @@ export const Conversations = () => {
                         <button onClick={() => { handleTogglePotential(); setIsMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
                           <Star className={`w-4 h-4 ${selectedConv.isPotential ? 'text-amber-500 fill-amber-500' : 'text-gray-400'}`} /> {selectedConv.isPotential ? 'Quitar potencial' : 'Marcar como potencial'}
                         </button>
+                        <button onClick={() => { setIsMenuOpen(false); setShowProfileModal(true); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
+                          <User className="w-4 h-4 text-violet-500" /> Perfil 360°
+                        </button>
                         <button onClick={() => { setIsTagEditorOpen(true); setIsMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
                           <Tag className="w-4 h-4 text-gray-400" /> Etiquetas
                         </button>
@@ -2905,6 +2950,9 @@ export const Conversations = () => {
                               <button onClick={() => { handleTogglePotential(); setIsChatMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
                                 <Star className={`w-4 h-4 ${selectedConv.isPotential ? 'text-amber-500 fill-amber-500' : 'text-gray-400'}`} /> {selectedConv.isPotential ? 'Quitar potencial' : 'Marcar como potencial'}
                               </button>
+                              <button onClick={() => { setIsChatMenuOpen(false); setShowProfileModal(true); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
+                                <User className="w-4 h-4 text-violet-500" /> Perfil 360°
+                              </button>
                               <button onClick={() => { setIsTagEditorOpen(true); setIsChatMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
                                 <Tag className="w-4 h-4 text-gray-400" /> Etiquetas
                               </button>
@@ -2940,7 +2988,7 @@ export const Conversations = () => {
             >
               {messages.map((m, msgIdx) => {
                 const isMe = m.direction === 'outbound';
-                const body = parseMessage(m.content);
+                const body = resolveInteractiveLabel(m.content, parseMessage(m.content));
                 const media = getMessageMedia(m.content);
                 const mediaKind = getMediaKind(m.content) || (['image', 'video', 'audio', 'document', 'sticker'].includes(m.type) ? m.type : null);
                 const isCurrentSearch = chatSearchResults[chatSearchIndex]?.i === msgIdx;
@@ -3875,6 +3923,16 @@ export const Conversations = () => {
           />
         </div>
       )}
+
+      {/* Vista 360° del contacto */}
+      <ClientProfileModal
+        open={showProfileModal}
+        onClose={() => setShowProfileModal(false)}
+        client={selectedConv?.contactId || null}
+        conversations={conversations.filter((c: any) => c.contactId?._id === selectedConv?.contactId?._id)}
+        getPhone={(c: any) => getRealPhoneNumber(c)}
+        detectChannel={(c: any) => normalizeChannel(selectedConv?.channel || c?.platform_type || c?.channel)}
+      />
     </div>
   );
 };

@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Copy, Trash2, Tag, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import dayjs from 'dayjs';
@@ -16,21 +17,19 @@ import { useNotifications } from '../../../contexts/NotificationContext';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
 import { getPromotions, createPromotion, deletePromotion } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { LIST_PRIMARY } from '../../../components/ui/listStyles';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { Can } from '../../../components/auth/Can';
 
 interface Promotion {
   id: string; code: string; discount: number; type: 'percentage' | 'fixed';
   minPurchase: number; usageLimit: number; used: number;
   status: 'active' | 'inactive'; expiresAt: string;
 }
-
-const mockPromotions: Promotion[] = [
-  { id: 'PROM-001', code: 'VERANO20', discount: 20, type: 'percentage', minPurchase: 100, usageLimit: 100, used: 45, status: 'active', expiresAt: '2024-03-31' },
-  { id: 'PROM-002', code: 'FIESTA10', discount: 10, type: 'fixed', minPurchase: 50, usageLimit: 50, used: 50, status: 'inactive', expiresAt: '2024-02-28' },
-  { id: 'PROM-003', code: 'NUEVO15', discount: 15, type: 'percentage', minPurchase: 75, usageLimit: 200, used: 12, status: 'active', expiresAt: '2024-04-30' },
-];
 
 const mapPromotion = (row: any): Promotion => ({
   id: row.id,
@@ -46,38 +45,45 @@ const mapPromotion = (row: any): Promotion => ({
 
 export const Promotions = () => {
   const { addNotification } = useNotifications();
+  const { can } = usePermissions();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [currentPage, setCurrentPage] = useState(1);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newExpiresAt, setNewExpiresAt] = useState<dayjs.Dayjs | null>(null);
-  const [promotions, setPromotions] = useState<Promotion[]>(mockPromotions);
-  const [loading, setLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<Promotion | null>(null);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const rows = await getPromotions();
-        if (!cancelled) setPromotions((Array.isArray(rows) ? rows : []).map(mapPromotion));
-      } catch (err) {
-        console.error('Failed to load promotions:', err);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
+  const promotionsQuery = useQuery({
+    queryKey: queryKeys.promotions.list(organizationId),
+    queryFn: async () => {
+      const rows = await getPromotions();
+      return (Array.isArray(rows) ? rows : []).map(mapPromotion);
+    },
+  });
+  const promotions = promotionsQuery.data || [];
+  const loading = promotionsQuery.isLoading;
+
+  const invalidatePromotions = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.promotions.list(organizationId) });
+
+  const createMutation = useMutation({
+    mutationFn: (data: any) => createPromotion(data),
+    onSuccess: invalidatePromotions,
+  });
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deletePromotion(id),
+    onSuccess: invalidatePromotions,
+  });
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
     const promo = deleteTarget;
     setDeleteTarget(null);
-    setPromotions(prev => prev.filter(p => p.id !== promo.id));
     try {
-      await deletePromotion(promo.id);
+      await deleteMutation.mutateAsync(promo.id);
       addNotification({ type: 'success', title: 'Promoción eliminada', message: `Se ha eliminado la promoción ${promo.code}` });
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar la promoción.' });
@@ -86,7 +92,7 @@ export const Promotions = () => {
 
   const handleDuplicate = async (promo: Promotion) => {
     try {
-      const created = await createPromotion({
+      await createMutation.mutateAsync({
         code: `${promo.code}-Copia`,
         discount: promo.discount,
         type: promo.type,
@@ -96,7 +102,6 @@ export const Promotions = () => {
         status: 'active',
         expiresAt: promo.expiresAt || null,
       });
-      setPromotions(prev => [mapPromotion(created), ...prev]);
       addNotification({ type: 'success', title: 'Promoción duplicada', message: `Se ha duplicado ${promo.code}` });
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo duplicar la promoción.' });
@@ -105,7 +110,7 @@ export const Promotions = () => {
 
   const handleCreate = async (code: string, discount: string, expiresAt: string) => {
     try {
-      const created = await createPromotion({
+      await createMutation.mutateAsync({
         code,
         discount: Number(discount) || 0,
         type: 'percentage',
@@ -115,7 +120,6 @@ export const Promotions = () => {
         status: 'active',
         expiresAt: expiresAt || null,
       });
-      setPromotions(prev => [mapPromotion(created), ...prev]);
       addNotification({ type: 'success', title: 'Promoción creada', message: `Se ha creado la promoción ${code}` });
       setShowCreateModal(false);
       setNewExpiresAt(null);
@@ -131,12 +135,12 @@ export const Promotions = () => {
     { key: 'usage', header: 'Uso', render: (_v: unknown, row: Promotion) => `${row.used}/${row.usageLimit}` },
     { key: 'status', header: 'Estado', render: (v: string) => <StatusBadge status={v} /> },
     { key: 'expiresAt', header: 'Expira' },
-    { key: 'actions', header: '', className: 'w-12', render: (_v: unknown, row: Promotion) => (
+    { key: 'actions', header: '', className: 'w-12', render: (_v: unknown, row: Promotion) => can('crm.manage') ? (
       <KebabMenu actions={[
         { label: 'Duplicar', icon: <Copy className="w-3.5 h-3.5" />, onClick: () => handleDuplicate(row) },
         { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => { setDeleteTarget(row); }, variant: 'danger' },
       ]} />
-    )},
+    ) : null},
   ];
 
   const filtered = promotions.filter(p =>
@@ -152,9 +156,11 @@ export const Promotions = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={promotions.length} />
-            <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
-              Nueva Promoción
-            </HeaderButton>
+            <Can permission="crm.manage">
+              <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
+                Nueva Promoción
+              </HeaderButton>
+            </Can>
           </div>
         }
       />

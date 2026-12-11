@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, Copy, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Plus, Edit, Trash2, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
 import { PageLoader } from '../../../components/layout/PageLoader';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
@@ -15,11 +16,24 @@ import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { CatalogEditor } from '../components/CatalogEditor';
 import { getCatalogs, createCatalog, updateCatalog, deleteCatalog, uploadProductMedia } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { Can } from '../../../components/auth/Can';
 
 export const Catalogs = () => {
-  const [catalogs, setCatalogs] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
+  const catalogsQuery = useQuery({
+    queryKey: queryKeys.catalogs.list(organizationId),
+    queryFn: async () => {
+      const data = await getCatalogs();
+      return Array.isArray(data) ? data : [];
+    },
+  });
+  const catalogs = catalogsQuery.data || [];
+  const loading = catalogsQuery.isLoading;
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
@@ -29,22 +43,26 @@ export const Catalogs = () => {
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const { addNotification } = useNotifications();
+  const { can } = usePermissions();
 
-  useEffect(() => {
-    fetchCatalogs();
-  }, []);
+  const invalidateCatalogs = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.catalogs.list(organizationId) });
 
-  const fetchCatalogs = async () => {
-    try {
-      setLoading(true);
-      const data = await getCatalogs();
-      setCatalogs(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error('Failed to fetch catalogs', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const saveMutation = useMutation({
+    mutationFn: async (catalog: any) => {
+      if (catalog.id) {
+        await updateCatalog(catalog.id, catalog);
+      } else {
+        await createCatalog(catalog);
+      }
+    },
+    onSuccess: invalidateCatalogs,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteCatalog(id),
+    onSuccess: invalidateCatalogs,
+  });
 
   const handleCreate = () => {
     setEditingCatalog({ name: '', description: '', status: 'draft', items: [] });
@@ -59,13 +77,8 @@ export const Catalogs = () => {
   const handleSave = async (catalog: any) => {
     try {
       setSaving(true);
-      if (catalog.id) {
-        await updateCatalog(catalog.id, catalog);
-      } else {
-        await createCatalog(catalog);
-      }
+      await saveMutation.mutateAsync(catalog);
       setIsEditorOpen(false);
-      await fetchCatalogs();
     } catch (error) {
       console.error('Failed to save catalog', error);
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo guardar el catálogo.' });
@@ -77,14 +90,11 @@ export const Catalogs = () => {
   const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
-      setLoading(true);
-      await deleteCatalog(deleteTarget);
-      await fetchCatalogs();
+      await deleteMutation.mutateAsync(deleteTarget);
     } catch (error) {
       console.error('Failed to delete catalog', error);
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar el catálogo.' });
     } finally {
-      setLoading(false);
       setDeleteTarget(null);
     }
   };
@@ -134,13 +144,12 @@ export const Catalogs = () => {
       key: 'actions',
       header: '',
       className: 'w-12',
-      render: (_: any, catalog: any) => (
+      render: (_: any, catalog: any) => can('crm.manage') ? (
         <KebabMenu actions={[
           { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: (e) => { e.stopPropagation(); handleEdit(catalog); } },
-          { label: 'Duplicar', icon: <Copy className="w-3.5 h-3.5" />, onClick: (e) => e.stopPropagation() },
           { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: (e) => { e.stopPropagation(); setDeleteTarget(catalog.id); }, variant: 'danger' },
         ]} />
-      )
+      ) : null
     },
   ];
 
@@ -152,9 +161,11 @@ export const Catalogs = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={catalogs.length} />
-            <HeaderButton onClick={handleCreate} icon={<Plus className="w-4 h-4" />}>
-              Nuevo Catálogo
-            </HeaderButton>
+            <Can permission="crm.manage">
+              <HeaderButton onClick={handleCreate} icon={<Plus className="w-4 h-4" />}>
+                Nuevo Catálogo
+              </HeaderButton>
+            </Can>
           </div>
         }
       />

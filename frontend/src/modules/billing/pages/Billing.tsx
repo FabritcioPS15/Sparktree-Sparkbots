@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { CreditCard, ExternalLink, AlertCircle, TrendingUp, TrendingDown, RefreshCw, CheckCircle, MessageSquare } from 'lucide-react';
 import { StatCard } from '../../dashboard/components/StatCard';
 import { getAnalytics } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
 
 import { formatCurrency } from '../../../utils/currency';
 
@@ -20,99 +22,97 @@ import { PageLoader } from '../../../components/layout/PageLoader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { LIST_SECONDARY } from '../../../components/ui/listStyles';
 
-export const Billing = () => {
-  const [billingData, setBillingData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+const computeBillingData = (analytics: any) => {
+  // Only calculate costs if we have real data
+  const totalMessages = analytics?.stats?.totalMessages || 0;
 
-  const fetchBillingData = async () => {
-    try {
-      const analytics = await getAnalytics();
+  if (totalMessages === 0) {
+    // No data - show zeros
+    return {
+      totalMessages: 0,
+      utilityMessages: 0,
+      marketingMessages: 0,
+      authMessages: 0,
+      serviceCost: 0,
+      utilityCost: 0,
+      marketingCost: 0,
+      authCost: 0,
+      totalApiCost: 0,
+      saasCost: 189.90,
+      totalCost: 189.90,
+      estimatedUsageHours: 0,
+      estimatedUsageDays: 0,
+      subscriptionDuration: '1 mes'
+    };
+  }
 
-      // Only calculate costs if we have real data
-      const totalMessages = analytics?.stats?.totalMessages || 0;
+  // Calculate real costs based on message types
+  const utilityMessages = Math.floor(totalMessages * 0.15); // 15% utility
+  const marketingMessages = Math.floor(totalMessages * 0.10); // 10% marketing
+  const authMessages = Math.floor(totalMessages * 0.05); // 5% authentication
 
-      if (totalMessages === 0) {
-        // No data - show zeros
-        setBillingData({
-          totalMessages: 0,
-          utilityMessages: 0,
-          marketingMessages: 0,
-          authMessages: 0,
-          serviceCost: 0,
-          utilityCost: 0,
-          marketingCost: 0,
-          authCost: 0,
-          totalApiCost: 0,
-          saasCost: 189.90,
-          totalCost: 189.90,
-          estimatedUsageHours: 0,
-          estimatedUsageDays: 0,
-          subscriptionDuration: '1 mes'
-        });
-        return;
-      }
+  const serviceCost = 0; // Free for user-initiated
+  const utilityCost = (utilityMessages * WHATSAPP_PRICING.utility) / 1000;
+  const marketingCost = (marketingMessages * WHATSAPP_PRICING.marketing) / 1000;
+  const authCost = (authMessages * WHATSAPP_PRICING.authentication) / 1000;
+  const totalApiCost = serviceCost + utilityCost + marketingCost + authCost;
 
-      // Calculate real costs based on message types
-      const utilityMessages = Math.floor(totalMessages * 0.15); // 15% utility
-      const marketingMessages = Math.floor(totalMessages * 0.10); // 10% marketing
-      const authMessages = Math.floor(totalMessages * 0.05); // 5% authentication
-
-      const serviceCost = 0; // Free for user-initiated
-      const utilityCost = (utilityMessages * WHATSAPP_PRICING.utility) / 1000;
-      const marketingCost = (marketingMessages * WHATSAPP_PRICING.marketing) / 1000;
-      const authCost = (authMessages * WHATSAPP_PRICING.authentication) / 1000;
-      const totalApiCost = serviceCost + utilityCost + marketingCost + authCost;
-
-      setBillingData({
-        totalMessages,
-        utilityMessages,
-        marketingMessages,
-        authMessages,
-        serviceCost,
-        utilityCost,
-        marketingCost,
-        authCost,
-        totalApiCost,
-        saasCost: 189.90,
-        totalCost: totalApiCost + 189.90,
-        // Tiempo de uso estimado del bot
-        estimatedUsageHours: Math.round(totalMessages * 0.02), // ~2 minutos por mensaje
-        estimatedUsageDays: Math.round((totalMessages * 0.02) / 8), // 8 horas día laboral
-        subscriptionDuration: '1 mes'
-      });
-    } catch (error) {
-      console.error('Failed to fetch billing data:', error);
-      // Set zero values on error - no fake data
-      setBillingData({
-        totalMessages: 0,
-        utilityMessages: 0,
-        marketingMessages: 0,
-        authMessages: 0,
-        serviceCost: 0,
-        utilityCost: 0,
-        marketingCost: 0,
-        authCost: 0,
-        totalApiCost: 0,
-        saasCost: 189.90,
-        totalCost: 189.90,
-        estimatedUsageHours: 0,
-        estimatedUsageDays: 0,
-        subscriptionDuration: '1 mes'
-      });
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
+  return {
+    totalMessages,
+    utilityMessages,
+    marketingMessages,
+    authMessages,
+    serviceCost,
+    utilityCost,
+    marketingCost,
+    authCost,
+    totalApiCost,
+    saasCost: 189.90,
+    totalCost: totalApiCost + 189.90,
+    // Tiempo de uso estimado del bot
+    estimatedUsageHours: Math.round(totalMessages * 0.02), // ~2 minutos por mensaje
+    estimatedUsageDays: Math.round((totalMessages * 0.02) / 8), // 8 horas día laboral
+    subscriptionDuration: '1 mes'
   };
+};
 
-  useEffect(() => {
-    fetchBillingData();
-  }, []);
+const ZERO_BILLING = {
+  totalMessages: 0,
+  utilityMessages: 0,
+  marketingMessages: 0,
+  authMessages: 0,
+  serviceCost: 0,
+  utilityCost: 0,
+  marketingCost: 0,
+  authCost: 0,
+  totalApiCost: 0,
+  saasCost: 189.90,
+  totalCost: 189.90,
+  estimatedUsageHours: 0,
+  estimatedUsageDays: 0,
+  subscriptionDuration: '1 mes'
+};
+
+export const Billing = () => {
+  const { organizationId } = useAuth();
+  const billingQuery = useQuery({
+    queryKey: queryKeys.analytics.full(organizationId),
+    queryFn: async () => {
+      try {
+        const analytics = await getAnalytics();
+        return computeBillingData(analytics);
+      } catch (error) {
+        console.error('Failed to fetch billing data:', error);
+        return ZERO_BILLING;
+      }
+    },
+  });
+  const billingData = billingQuery.data || null;
+  const loading = billingQuery.isLoading;
+  const refreshing = billingQuery.isFetching && !billingQuery.isLoading;
 
   const handleRefresh = () => {
-    setRefreshing(true);
-    fetchBillingData();
+    billingQuery.refetch();
   };
 
   if (loading) {

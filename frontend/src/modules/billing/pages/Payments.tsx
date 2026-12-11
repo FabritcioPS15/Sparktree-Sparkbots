@@ -1,81 +1,126 @@
 import { useState } from 'react';
-import { Download, Filter, Eye } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { CreditCard, FileText } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
 import { Card } from '../../../components/ui/Card';
-import { Button } from '../../../components/ui/Button';
 import { DataTable } from '../../../components/ui/DataTable';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
-import { KebabMenu } from '../../../components/ui/KebabMenu';
+import { PageLoader } from '../../../components/layout/PageLoader';
+import { EmptyState } from '../../../components/ui/EmptyState';
+import { ErrorState } from '../../../components/ui/ErrorState';
+import { LIST_SECONDARY } from '../../../components/ui/listStyles';
+import { useAuth } from '../../../contexts/AuthContext';
+import { getInvoices, getPaymentMethods } from '../../../services/api';
 
-interface Payment {
-  id: string;
-  customer: string;
-  amount: number;
-  status: 'pending' | 'paid' | 'failed';
-  method: string;
-  date: string;
-  invoice: string;
-}
+const formatMoney = (value: number) =>
+  `S/ ${Number(value || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-const mockPayments: Payment[] = [
-  { id: 'PAY-001', customer: 'Empresa ABC', amount: 79.00, status: 'paid', method: 'Stripe', date: '2024-01-15', invoice: 'INV-001' },
-  { id: 'PAY-002', customer: 'Empresa XYZ', amount: 29.00, status: 'paid', method: 'PayPal', date: '2024-01-14', invoice: 'INV-002' },
-  { id: 'PAY-003', customer: 'Empresa 123', amount: 199.00, status: 'pending', method: 'Stripe', date: '2024-01-13', invoice: 'INV-003' },
-  { id: 'PAY-004', customer: 'Empresa 456', amount: 79.00, status: 'failed', method: 'Stripe', date: '2024-01-12', invoice: 'INV-004' },
-];
+const formatDate = (value?: string) => {
+  if (!value) return '-';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString('es-PE');
+};
 
 export const Payments = () => {
+  const { organizationId } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
 
-  const columns = [
-    { key: 'id', header: 'ID' },
-    { key: 'customer', header: 'Cliente' },
-    { key: 'amount', header: 'Monto', render: (value: number) => `$${value.toFixed(2)}` },
-    { key: 'status', header: 'Estado', render: (value: string) => <StatusBadge status={value} /> },
-    { key: 'method', header: 'Método' },
-    { key: 'date', header: 'Fecha' },
-    { key: 'invoice', header: 'Factura' },
-    {
-      key: 'actions', header: '', className: 'w-12',
-      render: () => (
-        <KebabMenu actions={[
-          { label: 'Ver detalle', icon: <Eye className="w-3.5 h-3.5" />, onClick: (e) => e.stopPropagation() },
-          { label: 'Descargar', icon: <Download className="w-3.5 h-3.5" />, onClick: (e) => e.stopPropagation() },
-        ]} />
-      )
+  const { data, isLoading: loading, isError, error, refetch } = useQuery({
+    queryKey: ['billing-payments', organizationId],
+    queryFn: async () => {
+      const [inv, methods] = await Promise.all([
+        getInvoices(organizationId!).catch(() => []),
+        getPaymentMethods(organizationId!).catch(() => []),
+      ]);
+      return {
+        invoices: Array.isArray(inv) ? inv : [],
+        paymentMethods: Array.isArray(methods) ? methods : [],
+      };
     },
+    enabled: !!organizationId,
+  });
+
+  const invoices = data?.invoices ?? [];
+  const paymentMethods = data?.paymentMethods ?? [];
+  const loadError = isError
+    ? (error as any)?.response?.data?.error || 'No se pudo cargar la información de pagos'
+    : null;
+
+  const columns = [
+    { key: 'number', header: 'Factura', render: (value: string, row: any) => (
+      <div>
+        <p className="font-bold text-slate-900 dark:text-white">{value || row.id}</p>
+        <p className={LIST_SECONDARY}>{formatDate(row.created_at || row.createdAt)}</p>
+      </div>
+    )},
+    { key: 'amount', header: 'Monto', render: (value: number) => formatMoney(value) },
+    { key: 'status', header: 'Estado', render: (value: string) => <StatusBadge status={value || 'pending'} /> },
+    { key: 'due_date', header: 'Vencimiento', render: (value: string) => formatDate(value) },
+    { key: 'items', header: 'Ítems', render: (value: any) => Array.isArray(value) ? value.length : 0 },
   ];
 
-  const filteredPayments = mockPayments.filter(payment =>
-    payment.customer.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    payment.id.toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredInvoices = invoices.filter(inv =>
+    String(inv.number || inv.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    String(inv.status || '').toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  const defaultMethod = paymentMethods.find((m: any) => m.is_default || m.isDefault);
+
+  if (loading) return <PageLoader sectionName="Pagos" />;
 
   return (
     <PageContainer>
-      <PageHeader title="Pagos" description="Pasarela de pago e historial de cobros" />
+      <PageHeader title="Pagos" description="Facturación y métodos de pago de la suscripción" />
       <PageBody>
-        <Card>
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <SearchBar
-                placeholder="Buscar pagos..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="max-w-xs"
-              />
-              <Button variant="outline" size="sm" leftIcon={<Filter className="w-4 h-4" />}>Filtros</Button>
+        {defaultMethod && (
+          <Card className="mb-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 bg-accent-500/10 rounded-xl text-accent-500">
+                <CreditCard className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-slate-900 dark:text-white">
+                  {defaultMethod.brand || defaultMethod.type || 'Método de pago'}
+                  {defaultMethod.last4 ? ` ···· ${defaultMethod.last4}` : ''}
+                </p>
+                <p className={LIST_SECONDARY}>Método predeterminado</p>
+              </div>
             </div>
-          </div>
-          <DataTable
-            data={filteredPayments}
-            columns={columns}
-            pagination={{ currentPage, totalPages: Math.ceil(filteredPayments.length / 10), onPageChange: setCurrentPage }}
-          />
+          </Card>
+        )}
+
+        <Card>
+          {loadError ? (
+            <ErrorState message={loadError} onRetry={() => refetch()} />
+          ) : (
+            <>
+              <div className="flex items-center justify-between mb-4">
+                <SearchBar
+                  placeholder="Buscar facturas..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="max-w-xs"
+                />
+              </div>
+              {filteredInvoices.length === 0 ? (
+                <EmptyState
+                  icon={FileText}
+                  title="Sin facturas"
+                  description="Aún no hay facturas emitidas para esta organización."
+                />
+              ) : (
+                <DataTable
+                  data={filteredInvoices}
+                  columns={columns}
+                  pagination={{ currentPage, totalPages: Math.ceil(filteredInvoices.length / 10) || 1, onPageChange: setCurrentPage }}
+                />
+              )}
+            </>
+          )}
         </Card>
       </PageBody>
     </PageContainer>

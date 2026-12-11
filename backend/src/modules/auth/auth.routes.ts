@@ -6,6 +6,7 @@ import { getRolePermissions, normalizeRole } from '../../access/catalog';
 import { getUserMemberships, organizationExists, selectMembership } from '../../access/membership';
 import { clearSessionCookie, setSessionCookie } from './session';
 import { organizationService, slugify } from '../onboarding/organization.service';
+import { authRateLimit } from '../../security/middleware/security.middleware';
 
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
@@ -51,7 +52,7 @@ const getSelectedOrganizationId = async (req: express.Request) => {
 };
 
 // POST /api/auth/login
-router.post('/login', async (req, res) => {
+router.post('/login', authRateLimit, async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -117,7 +118,7 @@ router.post('/login', async (req, res) => {
 });
 
 // POST /api/auth/register
-router.post('/register', async (req, res) => {
+router.post('/register', authRateLimit, async (req, res) => {
   try {
     const { email, password, name, organizationName, organizationSlug, planId, trialDays } = req.body || {};
     if (!email || !password || !name || !organizationName) {
@@ -184,7 +185,7 @@ router.post('/register', async (req, res) => {
 });
 
 // POST /api/auth/recover-password
-router.post('/recover-password', async (req, res) => {
+router.post('/recover-password', authRateLimit, async (req, res) => {
   console.log('[Auth Route] Password recovery attempt for email:', req.body?.email);
   try {
     const { email } = req.body;
@@ -234,7 +235,7 @@ router.post('/recover-password', async (req, res) => {
 });
 
 // POST /api/auth/reset-password
-router.post('/reset-password', async (req, res) => {
+router.post('/reset-password', authRateLimit, async (req, res) => {
   console.log('[Auth Route] Password reset attempt');
   try {
     const { token, newPassword } = req.body;
@@ -285,7 +286,7 @@ router.post('/reset-password', async (req, res) => {
 });
 
 // POST /api/auth/admin-login (Single-click admin login for local development)
-router.post('/admin-login', async (req, res) => {
+router.post('/admin-login', authRateLimit, async (req, res) => {
   console.log('[Auth Route] Admin login attempt (single-click)');
   try {
     // Check if this is a development environment

@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   BarChart, Bar, AreaChart, Area
@@ -8,6 +9,8 @@ import {
   Clock, Target, ArrowUp, ArrowDown, ListFilter, Camera, Music2, Send, MessageSquare
 } from 'lucide-react';
 import { getAnalytics } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
@@ -93,27 +96,16 @@ const tooltipStyle = {
 };
 
 export const Analytics = () => {
-  const [analyticsData, setAnalyticsData] = useState<AnalyticsData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { organizationId } = useAuth();
   const [selectedChannel, setSelectedChannel] = useState('all');
 
-  useEffect(() => {
-    const fetchRealData = async () => {
-      try {
-        setLoading(true);
-        const analytics = await fetchAnalyticsData();
-        setAnalyticsData(analytics);
-        setError(null);
-      } catch (err) {
-        console.error('Failed to load analytics:', err);
-        setError('No se pudieron cargar las analíticas');
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchRealData();
-  }, []);
+  const analyticsQuery = useQuery({
+    queryKey: queryKeys.analytics.full(organizationId),
+    queryFn: fetchAnalyticsData,
+  });
+  const analyticsData = analyticsQuery.data || null;
+  const loading = analyticsQuery.isLoading;
+  const error = analyticsQuery.isError ? 'No se pudieron cargar las analíticas' : null;
 
   if (loading) return <PageLoader sectionName="Analíticas" />;
 

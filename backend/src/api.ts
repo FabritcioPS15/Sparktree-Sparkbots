@@ -49,7 +49,7 @@ import organizationRoutes from './modules/onboarding/organization.routes';
 import publicOrganizationRoutes from './modules/onboarding/public.routes';
 import metaOAuthRoutes, { metaOAuthCallback } from './modules/integrations/meta/oauth.routes';
 
-import { securityHeaders, globalRateLimit, apiRateLimit, authRateLimit } from './security/middleware/security.middleware';
+import { securityHeaders, globalRateLimit, apiRateLimit, authSessionRateLimit } from './security/middleware/security.middleware';
 import { sendQuotaError } from './billing/quota';
 
 // Load environment variables
@@ -300,7 +300,9 @@ app.get('/metrics', async (req: Request, res: Response) => {
 });
 
 // API Routes
-app.use('/api/auth', authRateLimit, authRoutes, publicOrganizationRoutes);
+// Session endpoints get a dedicated, generous bucket. Credential endpoints
+// (login/register/recover/reset/admin-login) apply authRateLimit per-route.
+app.use('/api/auth', authSessionRateLimit, authRoutes, publicOrganizationRoutes);
 
 // Auth and Tenant Middleware (Applied to all following /api routes)
 import { authenticateToken } from './core/middleware/auth';

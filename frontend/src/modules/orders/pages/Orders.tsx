@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Edit, Trash2, ShoppingCart, ListFilter, Clock, CreditCard, Truck, CheckCircle2, XCircle, MessageCircle, Camera, Music2, Send, MessageSquare } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
@@ -17,20 +18,16 @@ import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { PageLoader } from '../../../components/layout/PageLoader';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { getOrders, createOrder, deleteOrder } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { Can } from '../../../components/auth/Can';
 
 interface Order {
   id: string; customer: string; items: number; total: number;
   status: 'pending' | 'paid' | 'sent' | 'delivered' | 'cancelled';
   date: string; channel: string;
 }
-
-const mockOrders: Order[] = [
-  { id: 'ORD-001', customer: 'Juan Pérez', items: 3, total: 150.00, status: 'pending', date: '2024-01-15', channel: 'WhatsApp' },
-  { id: 'ORD-002', customer: 'María García', items: 1, total: 75.00, status: 'paid', date: '2024-01-14', channel: 'Instagram' },
-  { id: 'ORD-003', customer: 'Carlos López', items: 5, total: 320.00, status: 'sent', date: '2024-01-13', channel: 'WhatsApp' },
-  { id: 'ORD-004', customer: 'Ana Martínez', items: 2, total: 120.00, status: 'delivered', date: '2024-01-12', channel: 'Messenger' },
-  { id: 'ORD-005', customer: 'Pedro Sánchez', items: 4, total: 280.00, status: 'cancelled', date: '2024-01-11', channel: 'Telegram' },
-];
 
 const CHANNELS = ['WhatsApp', 'Instagram', 'Messenger', 'Telegram', 'TikTok'];
 
@@ -56,34 +53,55 @@ const mapOrder = (row: any): Order => ({
 
 export const Orders = () => {
   const { addNotification } = useNotifications();
+  const { can } = usePermissions();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterChannel, setFilterChannel] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [currentPage, setCurrentPage] = useState(1);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [orders, setOrders] = useState<Order[]>(mockOrders);
-  const [loading, setLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const rows = await getOrders();
-        if (!cancelled) setOrders((Array.isArray(rows) ? rows : []).map(mapOrder));
-      } catch (err) {
-        console.error('Failed to load orders:', err);
-      } finally {
-        if (!cancelled) setLoading(false);
+  const ordersQuery = useQuery({
+    queryKey: queryKeys.orders.list(organizationId),
+    queryFn: async () => {
+      const rows = await getOrders();
+      return (Array.isArray(rows) ? rows : []).map(mapOrder);
+    },
+  });
+  const orders = ordersQuery.data || [];
+  const loading = ordersQuery.isLoading;
+
+  const createMutation = useMutation({
+    mutationFn: (data: any) => createOrder(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.orders.list(organizationId) });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteOrder(id),
+    onMutate: async (id) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.orders.list(organizationId) });
+      const previous = queryClient.getQueryData<Order[]>(queryKeys.orders.list(organizationId));
+      queryClient.setQueryData<Order[]>(queryKeys.orders.list(organizationId), (old) => (old || []).filter(o => o.id !== id));
+      return { previous };
+    },
+    onError: (_err, _id, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(queryKeys.orders.list(organizationId), context.previous);
       }
-    })();
-    return () => { cancelled = true; };
-  }, []);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.orders.list(organizationId) });
+    },
+  });
 
   const handleCreate = async (customer: string, _product: string, amount: string) => {
     try {
-      const created = await createOrder({
+      await createMutation.mutateAsync({
         customer,
         items: 1,
         total: Number(amount) || 0,
@@ -91,7 +109,6 @@ export const Orders = () => {
         date: todayStr(),
         channel: 'WhatsApp',
       });
-      setOrders(prev => [mapOrder(created), ...prev]);
       addNotification({ type: 'success', title: 'Pedido creado', message: `Se ha creado el pedido para ${customer}` });
       setShowCreateModal(false);
     } catch (err) {
@@ -103,9 +120,8 @@ export const Orders = () => {
     if (!deleteTarget) return;
     const order = deleteTarget;
     setDeleteTarget(null);
-    setOrders(prev => prev.filter(o => o.id !== order.id));
     try {
-      await deleteOrder(order.id);
+      await deleteMutation.mutateAsync(order.id);
       addNotification({ type: 'success', title: 'Pedido eliminado', message: `Se ha eliminado el pedido de ${order.customer}` });
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar el pedido.' });
@@ -123,7 +139,7 @@ export const Orders = () => {
     { key: 'actions', header: '', className: 'w-12', render: (_v: unknown, row: Order) => (
       <KebabMenu actions={[
         { label: 'Ver detalle', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => {} },
-        { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => { setDeleteTarget(row); }, variant: 'danger' },
+        ...(can('crm.manage') ? [{ label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => { setDeleteTarget(row); }, variant: 'danger' as const }] : []),
       ]} />
     )},
   ];
@@ -145,9 +161,11 @@ export const Orders = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={orders.length} />
-            <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
-              Nuevo Pedido
-            </HeaderButton>
+            <Can permission="crm.manage">
+              <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
+                Nuevo Pedido
+              </HeaderButton>
+            </Can>
           </div>
         }
       />

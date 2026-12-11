@@ -1,0 +1,114 @@
+// Query Keys centralizadas por dominio.
+// TODA clave incluye el organizationId activo (tenant) como segundo segmento:
+//   ['tenant', <orgId>, <dominio>, ...params]
+// Así dos organizaciones nunca comparten caché y un cambio de tenant separa
+// los datos automáticamente. Además, AuthContext limpia la caché completa al
+// cambiar de organización como segunda barrera.
+
+export type OrgId = string | null | undefined;
+
+export const tenantKey = (orgId: OrgId, ...parts: readonly unknown[]) =>
+  ['tenant', orgId ?? 'anonymous', ...parts] as const;
+
+export const queryKeys = {
+  dashboard: {
+    analytics: (orgId: OrgId, range: string) => tenantKey(orgId, 'dashboard', 'analytics', range),
+    legacy: (orgId: OrgId) => tenantKey(orgId, 'dashboard', 'legacy'),
+    crm: (orgId: OrgId) => tenantKey(orgId, 'dashboard', 'crm'),
+    orders: (orgId: OrgId) => tenantKey(orgId, 'dashboard', 'orders'),
+    quotes: (orgId: OrgId) => tenantKey(orgId, 'dashboard', 'quotes'),
+    promotions: (orgId: OrgId) => tenantKey(orgId, 'dashboard', 'promotions'),
+    calendar: (orgId: OrgId) => tenantKey(orgId, 'dashboard', 'calendar'),
+    reminders: (orgId: OrgId) => tenantKey(orgId, 'dashboard', 'reminders'),
+    modules: (orgId: OrgId) => tenantKey(orgId, 'dashboard', 'modules'),
+  },
+  analytics: {
+    full: (orgId: OrgId) => tenantKey(orgId, 'analytics', 'full'),
+  },
+  crm: {
+    clients: (orgId: OrgId) => tenantKey(orgId, 'crm', 'clients'),
+    leads: (orgId: OrgId) => tenantKey(orgId, 'crm', 'leads'),
+    deals: (orgId: OrgId) => tenantKey(orgId, 'crm', 'deals'),
+    pipeline: (orgId: OrgId) => tenantKey(orgId, 'crm', 'pipeline'),
+  },
+  orders: {
+    list: (orgId: OrgId) => tenantKey(orgId, 'orders', 'list'),
+  },
+  calendar: {
+    events: (orgId: OrgId) => tenantKey(orgId, 'calendar', 'events'),
+  },
+  promotions: {
+    list: (orgId: OrgId) => tenantKey(orgId, 'promotions', 'list'),
+  },
+  businessHours: {
+    list: (orgId: OrgId) => tenantKey(orgId, 'businessHours', 'list'),
+  },
+  assignment: {
+    agents: (orgId: OrgId) => tenantKey(orgId, 'assignment', 'agents'),
+  },
+  conversations: {
+    list: (orgId: OrgId, params?: unknown) => tenantKey(orgId, 'conversations', 'list', params ?? null),
+    contacts: (orgId: OrgId, search?: string) => tenantKey(orgId, 'conversations', 'contacts', search ?? ''),
+    messages: (orgId: OrgId, id: string) => tenantKey(orgId, 'conversations', 'messages', id),
+    searchContacts: (orgId: OrgId, q: string) => tenantKey(orgId, 'conversations', 'search-contacts', q),
+    searchAll: (orgId: OrgId, q: string) => tenantKey(orgId, 'conversations', 'search-all', q),
+    pendingCount: (orgId: OrgId) => tenantKey(orgId, 'conversations', 'pending-count'),
+  },
+  templates: {
+    list: (orgId: OrgId, category?: string) => tenantKey(orgId, 'templates', 'list', category ?? 'all'),
+    stats: (orgId: OrgId) => tenantKey(orgId, 'templates', 'stats'),
+  },
+  knowledge: {
+    bases: (orgId: OrgId) => tenantKey(orgId, 'knowledge', 'bases'),
+    documents: (orgId: OrgId, baseId: string) => tenantKey(orgId, 'knowledge', 'documents', baseId),
+  },
+  catalogs: {
+    list: (orgId: OrgId) => tenantKey(orgId, 'catalogs', 'list'),
+  },
+  quotes: {
+    list: (orgId: OrgId) => tenantKey(orgId, 'quotes', 'list'),
+  },
+  reminders: {
+    list: (orgId: OrgId) => tenantKey(orgId, 'reminders', 'list'),
+  },
+  campaigns: {
+    list: (orgId: OrgId) => tenantKey(orgId, 'campaigns', 'list'),
+  },
+  billing: {
+    plans: (orgId: OrgId) => tenantKey(orgId, 'billing', 'plans'),
+    subscription: (orgId: OrgId, tenantId: string) => tenantKey(orgId, 'billing', 'subscription', tenantId),
+    invoices: (orgId: OrgId, tenantId: string) => tenantKey(orgId, 'billing', 'invoices', tenantId),
+    usage: (orgId: OrgId, tenantId: string) => tenantKey(orgId, 'billing', 'usage', tenantId),
+    paymentMethods: (orgId: OrgId, tenantId: string) => tenantKey(orgId, 'billing', 'payment-methods', tenantId),
+  },
+  notifications: {
+    list: (orgId: OrgId, filters?: unknown) => tenantKey(orgId, 'notifications', 'list', filters ?? null),
+  },
+  flows: {
+    list: (orgId: OrgId) => tenantKey(orgId, 'flows', 'list'),
+    workflows: (orgId: OrgId) => tenantKey(orgId, 'flows', 'workflows'),
+  },
+  whatsapp: {
+    lines: (orgId: OrgId) => tenantKey(orgId, 'whatsapp', 'lines'),
+  },
+  channels: {
+    qrStatus: (orgId: OrgId) => tenantKey(orgId, 'channels', 'qr-status'),
+    platformConnections: (orgId: OrgId) => tenantKey(orgId, 'channels', 'platform-connections'),
+  },
+  users: {
+    team: (orgId: OrgId) => tenantKey(orgId, 'users', 'team'),
+    auditLogs: (orgId: OrgId, params?: unknown) => tenantKey(orgId, 'users', 'audit-logs', params ?? null),
+  },
+  ai: {
+    providers: (orgId: OrgId) => tenantKey(orgId, 'ai', 'providers'),
+  },
+  settings: {
+    org: (orgId: OrgId) => tenantKey(orgId, 'settings', 'organization'),
+    branding: (orgId: OrgId) => tenantKey(orgId, 'settings', 'branding'),
+    members: (orgId: OrgId) => tenantKey(orgId, 'settings', 'members'),
+  },
+  organizations: {
+    list: (orgId: OrgId) => tenantKey(orgId, 'organizations', 'list'),
+    admin: (orgId: OrgId) => tenantKey(orgId, 'organizations', 'admin'),
+  },
+} as const;

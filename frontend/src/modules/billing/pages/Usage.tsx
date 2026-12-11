@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   BarChart3,
@@ -23,6 +23,7 @@ import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { LIST_HEADER, LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useAuth } from '../../../contexts/AuthContext';
 import { checkLimits, getUsage } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
 
 type MetricKey =
   | 'messages'
@@ -152,55 +153,38 @@ const getProgressColor = (state: UsageState) => {
 
 export const Usage = () => {
   const { organizationId } = useAuth();
-  const [entitlement, setEntitlement] = useState<OrganizationEntitlement | null>(null);
-  const [usageRecords, setUsageRecords] = useState<UsageRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
 
-  useEffect(() => {
-    let cancelled = false;
+  const usageQuery = useQuery({
+    queryKey: [...queryKeys.billing.usage(organizationId, organizationId || ''), 'combined'],
+    enabled: !!organizationId,
+    queryFn: async () => {
+      const [usageData, entitlementData] = await Promise.all([
+        getUsage(organizationId!),
+        checkLimits(organizationId!),
+      ]);
 
-    const fetchUsage = async () => {
-      setLoading(true);
-      setError(null);
-      setEntitlement(null);
-      setUsageRecords([]);
-
-      if (!organizationId) {
-        setLoading(false);
-        setError('No se pudo identificar la organización. Vuelve a iniciar sesión.');
-        return;
+      if (!Array.isArray(usageData)) {
+        throw new Error('La API devolvió un formato de uso inválido');
+      }
+      if (!entitlementData || typeof entitlementData !== 'object' || !entitlementData.usage || !entitlementData.limits) {
+        throw new Error('La API devolvió un formato de límites inválido');
       }
 
-      try {
-        const [usageData, entitlementData] = await Promise.all([
-          getUsage(organizationId),
-          checkLimits(organizationId),
-        ]);
+      return {
+        usageRecords: usageData as UsageRecord[],
+        entitlement: entitlementData as OrganizationEntitlement,
+      };
+    },
+  });
 
-        if (!Array.isArray(usageData)) {
-          throw new Error('La API devolvió un formato de uso inválido');
-        }
-        if (!entitlementData || typeof entitlementData !== 'object' || !entitlementData.usage || !entitlementData.limits) {
-          throw new Error('La API devolvió un formato de límites inválido');
-        }
-        if (cancelled) return;
-
-        setUsageRecords(usageData as UsageRecord[]);
-        setEntitlement(entitlementData as OrganizationEntitlement);
-      } catch {
-        if (!cancelled) {
-          setError('No se pudo cargar el uso y los límites. Inténtalo de nuevo.');
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    void fetchUsage();
-    return () => { cancelled = true; };
-  }, [organizationId, refreshKey]);
+  const entitlement = usageQuery.data?.entitlement || null;
+  const usageRecords = usageQuery.data?.usageRecords || [];
+  const loading = usageQuery.isLoading;
+  const error = !organizationId
+    ? 'No se pudo identificar la organización. Vuelve a iniciar sesión.'
+    : usageQuery.isError
+      ? 'No se pudo cargar el uso y los límites. Inténtalo de nuevo.'
+      : null;
 
   const exceededCount = entitlement
     ? Object.values(entitlement.usage).filter((state) => state.exceeded).length
@@ -217,7 +201,7 @@ export const Usage = () => {
         icon={BarChart3}
         action={
           <HeaderButton
-            onClick={() => setRefreshKey((value) => value + 1)}
+            onClick={() => usageQuery.refetch()}
             disabled={loading || !organizationId}
             icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
           >
@@ -239,7 +223,7 @@ export const Usage = () => {
             </div>
             {organizationId && (
               <HeaderButton
-                onClick={() => setRefreshKey((value) => value + 1)}
+                onClick={() => usageQuery.refetch()}
                 icon={<RefreshCw className="w-4 h-4" />}
               >
                 Reintentar

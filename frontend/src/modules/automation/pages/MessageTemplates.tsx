@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Edit, Trash2, MessageSquare, FileText, BarChart3, Copy, ListFilter, Megaphone, Bell, Smile, Repeat, Clock, Tag } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
@@ -18,6 +19,10 @@ import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles'
 import {
   getMessageTemplates, getMessageTemplateStats, createMessageTemplate, updateMessageTemplate, deleteMessageTemplate,
 } from '../../../services/api';
+import { queryKeys, tenantKey } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { Can } from '../../../components/auth/Can';
 
 interface MessageTemplate {
   id: string;
@@ -61,9 +66,10 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 export const MessageTemplates = () => {
   const { addNotification } = useNotifications();
-  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
-  const [stats, setStats] = useState<TemplateStats | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { canAny } = usePermissions();
+  const canManageTemplates = canAny(['automations.create', 'automations.update', 'automations.delete']);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
@@ -74,25 +80,36 @@ export const MessageTemplates = () => {
   const [formData, setFormData] = useState({ name: '', category: 'general', content: '' });
   const [saving, setSaving] = useState(false);
 
-  const loadData = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    try {
+  const templatesQuery = useQuery({
+    queryKey: [...queryKeys.templates.list(organizationId, filterCategory), 'with-stats'],
+    queryFn: async () => {
       const [tpls, st] = await Promise.all([
         getMessageTemplates(filterCategory !== 'all' ? filterCategory : undefined),
         getMessageTemplateStats(),
       ]);
-      setTemplates(Array.isArray(tpls) ? tpls : []);
-      setStats(st);
-    } catch (err) {
-      console.error('Failed to load templates:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [filterCategory]);
+      return {
+        templates: Array.isArray(tpls) ? tpls : [],
+        stats: st as TemplateStats | null,
+      };
+    },
+  });
+  const templates = templatesQuery.data?.templates || [];
+  const stats = templatesQuery.data?.stats || null;
+  const loading = templatesQuery.isLoading;
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  const invalidateTemplates = () => {
+    queryClient.invalidateQueries({ queryKey: tenantKey(organizationId, 'templates') });
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: async ({ id, data }: { id?: string; data: any }) =>
+      id ? updateMessageTemplate(id, data) : createMessageTemplate(data),
+    onSuccess: invalidateTemplates,
+  });
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteMessageTemplate(id),
+    onSuccess: invalidateTemplates,
+  });
 
   const openCreate = () => {
     setFormData({ name: '', category: 'general', content: '' });
@@ -117,15 +134,9 @@ export const MessageTemplates = () => {
     }
     setSaving(true);
     try {
-      if (editTemplate) {
-        await updateMessageTemplate(editTemplate.id, formData);
-        addNotification({ type: 'success', title: 'Plantilla actualizada', message: `Se actualizó "${formData.name}".` });
-      } else {
-        await createMessageTemplate(formData);
-        addNotification({ type: 'success', title: 'Plantilla creada', message: `Se creó "${formData.name}".` });
-      }
+      await saveMutation.mutateAsync({ id: editTemplate?.id, data: formData });
+      addNotification({ type: 'success', title: editTemplate ? 'Plantilla actualizada' : 'Plantilla creada', message: `"${formData.name}" ${editTemplate ? 'actualizada' : 'creada'} correctamente.` });
       setShowCreateModal(false);
-      await loadData(true);
     } catch (err: any) {
       addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || 'No se pudo guardar la plantilla.' });
     } finally {
@@ -136,11 +147,9 @@ export const MessageTemplates = () => {
   const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await deleteMessageTemplate(deleteTarget.id);
-      setTemplates((prev) => prev.filter((t) => t.id !== deleteTarget.id));
+      await deleteMutation.mutateAsync(deleteTarget.id);
       setDeleteTarget(null);
       addNotification({ type: 'success', title: 'Eliminada', message: `Se eliminó la plantilla "${deleteTarget.name}".` });
-      await loadData(true);
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar la plantilla.' });
     }
@@ -191,8 +200,10 @@ export const MessageTemplates = () => {
       key: 'actions', header: '', className: 'w-12', render: (_v: unknown, row: MessageTemplate) => (
         <KebabMenu actions={[
           { label: 'Copiar contenido', icon: <Copy className="w-3.5 h-3.5" />, onClick: () => { navigator.clipboard.writeText(row.content); addNotification({ type: 'success', title: 'Copiado', message: 'Plantilla copiada al portapapeles.' }); } },
-          { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => openEdit(row) },
-          { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(row), variant: 'danger' },
+          ...(canManageTemplates ? [
+            { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => openEdit(row) },
+            { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(row), variant: 'danger' as const },
+          ] : []),
         ]} />
       ),
     },
@@ -207,9 +218,11 @@ export const MessageTemplates = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={templates.length} />
-            <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
-              Nueva Plantilla
-            </HeaderButton>
+            <Can anyOf={['automations.create', 'automations.update']}>
+              <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
+                Nueva Plantilla
+              </HeaderButton>
+            </Can>
           </div>
         }
       />
@@ -253,9 +266,11 @@ export const MessageTemplates = () => {
                     </div>
                     <div className="flex gap-1">
                       <KebabMenu actions={[
-                        { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => openEdit(t) },
+                        ...(canManageTemplates ? [
+                          { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => openEdit(t) },
+                          { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(t), variant: 'danger' as const },
+                        ] : []),
                         { label: 'Copiar', icon: <Copy className="w-3.5 h-3.5" />, onClick: () => { navigator.clipboard.writeText(t.content); addNotification({ type: 'success', title: 'Copiado', message: 'Plantilla copiada al portapapeles.' }); } },
-                        { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(t), variant: 'danger' },
                       ]} />
                     </div>
                   </div>
@@ -268,9 +283,11 @@ export const MessageTemplates = () => {
                   </div>
                   <h3 className="text-base font-black text-slate-900 dark:text-white mb-1">No hay plantillas</h3>
                   <p className="text-xs text-slate-400 max-w-sm mb-5">Crea tu primera plantilla para reutilizar mensajes en campañas y recordatorios.</p>
-                  <button onClick={openCreate} className="flex items-center gap-2 px-5 h-10 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-sm font-black rounded-xl hover:opacity-90 transition-all">
-                    <Plus className="w-4 h-4" /> Crear plantilla
-                  </button>
+                  <Can anyOf={['automations.create', 'automations.update']}>
+                    <button onClick={openCreate} className="flex items-center gap-2 px-5 h-10 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-sm font-black rounded-xl hover:opacity-90 transition-all">
+                      <Plus className="w-4 h-4" /> Crear plantilla
+                    </button>
+                  </Can>
                 </div>
               )}
             </div>

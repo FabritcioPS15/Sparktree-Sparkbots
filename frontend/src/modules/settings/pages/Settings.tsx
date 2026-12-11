@@ -14,7 +14,7 @@ import { Dropdown } from '../../../components/ui/Dropdown';
 import { LIST_HEADER, LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { PageBody } from '../../../components/layout/PageBody';
 import {
-  getKnowledgeBases, getSubscription, recoverPassword,
+  getAIProviders, getKnowledgeBases, getSubscription, recoverPassword,
 } from '../../../services/api';
 import { WorkspaceBranding } from '../components/WorkspaceBranding';
 import { TeamManagement } from '../components/TeamManagement';
@@ -87,7 +87,6 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 const PROFILE_KEY = 'sparkbot_profile_settings';
 const EMAIL_KEY = 'sparkbot_email_settings';
 const QUICK_REPLIES_KEY = 'sparkbot_quick_replies';
-const AI_PROVIDERS_KEY = 'sparkbot_ai_providers';
 const DEFAULT_QUICK_REPLIES = ['Gracias', 'Perfecto', 'Enviado', 'Confirmado', 'Te llamo'];
 
 const readStorage = <T,>(key: string, fallback: T): T => {
@@ -551,21 +550,22 @@ const AI_PROVIDER_LABELS: Record<string, string> = {
   local: 'Ollama local',
 };
 
-const loadConfiguredProviders = (): string[] => {
-  try {
-    const raw = localStorage.getItem(AI_PROVIDERS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as Record<string, { configured?: boolean }>;
-    return Object.entries(parsed)
-      .filter(([, state]) => state?.configured)
-      .map(([key]) => AI_PROVIDER_LABELS[key] || key);
-  } catch {
-    return [];
-  }
-};
-
 const AISection = () => {
-  const [configured] = useState<string[]>(loadConfiguredProviders);
+  const [configured, setConfigured] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    getAIProviders()
+      .then((data) => {
+        if (!mounted) return;
+        const list = Array.isArray(data) ? data : [];
+        setConfigured(list.filter((p: any) => p?.configured).map((p: any) => AI_PROVIDER_LABELS[p.provider] || p.provider));
+      })
+      .catch(() => { if (mounted) setConfigured([]); })
+      .finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
+  }, []);
 
   return (
     <div className="space-y-4">
@@ -574,7 +574,9 @@ const AISection = () => {
         description="Modelos que responden en bots y automatizaciones."
         action={<Link to="/ai/providers" className={linkButtonClass}>Configurar proveedores <ArrowRight className="w-3.5 h-3.5" /></Link>}
       >
-        {configured.length === 0 ? (
+        {loading ? (
+          <div className="py-6 flex justify-center"><Loader size="sm" /></div>
+        ) : configured.length === 0 ? (
           <div className="py-6 text-center space-y-2">
             <Brain className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600" />
             <p className={LIST_SECONDARY}>Aún no hay proveedores configurados.</p>

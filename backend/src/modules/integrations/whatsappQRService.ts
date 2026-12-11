@@ -10,6 +10,7 @@ import path from 'path';
 import fs from 'fs';
 import { supabase } from '../../core/config/supabase';
 import { handleIncomingMessage } from '../bots/engine/flow-core';
+import { truncateGraphemes } from '../../shared/utils/truncateText';
 
 class WhatsAppQRService {
   private socket: any = null;
@@ -361,11 +362,17 @@ class WhatsAppQRService {
     // List-interactive "Ver opciones" para menús de hasta 10 opciones
     // (más cómodo de leer que la lista numerada). Más de 10 → texto numerado.
     if (buttons.length <= 10) {
-      const rows = buttons.map((btn: any, index: number) => ({
-        title: (btn.text || btn.title || `Opción ${index + 1}`).substring(0, 24),
-        rowId: btn.id || `btn_${index}`,
-        description: btn.description ? btn.description.substring(0, 72) : undefined,
-      }));
+      const rows = buttons.map((btn: any, index: number) => {
+        const rawTitle = btn.text || btn.title || `Opción ${index + 1}`;
+        const title = truncateGraphemes(rawTitle, 24);
+        return {
+          title,
+          rowId: btn.id || `btn_${index}`,
+          description: btn.description
+            ? truncateGraphemes(btn.description, 72)
+            : title !== rawTitle ? truncateGraphemes(rawTitle, 72) : undefined,
+        };
+      });
 
       if (options?.showBackButton && rows.length < 10) {
         rows.push({ title: options?.backButtonLabel || '↩ Volver', rowId: 'btn_back', description: undefined });

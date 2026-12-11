@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Send, Play, Pause, Trash2, Eye, Plus, Bell, RefreshCw, AlertTriangle,
   Clock, RotateCcw, Calendar, Download, CheckCircle, X, Users, LayoutGrid,
@@ -27,6 +28,8 @@ import {
   deleteReminder, cancelReminder, exportReminderExcel,
   getAllReminderContacts,
 } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
 
 interface Reminder {
   id: string;
@@ -81,13 +84,28 @@ const scheduleTypeMeta: Record<string, { label: string; icon: any }> = {
   recurring: { label: 'Recurrente', icon: RotateCcw },
 };
 
+const hasActiveSend = (list: Reminder[]) => {
+  return list.some((r) => r.status === 'sending' || r.status === 'paused');
+};
+
+const isActiveStatus = (status?: string) => status === 'sending' || status === 'paused';
+
 export const Reminders = () => {
   const { addNotification } = useNotifications();
-  const [reminders, setReminders] = useState<Reminder[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
+  const remindersQuery = useQuery({
+    queryKey: queryKeys.reminders.list(organizationId),
+    queryFn: async () => {
+      const rows = await getReminders();
+      return Array.isArray(rows) ? rows : [];
+    },
+    refetchInterval: (data) => (hasActiveSend(data || []) ? 1200 : false),
+  });
+  const reminders = remindersQuery.data || [];
+  const loading = remindersQuery.isLoading;
   const [showCreate, setShowCreate] = useState(false);
-  const [detail, setDetail] = useState<ReminderDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailBase, setDetailBase] = useState<Reminder | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Reminder | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
@@ -99,12 +117,17 @@ export const Reminders = () => {
   const [filterSchedule, setFilterSchedule] = useState('all');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [exportingId, setExportingId] = useState<string | null>(null);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const detailRef = useRef<ReminderDetail | null>(null);
 
-  useEffect(() => {
-    detailRef.current = detail;
-  }, [detail]);
+  const detailQuery = useQuery({
+    queryKey: [...queryKeys.reminders.list(organizationId), 'detail', detailBase?.id || ''],
+    queryFn: () => getReminder(detailBase!.id),
+    enabled: !!detailBase,
+    refetchInterval: (data) => (isActiveStatus((data as ReminderDetail | undefined)?.status) ? 1200 : false),
+  });
+  const detail: ReminderDetail | null = detailQuery.data || (detailBase
+    ? { ...detailBase, contacts: [], count: 0, logs: [] }
+    : null);
+  const detailLoading = detailQuery.isLoading;
 
   const filteredContacts = useMemo(() => {
     if (!detail) return [];
@@ -119,73 +142,20 @@ export const Reminders = () => {
     });
   }, [detail, contactFilter, contactStatusFilter]);
 
-  const hasActiveSend = useCallback((list: Reminder[]) => {
-    return list.some((r) => r.status === 'sending' || r.status === 'paused');
-  }, []);
+  const refreshReminders = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.reminders.list(organizationId) });
 
-  const loadReminders = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    try {
-      const rows = await getReminders();
-      const list = Array.isArray(rows) ? rows : [];
-      setReminders(list);
-
-      // Si el modal de detalle está abierto, refrescamos en tiempo real sus datos y contactos
-      if (detailRef.current) {
-        try {
-          const freshDetail = await getReminder(detailRef.current.id);
-          if (freshDetail) {
-            setDetail(freshDetail);
-          }
-        } catch {
-          // ignore silent poll error
-        }
-      }
-
-      const active = hasActiveSend(list);
-      if (active && !pollRef.current) {
-        pollRef.current = setInterval(() => loadReminders(true), 1200);
-      } else if (!active && pollRef.current) {
-        clearInterval(pollRef.current);
-        pollRef.current = null;
-      }
-    } catch (err) {
-      console.error('Failed to load reminders:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [hasActiveSend]);
-
-  useEffect(() => {
-    loadReminders();
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
-  }, [loadReminders]);
-
-  const openDetail = async (reminder: Reminder) => {
-    setDetail({ ...reminder, contacts: [], count: 0, logs: [] });
-    detailRef.current = { ...reminder, contacts: [], count: 0, logs: [] };
-    setDetailLoading(true);
+  const openDetail = (reminder: Reminder) => {
+    setDetailBase(reminder);
     setContactStatusFilter('all');
     setContactFilter('');
-    try {
-      const row = await getReminder(reminder.id);
-      setDetail(row);
-      detailRef.current = row;
-    } catch {
-      setDetail(null);
-      detailRef.current = null;
-    } finally {
-      setDetailLoading(false);
-    }
   };
 
   const handleSend = async (reminder: Reminder) => {
     try {
       await sendReminder(reminder.id);
       addNotification({ type: 'success', title: 'Enviando', message: `Recordatorio "${reminder.name}" iniciado.` });
-      await loadReminders(true);
+      await refreshReminders();
       if (detail?.id === reminder.id) openDetail(reminder);
     } catch (err: any) {
       addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || 'No se pudo iniciar el envío.' });
@@ -196,7 +166,7 @@ export const Reminders = () => {
     try {
       await pauseReminder(reminder.id);
       addNotification({ type: 'warning', title: 'Envío pausado', message: `El recordatorio "${reminder.name}" fue pausado.` });
-      await loadReminders(true);
+      await refreshReminders();
       if (detail?.id === reminder.id) openDetail(reminder);
     } catch (err: any) {
       addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || 'No se pudo pausar el envío.' });
@@ -207,7 +177,7 @@ export const Reminders = () => {
     try {
       await resumeReminder(reminder.id);
       addNotification({ type: 'success', title: 'Enviando', message: `El recordatorio "${reminder.name}" se reanudó.` });
-      await loadReminders(true);
+      await refreshReminders();
       if (detail?.id === reminder.id) openDetail(reminder);
     } catch (err: any) {
       addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || 'No se pudo reanudar el envío.' });
@@ -218,7 +188,7 @@ export const Reminders = () => {
     try {
       await cancelReminder(reminder.id);
       addNotification({ type: 'success', title: 'Cancelado', message: `Se canceló "${reminder.name}".` });
-      await loadReminders(true);
+      await refreshReminders();
       if (detail?.id === reminder.id) openDetail(reminder);
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo cancelar el recordatorio.' });
@@ -230,8 +200,8 @@ export const Reminders = () => {
     setDeleting(true);
     try {
       await deleteReminder(deleteTarget.id);
-      setReminders((prev) => prev.filter((r) => r.id !== deleteTarget.id));
-      if (detail?.id === deleteTarget.id) setDetail(null);
+      refreshReminders();
+      if (detail?.id === deleteTarget.id) setDetailBase(null);
       addNotification({ type: 'success', title: 'Recordatorio eliminado', message: `Se eliminó "${deleteTarget.name}".` });
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar el recordatorio.' });
@@ -712,7 +682,7 @@ export const Reminders = () => {
       <CreateReminderModal
         open={showCreate}
         onClose={() => setShowCreate(false)}
-        onCreated={() => loadReminders()}
+        onCreated={() => refreshReminders()}
       />
 
       {/* ===== DETAIL POPUP ===== */}
@@ -723,7 +693,7 @@ export const Reminders = () => {
           aria-modal="true"
           aria-labelledby="detail-popup-title"
         >
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setDetail(null)} />
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setDetailBase(null)} />
           <div className="relative w-full max-w-3xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col max-h-[90vh] overflow-hidden">
 
             {/* ── HEADER ── */}
@@ -791,7 +761,7 @@ export const Reminders = () => {
                       <span>PDF</span>
                     </button>
                     <button
-                      onClick={() => setDetail(null)}
+                      onClick={() => setDetailBase(null)}
                       aria-label="Cerrar"
                       className="shrink-0 w-8 h-8 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 flex items-center justify-center transition-colors text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
                     >
@@ -1065,7 +1035,7 @@ export const Reminders = () => {
                   )}
                   <button
                     onClick={() => {
-                      loadReminders(true);
+                      refreshReminders();
                       if (detail) openDetail(detail);
                     }}
                     className="flex items-center gap-1.5 px-3 h-9 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5 transition-all"

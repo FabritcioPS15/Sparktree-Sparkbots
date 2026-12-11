@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Phone, Mail, MessageSquare, TrendingUp, Plus, Eye, Tag, UserPlus, ListFilter, Sparkles, Target, CheckCircle2, Flame, CircleDot, Snowflake } from 'lucide-react';
 import { getLeads, updateCrmClient } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
 import { formatPhoneNumber } from '../../../utils/phone';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
@@ -18,6 +20,7 @@ import { TagChip } from '../../../components/ui/TagChip';
 import { TableCard } from '../../../components/ui/TableCard';
 import { Modal } from '../../../components/ui/Modal';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import { useAuth } from '../../../contexts/AuthContext';
 
 interface Lead {
   id: string;
@@ -43,10 +46,38 @@ interface Lead {
   currentStage: string;
 }
 
+const mapLead = (contact: any): Lead => ({
+  ...contact,
+  id: contact.id || contact._id,
+  name: contact.profile_name || contact.name || 'Sin nombre',
+  phone: contact.phone_number || contact.phone || 'Sin número',
+  company: contact.company || contact.custom_attributes?.company,
+  email: contact.email || contact.custom_attributes?.email,
+  status: contact.status || contact.custom_attributes?.status || 'new',
+  priority: contact.priority || contact.custom_attributes?.priority || 'medium',
+  score: contact.custom_attributes?.score || 85,
+  currentStage: contact.custom_attributes?.currentStage || 'Interesado',
+  isHappyPath: true,
+  tags: contact.custom_attributes?.tags || ['HOT LEAD'],
+  conversationsCount: contact.conversations_count || 1,
+});
+
+const fetchLeads = async (): Promise<Lead[]> => {
+  const data = await getLeads();
+  return (Array.isArray(data) ? data : []).map(mapLead);
+};
+
 export const Leads = () => {
   const { addNotification } = useNotifications();
-  const [leads, setLeads] = useState<Lead[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
+  const leadsQuery = useQuery({
+    queryKey: queryKeys.crm.leads(organizationId),
+    queryFn: fetchLeads,
+    refetchInterval: 15_000,
+  });
+  const leads = leadsQuery.data || [];
+  const loading = leadsQuery.isLoading;
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [priorityFilter, setPriorityFilter] = useState<string>('all');
@@ -58,38 +89,12 @@ export const Leads = () => {
   const [savingEdit, setSavingEdit] = useState(false);
   const itemsPerPage = 10;
 
-  useEffect(() => {
-    let intervalId: any;
-    const fetchLeads = async () => {
-      try {
-        const data = await getLeads();
-        const rawLeads = Array.isArray(data) ? data : [];
-        const mappedLeads = rawLeads.map((contact: any) => ({
-          ...contact,
-          id: contact.id || contact._id,
-          name: contact.profile_name || contact.name || 'Sin nombre',
-          phone: contact.phone_number || contact.phone || 'Sin número',
-          company: contact.company || contact.custom_attributes?.company,
-          email: contact.email || contact.custom_attributes?.email,
-          status: contact.status || contact.custom_attributes?.status || 'new',
-          priority: contact.priority || contact.custom_attributes?.priority || 'medium',
-          score: contact.custom_attributes?.score || 85,
-          currentStage: contact.custom_attributes?.currentStage || 'Interesado',
-          isHappyPath: true,
-          tags: contact.custom_attributes?.tags || ['HOT LEAD'],
-          conversationsCount: contact.conversations_count || 1,
-        }));
-        setLeads(mappedLeads);
-      } catch (error) {
-        console.error("Error fetching leads:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchLeads();
-    intervalId = setInterval(fetchLeads, 15000);
-    return () => clearInterval(intervalId);
-  }, []);
+  const updateLeadMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: any }) => updateCrmClient(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.crm.leads(organizationId) });
+    },
+  });
 
   const filteredLeads = leads.filter(lead => {
     if (!lead.isHappyPath) return false;
@@ -156,16 +161,12 @@ export const Leads = () => {
     if (!editingLead) return;
     setSavingEdit(true);
     try {
-      await updateCrmClient(editingLead.id, { ...editForm, company: '', status: editingLead.status, source: 'whatsapp', notes: '' });
+      await updateLeadMutation.mutateAsync({
+        id: editingLead.id,
+        data: { ...editForm, company: '', status: editingLead.status, source: 'whatsapp', notes: '' },
+      });
       addNotification({ type: 'success', title: 'Lead actualizado', message: `${editForm.name} fue actualizado.` });
       setEditingLead(null);
-      // Refresh leads
-      const data = await getLeads();
-      const rawLeads = Array.isArray(data) ? data : [];
-      setLeads(rawLeads.map((c: any) => ({
-        ...c, id: c.id || c._id, name: c.profile_name || c.name || 'Sin nombre',
-        phone: c.phone_number || c.phone || 'Sin número',
-      })));
     } catch {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo guardar.' });
     } finally {

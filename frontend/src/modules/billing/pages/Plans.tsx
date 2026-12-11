@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, CreditCard, AlertTriangle, Zap, Building2, Sparkles } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -7,6 +8,7 @@ import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageLoader } from '../../../components/layout/PageLoader';
 import { Modal } from '../../../components/ui/Modal';
 import { getPlans, getSubscription, createSubscription, cancelSubscription } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { cn } from '../../../utils/cn';
@@ -58,36 +60,46 @@ const planBorderColors: Record<string, string> = {
 };
 
 export const Plans = () => {
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [subscription, setSubscription] = useState<Subscription | null>(null);
-  const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
-  const { user } = useAuth();
+  const { user, organizationId } = useAuth();
   const { addNotification } = useNotifications();
+  const queryClient = useQueryClient();
+  const tenantId = user?.organization_id || organizationId || '';
 
-  const fetchData = async () => {
-    setLoading(true);
-    setError('');
-    try {
+  const plansQuery = useQuery({
+    queryKey: [...queryKeys.billing.plans(organizationId), tenantId],
+    queryFn: async () => {
       const [plansData, subData] = await Promise.all([
         getPlans(),
-        user?.organization_id ? getSubscription(user.organization_id).catch(() => null) : Promise.resolve(null),
+        tenantId ? getSubscription(tenantId).catch(() => null) : Promise.resolve(null),
       ]);
-      setPlans(Array.isArray(plansData) ? plansData : []);
-      setSubscription(subData);
-    } catch (err) {
-      setError('Error al cargar los planes. Intenta de nuevo.');
-    } finally {
-      setLoading(false);
-    }
-  };
+      return {
+        plans: Array.isArray(plansData) ? plansData : [],
+        subscription: subData,
+      };
+    },
+  });
+  const plans = plansQuery.data?.plans || [];
+  const subscription = plansQuery.data?.subscription || null;
+  const loading = plansQuery.isLoading;
+  const loadError = plansQuery.isError ? 'Error al cargar los planes. Intenta de nuevo.' : '';
 
-  useEffect(() => { fetchData(); }, [user]);
+  const invalidateBilling = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.billing.plans(organizationId) });
+
+  const subscribeMutation = useMutation({
+    mutationFn: (plan: Plan) => createSubscription({ tenantId, planId: plan.id, cycle: plan.interval }),
+    onSuccess: invalidateBilling,
+  });
+  const cancelMutation = useMutation({
+    mutationFn: (id: string) => cancelSubscription(id, true),
+    onSuccess: invalidateBilling,
+  });
 
   const currentPlanId = subscription?.planId || subscription?.plan?.id;
 
@@ -98,20 +110,15 @@ export const Plans = () => {
   };
 
   const handleConfirmUpgrade = async () => {
-    if (!selectedPlan || !user?.organization_id) return;
+    if (!selectedPlan || !tenantId) return;
     setActionLoading(true);
     setError('');
     try {
-      await createSubscription({
-        tenantId: user.organization_id,
-        planId: selectedPlan.id,
-        cycle: selectedPlan.interval,
-      });
+      await subscribeMutation.mutateAsync(selectedPlan);
       addNotification({ type: 'success', title: 'Plan activado', message: `Suscripción a "${selectedPlan.name}" activada correctamente.` });
       setSuccess(`Suscripción a "${selectedPlan.name}" activada correctamente.`);
       setShowConfirm(false);
       setSelectedPlan(null);
-      await fetchData();
       setTimeout(() => setSuccess(''), 4000);
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo activar el plan.' });
@@ -126,11 +133,10 @@ export const Plans = () => {
     setActionLoading(true);
     setError('');
     try {
-      await cancelSubscription(subscription.id, true);
+      await cancelMutation.mutateAsync(subscription.id);
       addNotification({ type: 'success', title: 'Suscripción cancelada', message: 'Seguirás activo hasta el final del período.' });
       setSuccess('Suscripción cancelada. Seguirás activo hasta el final del período.');
       setShowCancelConfirm(false);
-      await fetchData();
       setTimeout(() => setSuccess(''), 4000);
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo cancelar la suscripción.' });
@@ -156,10 +162,10 @@ export const Plans = () => {
       <PageBody scrollable={true}>
         <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm p-6 space-y-8">
 
-          {error && (
+          {(error || loadError) && (
             <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
-              <p className="text-sm text-red-400 flex-1">{error}</p>
+              <p className="text-sm text-red-400 flex-1">{error || loadError}</p>
               <button onClick={() => setError('')} className="text-red-400/60 hover:text-red-400">✕</button>
             </div>
           )}

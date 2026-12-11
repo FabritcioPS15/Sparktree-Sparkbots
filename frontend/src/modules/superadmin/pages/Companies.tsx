@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
   Building2, Users, CreditCard, AlertTriangle,
@@ -18,6 +19,7 @@ import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles'
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { getAdminOrganizations, updateOrganizationPayment, updateOrganizationNotification } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
 
 interface Company {
   id: string;
@@ -31,8 +33,18 @@ interface Company {
 }
 
 export const Companies = () => {
-  const [companies, setCompanies] = useState<Company[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
+  const companiesQuery = useQuery({
+    queryKey: queryKeys.organizations.admin(organizationId),
+    queryFn: async () => {
+      const data = await getAdminOrganizations();
+      return Array.isArray(data) ? data : [];
+    },
+    retry: false,
+  });
+  const companies = companiesQuery.data || [];
+  const loading = companiesQuery.isLoading;
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [planFilter, setPlanFilter] = useState('all');
@@ -59,19 +71,11 @@ export const Companies = () => {
     }
   };
 
-  const fetchCompanies = async () => {
-    setLoading(true);
-    try {
-      const data = await getAdminOrganizations();
-      setCompanies(Array.isArray(data) ? data : []);
-    } catch {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudieron cargar las empresas' });
-    } finally {
-      setLoading(false);
-    }
+  const patchCompany = (id: string, patch: Partial<Company>) => {
+    queryClient.setQueryData(queryKeys.organizations.admin(organizationId), (old: Company[] | undefined) =>
+      (old || []).map(c => c.id === id ? { ...c, ...patch } : c)
+    );
   };
-
-  useEffect(() => { fetchCompanies(); }, []);
 
   const stats = {
     total: companies.length,
@@ -94,7 +98,7 @@ export const Companies = () => {
   const handlePaymentStatus = async (company: Company, status: string) => {
     try {
       await updateOrganizationPayment(company.id, status);
-      setCompanies(prev => prev.map(c => c.id === company.id ? { ...c, payment_status: status } : c));
+      patchCompany(company.id, { payment_status: status });
       addNotification({ type: 'success', title: 'Actualizado', message: `Estado de pago de ${company.name} cambiado a ${status}` });
     } catch {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo actualizar el estado de pago' });
@@ -105,7 +109,7 @@ export const Companies = () => {
     if (!selectedCompany || !notificationMsg.trim()) return;
     try {
       await updateOrganizationNotification(selectedCompany.id, notificationMsg, showPopup);
-      setCompanies(prev => prev.map(c => c.id === selectedCompany.id ? { ...c, admin_notification: notificationMsg, show_overdue_popup: showPopup } : c));
+      patchCompany(selectedCompany.id, { admin_notification: notificationMsg, show_overdue_popup: showPopup });
       addNotification({ type: 'success', title: 'Notificación enviada', message: `Mensaje enviado a ${selectedCompany.name}` });
       setShowNotifyModal(false);
       setNotificationMsg('');

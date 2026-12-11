@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { Plus, Edit, Trash2, ShieldCheck, Copy, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { ShieldCheck, Users, KeyRound } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
+import { PageLoader } from '../../../components/layout/PageLoader';
 import { DataTable } from '../../../components/ui/DataTable';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { FilterSelect } from '../../../components/ui/FilterSelect';
@@ -13,161 +15,256 @@ import { TableCard } from '../../../components/ui/TableCard';
 import { GridCard } from '../../../components/ui/GridCard';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { LIST_SECONDARY } from '../../../components/ui/listStyles';
-import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
-import { KebabMenu } from '../../../components/ui/KebabMenu';
-import { Modal } from '../../../components/ui/Modal';
+import { Dropdown } from '../../../components/ui/Dropdown';
+import { EmptyState } from '../../../components/ui/EmptyState';
+import { ErrorState } from '../../../components/ui/ErrorState';
+import { Card } from '../../../components/ui/Card';
+import { TagChip } from '../../../components/ui/TagChip';
+import { useAuth } from '../../../contexts/AuthContext';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import {
+  getOrganizationMembers,
+  updateOrganizationMemberRole,
+  getAccessContext,
+} from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
+import { usePermissions } from '../../../hooks/usePermissions';
 
-interface Role {
-  id: string;
-  name: string;
-  description: string;
-  permissions: string[];
-  users: number;
-  status: 'active' | 'inactive';
-}
+const ROLE_LABELS: Record<string, string> = {
+  super_admin: 'Super Admin',
+  admin: 'Administrador',
+  empresa: 'Empresa',
+  staff: 'Staff',
+  agent: 'Agente',
+  supervisor: 'Supervisor',
+};
 
-const mockRoles: Role[] = [
-  { id: 'ROLE-001', name: 'Administrador', description: 'Acceso completo al sistema', permissions: ['all'], users: 2, status: 'active' },
-  { id: 'ROLE-002', name: 'Agente', description: 'Acceso a conversaciones y clientes', permissions: ['conversations.read', 'clients.read'], users: 5, status: 'active' },
-  { id: 'ROLE-003', name: 'Supervisor', description: 'Acceso a reportes y gestión de equipo', permissions: ['reports.read', 'team.manage'], users: 1, status: 'active' },
+const ASSIGNABLE_ROLES = [
+  { value: 'admin', label: 'Administrador' },
+  { value: 'staff', label: 'Staff' },
+  { value: 'agent', label: 'Agente' },
 ];
 
 export const RolesPermissions = ({ embedded = false }: { embedded?: boolean }) => {
+  const { user, organizationId } = useAuth();
+  const { can } = usePermissions();
   const { addNotification } = useNotifications();
+  const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterStatus, setFilterStatus] = useState('all');
+  const [filterRole, setFilterRole] = useState('all');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [currentPage, setCurrentPage] = useState(1);
-  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  const canManageRoles = ['admin', 'super_admin', 'empresa'].includes(user?.role || '') && can('team.manage');
+
+  const rolesQuery = useQuery({
+    queryKey: queryKeys.settings.members(organizationId),
+    queryFn: async () => {
+      const [membersData, accessData] = await Promise.all([
+        getOrganizationMembers().catch(() => []),
+        getAccessContext().catch(() => null),
+      ]);
+      return {
+        members: Array.isArray(membersData) ? membersData : [],
+        permissions: accessData?.access?.permissions || [],
+        myRole: accessData?.access?.role || user?.role || '',
+      };
+    },
+  });
+  const members = rolesQuery.data?.members || [];
+  const permissions = rolesQuery.data?.permissions || [];
+  const myRole = rolesQuery.data?.myRole || '';
+  const loading = rolesQuery.isLoading;
+  const loadError = rolesQuery.isError
+    ? ((rolesQuery.error as any)?.response?.data?.error || 'No se pudo cargar la información de roles')
+    : null;
+  const fetchData = () => rolesQuery.refetch();
+
+  const roleMutation = useMutation({
+    mutationFn: ({ memberId, role }: { memberId: string; role: string }) =>
+      updateOrganizationMemberRole(memberId, role),
+    onSuccess: (_data, { memberId, role }) => {
+      queryClient.setQueryData(queryKeys.settings.members(organizationId), (old: any) =>
+        old ? { ...old, members: old.members.map((m: any) => m.id === memberId ? { ...m, role } : m) } : old
+      );
+    },
+  });
+
+  const handleRoleChange = async (memberId: string, role: string) => {
+    setUpdatingId(memberId);
+    try {
+      await roleMutation.mutateAsync({ memberId, role });
+      addNotification({ type: 'success', title: 'Rol actualizado', message: 'El rol del miembro fue actualizado' });
+    } catch (err: any) {
+      addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || 'No se pudo actualizar el rol' });
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const filtered = members.filter(m => {
+    const name = m.full_name || m.name || '';
+    const email = m.email || '';
+    const matchesSearch = name.toLowerCase().includes(searchTerm.toLowerCase()) || email.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesRole = filterRole === 'all' || (m.role || 'agent') === filterRole;
+    return matchesSearch && matchesRole;
+  });
 
   const columns = [
-    { key: 'name', header: 'Nombre' },
-    { key: 'description', header: 'Descripción' },
-    { key: 'permissions', header: 'Permisos', render: (value: string[]) => value.length > 3 ? `${value.slice(0, 3).join(', ')}...` : value.join(', ') },
-    { key: 'users', header: 'Usuarios' },
-    { key: 'status', header: 'Estado', render: (value: string) => <StatusBadge status={value} /> },
     {
-      key: 'actions', header: '', className: 'w-12',
-      render: (_: any, row: Role) => (
-        <KebabMenu actions={[
-          { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: (e) => e.stopPropagation() },
-          { label: 'Duplicar', icon: <Copy className="w-3.5 h-3.5" />, onClick: (e) => e.stopPropagation() },
-          { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(row.id), variant: 'danger' },
-        ]} />
-      )
+      key: 'member',
+      header: 'Miembro',
+      render: (_: any, m: any) => (
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-accent-500/10 flex items-center justify-center text-accent-500 font-black text-xs shrink-0">
+            {(m.full_name || m.name || m.email || '?').charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <p className="font-bold text-slate-900 dark:text-white truncate">{m.full_name || m.name || 'Sin nombre'}</p>
+            <p className={LIST_SECONDARY}>{m.email}</p>
+          </div>
+        </div>
+      ),
     },
+    {
+      key: 'role',
+      header: 'Rol',
+      render: (value: string, m: any) => {
+        if (canManageRoles && m.id !== user?.id) {
+          return (
+            <Dropdown
+              value={value || 'agent'}
+              onChange={(v) => { if (updatingId !== m.id) handleRoleChange(m.id, v); }}
+              options={ASSIGNABLE_ROLES}
+            />
+          );
+        }
+        return <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{ROLE_LABELS[value] || value || 'Agente'}</span>;
+      },
+    },
+    { key: 'status', header: 'Estado', render: (value: string) => <StatusBadge status={value || 'active'} /> },
   ];
-
-  const filtered = mockRoles.filter(r =>
-    r.name.toLowerCase().includes(searchTerm.toLowerCase()) &&
-    (filterStatus === 'all' || r.status === filterStatus)
-  );
 
   const roleActions = (
     <div className="flex items-center gap-3">
-      <CountBadge count={mockRoles.length} />
-      <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
-        Nuevo Rol
-      </HeaderButton>
+      <CountBadge count={members.length} />
     </div>
   );
 
   const Wrapper = embedded ? ({ children }: { children: ReactNode }) => <div className="space-y-4">{children}</div> : PageContainer;
   const BodyWrapper = embedded ? ({ children }: { children: ReactNode }) => <>{children}</> : PageBody;
 
+  if (loading) return <PageLoader sectionName="Roles y Permisos" />;
+
   return (
     <Wrapper>
       {!embedded ? (
         <PageHeader
           title="Roles y Permisos"
-          description="Granularidad de permisos dentro del equipo"
+          description="Roles del equipo y permisos de tu usuario"
           action={roleActions}
         />
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base md:text-lg font-bold text-slate-900 dark:text-white">Roles y Permisos</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Granularidad de permisos dentro del equipo.</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Roles del equipo y permisos de tu usuario.</p>
           </div>
           {roleActions}
         </div>
       )}
       <BodyWrapper>
-        <TableCard>
-          <div className="flex flex-col lg:flex-row gap-4 mb-4">
-            <SearchBar
-              placeholder="Buscar roles..."
-              value={searchTerm}
-              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-            />
-            <div className="flex flex-wrap items-center gap-3">
-              <FilterSelect
-                value={filterStatus}
-                onChange={(v) => { setFilterStatus(v); setCurrentPage(1); }}
-                options={[
-                  { value: 'all', label: 'Todos los estados', icon: ListFilter },
-                  { value: 'active', label: 'Activo', icon: CheckCircle2 },
-                  { value: 'inactive', label: 'Inactivo', icon: XCircle },
-                ]}
+        <div className="space-y-4">
+          <Card>
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 bg-accent-500/10 rounded-xl text-accent-500 shrink-0">
+                <KeyRound className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-slate-900 dark:text-white">
+                  Tu rol: {ROLE_LABELS[myRole] || myRole || '—'}
+                </p>
+                <p className={LIST_SECONDARY}>
+                  {permissions.length > 0
+                    ? `${permissions.length} permisos asignados por el backend`
+                    : 'Los permisos se validan en el servidor para cada operación.'}
+                </p>
+                {permissions.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {permissions.slice(0, 12).map(p => (
+                      <TagChip key={p}>{p}</TagChip>
+                    ))}
+                    {permissions.length > 12 && (
+                      <span className={LIST_SECONDARY}>+{permissions.length - 12} más</span>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </Card>
+
+          <TableCard>
+            <div className="flex flex-col lg:flex-row gap-4 mb-4">
+              <SearchBar
+                placeholder="Buscar miembros..."
+                value={searchTerm}
+                onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
               />
-              <ViewToggle value={viewMode} onChange={setViewMode} />
-            </div>
-          </div>
-
-          {viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filtered.map((role) => (
-                <GridCard
-                  key={role.id}
-                  icon={<ShieldCheck className="w-5 h-5" />}
-                  title={role.name}
-                  subtitle={role.description}
-                  status={<StatusBadge status={role.status} />}
-                  actions={
-                    <>
-                      <span className={`${LIST_SECONDARY} font-bold`}>{role.users} usuarios</span>
-                      <KebabMenu actions={[
-                        { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: (e) => e.stopPropagation() },
-                        { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(role.id), variant: 'danger' },
-                      ]} />
-                    </>
-                  }
+              <div className="flex flex-wrap items-center gap-3">
+                <FilterSelect
+                  value={filterRole}
+                  onChange={(v) => { setFilterRole(v); setCurrentPage(1); }}
+                  options={[
+                    { value: 'all', label: 'Todos los roles' },
+                    { value: 'admin', label: 'Administrador' },
+                    { value: 'staff', label: 'Staff' },
+                    { value: 'agent', label: 'Agente' },
+                  ]}
                 />
-              ))}
+                <ViewToggle value={viewMode} onChange={setViewMode} />
+              </div>
             </div>
-          ) : (
-            <DataTable
-              data={filtered}
-              columns={columns}
-              pagination={{ currentPage, totalPages: Math.ceil(filtered.length / 10) || 1, onPageChange: setCurrentPage }}
-            />
-          )}
-        </TableCard>
-      </BodyWrapper>
 
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={() => setDeleteTarget(null)}
-        title="Eliminar Rol"
-        message="¿Estás seguro de eliminar este rol?"
-        confirmText="Eliminar"
-        variant="danger"
-      />
-      <Modal
-        open={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
-        title="Nuevo Rol"
-        icon={<ShieldCheck className="w-5 h-5 text-accent-500" />}
-      >
-        <form onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; const name = (form.elements.namedItem('name') as HTMLInputElement).value; addNotification({ type: 'success', title: 'Rol creado', message: `Se ha creado el rol ${name}` }); setShowCreateModal(false); }} className="space-y-4">
-          <input type="text" name="name" placeholder="Nombre del rol" required className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-2xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all font-bold text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
-          <input type="text" name="description" placeholder="Descripción" required className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-2xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all font-bold text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
-          <button type="submit" className="w-full py-3.5 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:from-accent-600 hover:to-accent-700 transition-all shadow-md">Crear Rol</button>
-        </form>
-      </Modal>
+            {loadError ? (
+              <ErrorState message={loadError} onRetry={fetchData} />
+            ) : viewMode === 'grid' ? (
+              filtered.length === 0 ? (
+                <EmptyState icon={Users} title="Sin miembros" description="No hay miembros que coincidan con los filtros." />
+              ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {filtered.map((member) => (
+                  <GridCard
+                    key={member.id}
+                    icon={<ShieldCheck className="w-5 h-5" />}
+                    title={member.full_name || member.name || member.email}
+                    subtitle={member.email}
+                    status={<StatusBadge status={member.status || 'active'} />}
+                    actions={
+                      canManageRoles && member.id !== user?.id ? (
+                        <Dropdown
+                          value={member.role || 'agent'}
+                          onChange={(v) => { if (updatingId !== member.id) handleRoleChange(member.id, v); }}
+                          options={ASSIGNABLE_ROLES}
+                        />
+                      ) : (
+                        <span className={LIST_SECONDARY}>{ROLE_LABELS[member.role] || member.role}</span>
+                      )
+                    }
+                  />
+                ))}
+              </div>
+              )
+            ) : (
+              <DataTable
+                data={filtered}
+                columns={columns}
+                pagination={{ currentPage, totalPages: Math.ceil(filtered.length / 10) || 1, onPageChange: setCurrentPage }}
+              />
+            )}
+          </TableCard>
+        </div>
+      </BodyWrapper>
     </Wrapper>
   );
 };
