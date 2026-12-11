@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Brain, Check, X, Eye, EyeOff, Trash2, RefreshCw, AlertTriangle, Settings2, Server, Sparkles, Bot } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { SiAnthropic } from 'react-icons/si';
@@ -10,6 +11,8 @@ import { CountBadge } from '../../../components/ui/CountBadge';
 import { cn } from '../../../utils/cn';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { getAIProviders, saveAIProvider, deleteAIProvider, testAIProvider } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { Can } from '../../../components/auth/Can';
 
@@ -121,32 +124,38 @@ export const AIProviderSettings = () => {
   const [globalError, setGlobalError] = useState('');
   const { can } = usePermissions();
   const canConfigure = can('ai.configure');
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
+
+  const providersQuery = useQuery({
+    queryKey: queryKeys.ai.providers(organizationId),
+    queryFn: () => getAIProviders(),
+    staleTime: 60 * 1000,
+  });
 
   useEffect(() => {
-    let mounted = true;
-    getAIProviders()
-      .then((data) => {
-        if (!mounted) return;
-        const list = Array.isArray(data) ? data : [];
-        setProviders(prev => {
-          const next = { ...prev };
-          for (const p of list) {
-            const key = p.provider as LLMProvider;
-            if (!(key in next)) continue;
-            next[key] = {
-              ...next[key],
-              apiKey: p.apiKey || '',
-              defaultModel: p.model || next[key].defaultModel,
-              baseUrl: p.baseUrl || next[key].baseUrl,
-              configured: !!p.configured,
-            };
-          }
-          return next;
-        });
-      })
-      .catch(() => { if (mounted) setGlobalError('No se pudieron cargar los proveedores de IA configurados.'); });
-    return () => { mounted = false; };
-  }, []);
+    const list = Array.isArray(providersQuery.data) ? providersQuery.data : null;
+    if (!list) return;
+    setProviders(prev => {
+      const next = { ...prev };
+      for (const p of list) {
+        const key = p.provider as LLMProvider;
+        if (!(key in next) || editing === key) continue;
+        next[key] = {
+          ...next[key],
+          apiKey: p.apiKey || '',
+          defaultModel: p.model || next[key].defaultModel,
+          baseUrl: p.baseUrl || next[key].baseUrl,
+          configured: !!p.configured,
+        };
+      }
+      return next;
+    });
+    if (providersQuery.isError) setGlobalError('No se pudieron cargar los proveedores de IA configurados.');
+  }, [providersQuery.data, providersQuery.isError, editing]);
+
+  const refreshProviders = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.ai.providers(organizationId) });
 
   const updateProvider = (provider: LLMProvider, patch: Partial<ProviderState>) => {
     setProviders(prev => ({
@@ -188,6 +197,7 @@ export const AIProviderSettings = () => {
         baseUrl: p.baseUrl.trim() || undefined,
       });
       updateProvider(provider, { configured: true, apiKey: res?.apiKey || '', testResult: 'idle', testMessage: '' });
+      refreshProviders();
       setEditing(null);
     } catch (err) {
       setGlobalError(`Error al guardar configuración de ${providerMeta[provider].name}.`);
@@ -201,6 +211,7 @@ export const AIProviderSettings = () => {
     try {
       await deleteAIProvider(provider);
       updateProvider(provider, initialProvider(provider));
+      refreshProviders();
       setEditing(null);
     } catch (err) {
       setGlobalError(`Error al eliminar configuración de ${providerMeta[provider].name}.`);

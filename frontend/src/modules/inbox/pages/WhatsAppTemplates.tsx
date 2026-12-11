@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   RefreshCw, Plus, Trash2, CheckCircle2, Clock, XCircle, AlertTriangle,
   Copy, Cloud, ExternalLink, Eye, FileText, Pencil, Key, Smartphone,
@@ -27,6 +28,8 @@ import api, {
   createWhatsAppCloudConnection,
   updateConnectionWabaId,
 } from '../../../services/api';
+import { queryKeys, tenantKey } from '../../../services/queryKeys';
+import { useAuth } from '../../../contexts/AuthContext';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -997,13 +1000,10 @@ const TemplateCard = ({
 
 export const WhatsAppTemplates = () => {
   const { addNotification } = useNotifications();
+  const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
 
-  const [cloudConnections, setCloudConnections] = useState<CloudConnection[]>([]);
   const [selectedConnectionId, setSelectedConnectionId] = useState<string>('');
-  const [templates, setTemplates] = useState<MetaTemplate[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [loadingConnections, setLoadingConnections] = useState(true);
-  const [syncing, setSyncing] = useState(false);
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [filterCategory, setFilterCategory] = useState('ALL');
@@ -1015,45 +1015,47 @@ export const WhatsAppTemplates = () => {
   const [deleteTarget, setDeleteTarget] = useState<MetaTemplate | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const loadConnections = useCallback(async (preferredId?: string) => {
-    try {
+  const connectionsQuery = useQuery({
+    queryKey: queryKeys.channels.platformConnections(organizationId),
+    queryFn: async () => {
       const resp = await api.get('/platform/connections');
-      const waClouds = (resp.data || []).filter((c: any) => c.platform_type === 'whatsapp');
-      setCloudConnections(waClouds);
-      if (preferredId && waClouds.some((c: any) => c.id === preferredId)) {
-        setSelectedConnectionId(preferredId);
-      } else if (waClouds.length > 0 && !waClouds.some((c: any) => c.id === selectedConnectionId)) {
-        setSelectedConnectionId(waClouds[0].id);
-      }
-    } catch {
-      // silent
-    } finally {
-      setLoadingConnections(false);
-    }
-  }, [selectedConnectionId]);
+      return ((resp.data || []) as any[]).filter((c) => c.platform_type === 'whatsapp') as CloudConnection[];
+    },
+    staleTime: 30 * 1000,
+  });
+  const cloudConnections = connectionsQuery.data || [];
+  const loadingConnections = connectionsQuery.isLoading;
 
+  const templatesQuery = useQuery({
+    queryKey: tenantKey(organizationId, 'wa-templates', selectedConnectionId),
+    queryFn: () => getConnectionTemplates(selectedConnectionId),
+    enabled: !!selectedConnectionId,
+  });
+  const templates = (Array.isArray(templatesQuery.data) ? templatesQuery.data : []) as MetaTemplate[];
+  const loading = templatesQuery.isLoading;
+  const syncing = templatesQuery.isFetching && !templatesQuery.isLoading;
+
+  // Selección automática de la primera conexión disponible
   useEffect(() => {
-    loadConnections();
-  }, []);
+    if (cloudConnections.length === 0) return;
+    setSelectedConnectionId((prev) =>
+      prev && cloudConnections.some((c) => c.id === prev) ? prev : cloudConnections[0].id
+    );
+  }, [cloudConnections]);
 
-  const loadTemplates = useCallback(async (silent = false) => {
-    if (!selectedConnectionId) return;
-    if (!silent) setLoading(true);
-    else setSyncing(true);
-    try {
-      const data = await getConnectionTemplates(selectedConnectionId);
-      setTemplates(Array.isArray(data) ? data : []);
-    } catch (err: any) {
-      addNotification({ type: 'error', title: 'Error al cargar', message: err?.response?.data?.error || err.message });
-    } finally {
-      setLoading(false);
-      setSyncing(false);
+  const refreshConnections = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.channels.platformConnections(organizationId) });
+  const refreshTemplates = (connectionId?: string) =>
+    queryClient.invalidateQueries({
+      queryKey: tenantKey(organizationId, 'wa-templates', connectionId || selectedConnectionId),
+    });
+  const handleConnected = (connectionId?: string) => {
+    refreshConnections();
+    if (connectionId) {
+      setSelectedConnectionId(connectionId);
+      refreshTemplates(connectionId);
     }
-  }, [selectedConnectionId, addNotification]);
-
-  useEffect(() => {
-    if (selectedConnectionId) loadTemplates();
-  }, [loadTemplates, selectedConnectionId]);
+  };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;

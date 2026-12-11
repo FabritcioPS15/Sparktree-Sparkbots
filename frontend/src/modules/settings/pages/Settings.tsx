@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { ComponentType, ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -16,6 +17,7 @@ import { PageBody } from '../../../components/layout/PageBody';
 import {
   getAIProviders, getKnowledgeBases, getSubscription, recoverPassword,
 } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
 import { WorkspaceBranding } from '../components/WorkspaceBranding';
 import { TeamManagement } from '../components/TeamManagement';
 import { Loader } from '../../../components/ui/Loader';
@@ -382,20 +384,15 @@ const EmailSection = ({ user }: { user: ReturnType<typeof useAuth>['user'] }) =>
 /* -------------------------------- Facturación ------------------------------ */
 
 const BillingSection = ({ organizationId }: { organizationId: string | null }) => {
-  const [planName, setPlanName] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
-    if (!organizationId) { setLoaded(true); return; }
-    let mounted = true;
-    getSubscription(organizationId)
-      .then((data) => {
-        if (mounted) setPlanName(data?.plan?.name || data?.plan_name || data?.planName || null);
-      })
-      .catch(() => {})
-      .finally(() => { if (mounted) setLoaded(true); });
-    return () => { mounted = false; };
-  }, [organizationId]);
+  const { organizationId: activeOrgId } = useAuth();
+  const subscriptionQuery = useQuery({
+    queryKey: queryKeys.billing.subscription(activeOrgId, organizationId || ''),
+    queryFn: () => getSubscription(organizationId!),
+    enabled: !!organizationId,
+    staleTime: 60 * 1000,
+  });
+  const planName = subscriptionQuery.data?.plan?.name || subscriptionQuery.data?.plan_name || subscriptionQuery.data?.planName || null;
+  const loaded = !organizationId || !subscriptionQuery.isLoading;
 
   const rows = [
     { label: 'Plan y suscripción', hint: 'Estado del plan contratado y ciclo de renovación.', to: '/billing' },
@@ -551,21 +548,16 @@ const AI_PROVIDER_LABELS: Record<string, string> = {
 };
 
 const AISection = () => {
-  const [configured, setConfigured] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let mounted = true;
-    getAIProviders()
-      .then((data) => {
-        if (!mounted) return;
-        const list = Array.isArray(data) ? data : [];
-        setConfigured(list.filter((p: any) => p?.configured).map((p: any) => AI_PROVIDER_LABELS[p.provider] || p.provider));
-      })
-      .catch(() => { if (mounted) setConfigured([]); })
-      .finally(() => { if (mounted) setLoading(false); });
-    return () => { mounted = false; };
-  }, []);
+  const { organizationId } = useAuth();
+  const providersQuery = useQuery({
+    queryKey: queryKeys.ai.providers(organizationId),
+    queryFn: () => getAIProviders(),
+    staleTime: 60 * 1000,
+  });
+  const configured = (Array.isArray(providersQuery.data) ? providersQuery.data : [])
+    .filter((p: any) => p?.configured)
+    .map((p: any) => AI_PROVIDER_LABELS[p.provider] || p.provider);
+  const loading = providersQuery.isLoading;
 
   return (
     <div className="space-y-4">
@@ -610,16 +602,14 @@ interface KnowledgeBaseSummary {
 }
 
 const KnowledgeSection = () => {
-  const [bases, setBases] = useState<KnowledgeBaseSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let mounted = true;
-    getKnowledgeBases()
-      .then((data) => { if (mounted) setBases(Array.isArray(data) ? data : []); })
-      .finally(() => { if (mounted) setLoading(false); });
-    return () => { mounted = false; };
-  }, []);
+  const { organizationId } = useAuth();
+  const basesQuery = useQuery({
+    queryKey: queryKeys.knowledge.bases(organizationId),
+    queryFn: () => getKnowledgeBases(),
+    staleTime: 60 * 1000,
+  });
+  const bases: KnowledgeBaseSummary[] = Array.isArray(basesQuery.data) ? basesQuery.data : [];
+  const loading = basesQuery.isLoading;
 
   return (
     <div className="space-y-4">
