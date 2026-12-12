@@ -30,6 +30,7 @@ import {
 } from '../../../services/api';
 import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 
 interface Reminder {
   id: string;
@@ -94,6 +95,8 @@ export const Reminders = () => {
   const { addNotification } = useNotifications();
   const queryClient = useQueryClient();
   const { organizationId } = useAuth();
+  const { can } = usePermissions();
+  const canManageReminders = can('reminders.manage');
   const remindersQuery = useQuery({
     queryKey: queryKeys.reminders.list(organizationId),
     queryFn: async () => {
@@ -428,18 +431,20 @@ export const Reminders = () => {
               disabled: exportingId === row.id,
             },
           ];
-        if (row.status === 'sending') {
-          actions.push({ label: 'Pausar', icon: <Pause className="w-3.5 h-3.5" />, onClick: () => handlePause(row) });
-        } else if (row.status === 'paused') {
-          actions.push({ label: 'Reanudar', icon: <Play className="w-3.5 h-3.5" />, onClick: () => handleResume(row) });
-        } else {
-          actions.push({ label: 'Enviar', icon: <Send className="w-3.5 h-3.5" />, onClick: () => handleSend(row), disabled: !canSend(row) });
-        }
-        if (row.status !== 'cancelled' && row.status !== 'completed') {
-          actions.push({ label: 'Cancelar', icon: <Clock className="w-3.5 h-3.5" />, onClick: () => handleCancel(row) });
-        }
-        if (row.status !== 'sending' && row.status !== 'paused') {
-          actions.push({ label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(row), variant: 'danger' });
+        if (canManageReminders) {
+          if (row.status === 'sending') {
+            actions.push({ label: 'Pausar', icon: <Pause className="w-3.5 h-3.5" />, onClick: () => handlePause(row) });
+          } else if (row.status === 'paused') {
+            actions.push({ label: 'Reanudar', icon: <Play className="w-3.5 h-3.5" />, onClick: () => handleResume(row) });
+          } else {
+            actions.push({ label: 'Enviar', icon: <Send className="w-3.5 h-3.5" />, onClick: () => handleSend(row), disabled: !canSend(row) });
+          }
+          if (row.status !== 'cancelled' && row.status !== 'completed') {
+            actions.push({ label: 'Cancelar', icon: <Clock className="w-3.5 h-3.5" />, onClick: () => handleCancel(row) });
+          }
+          if (row.status !== 'sending' && row.status !== 'paused') {
+            actions.push({ label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(row), variant: 'danger' });
+          }
         }
         return <KebabMenu actions={actions} />;
       },
@@ -462,9 +467,11 @@ export const Reminders = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={reminders.length} />
-            <HeaderButton onClick={() => setShowCreate(true)} icon={<Plus className="w-4 h-4" />}>
-              Nuevo Recordatorio
-            </HeaderButton>
+            {canManageReminders && (
+              <HeaderButton onClick={() => setShowCreate(true)} icon={<Plus className="w-4 h-4" />}>
+                Nuevo Recordatorio
+              </HeaderButton>
+            )}
           </div>
         }
       />
@@ -615,7 +622,7 @@ export const Reminders = () => {
                       {/* Actions row */}
                       <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-700/50">
                         <div className="flex items-center gap-1">
-                          {reminder.status === 'sending' ? (
+                          {canManageReminders && (reminder.status === 'sending' ? (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -646,7 +653,7 @@ export const Reminders = () => {
                             >
                               <Send className="w-3 h-3" /> Enviar
                             </button>
-                          )}
+                          ))}
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -1010,6 +1017,8 @@ export const Reminders = () => {
             {detail && !detailLoading && (
               <div className="shrink-0 px-6 py-3.5 border-t border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-between">
                 <div className="flex items-center gap-2">
+                  {canManageReminders && (
+                  <>
                   {detail.status === 'sending' ? (
                     <button
                       onClick={() => handlePause(detail)}
@@ -1032,6 +1041,8 @@ export const Reminders = () => {
                     >
                       <Send className="w-3.5 h-3.5" /> Enviar
                     </button>
+                  )}
+                  </>
                   )}
                   <button
                     onClick={() => {
@@ -1076,7 +1087,7 @@ export const Reminders = () => {
                           >
                             <Download className="w-3.5 h-3.5" /> Exportar PDF
                           </button>
-                          <div className="h-px bg-slate-100 dark:bg-slate-700" />
+                          {canManageReminders && (
                           <button
                             onClick={() => {
                               setDeleteTarget(detail);
@@ -1086,6 +1097,7 @@ export const Reminders = () => {
                           >
                             <Trash2 className="w-3.5 h-3.5" /> Eliminar recordatorio
                           </button>
+                          )}
                         </div>
                       </>
                     )}

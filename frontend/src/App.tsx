@@ -5,13 +5,13 @@ import { NotificationProvider } from './contexts/NotificationContext';
 import { WhatsAppProvider } from './contexts/WhatsAppContext';
 import { ConnectionsProvider } from './contexts/ConnectionsContext';
 import { Layout } from './components/layout/Layout';
-import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { AuthProvider } from './contexts/AuthContext';
 import { CustomizationProvider } from './contexts/CustomizationContext';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { PageLoader } from './components/layout/PageLoader';
 import { NotificationsProvider, setUpNotifications, useNotifications } from 'reapop';
 import { CustomNotification } from './components/ui/CustomNotification';
-import { hasRouteAccess, ROLE_FALLBACK } from './modules/auth/constants';
+import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from './services/queryClient';
 
@@ -48,7 +48,6 @@ const TikTokConfig = lazy(() => import('./modules/inbox/pages/TikTokConfig').the
 const CRM = lazy(() => import('./modules/crm/pages/CRM').then(module => ({ default: module.CRM })));
 const Pipeline = lazy(() => import('./modules/crm/pages/Pipeline').then(module => ({ default: module.Pipeline })));
 
-const ProfileSelectionPage = lazy(() => import('./modules/auth/pages/ProfileSelection').then(module => ({ default: module.ProfileSelection })));
 const Catalogs = lazy(() => import('./modules/crm/pages/Catalogs').then(module => ({ default: module.Catalogs })));
 
 // New modules
@@ -79,26 +78,6 @@ const WhatsAppTemplates = lazy(() => import('./modules/inbox/pages/WhatsAppTempl
 const Cotizaciones = lazy(() => import('./modules/crm/pages/Cotizaciones').then(module => ({ default: module.Cotizaciones })));
 const Campaigns = lazy(() => import('./modules/campaigns/pages/Campaigns').then(module => ({ default: module.Campaigns })));
 const Reminders = lazy(() => import('./modules/reminders/pages/Reminders').then(module => ({ default: module.Reminders })));
-
-const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
-  const { user, loading, activeProfile } = useAuth();
-  const location = useLocation();
-
-  if (loading) return <PageLoader sectionName="Panel" isInitial />;
-  if (!user) return <Navigate to="/login" />;
-
-  // Bloqueo por rol: si la ruta no está permitida, redirigir a la vista base del rol
-  if (!hasRouteAccess(user.role, location.pathname)) {
-    return <Navigate to={ROLE_FALLBACK[user.role] || '/'} replace />;
-  }
-
-  // Si es rol empresa y no ha seleccionado perfil, obligar a seleccionar
-  if (user.role === 'empresa' && !activeProfile) {
-    return <ProfileSelectionPage />;
-  }
-
-  return <>{children}</>;
-};
 
 function AppContent() {
   return (

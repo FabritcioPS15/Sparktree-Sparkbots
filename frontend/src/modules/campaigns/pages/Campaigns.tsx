@@ -23,6 +23,7 @@ import {
 } from '../../../services/api';
 import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 
 interface Campaign {
   id: string;
@@ -66,6 +67,8 @@ const hasActiveSend = (list: Campaign[]) => {
 
 export const Campaigns = () => {
   const { addNotification } = useNotifications();
+  const { can } = usePermissions();
+  const canManageCampaigns = can('campaigns.manage');
   const queryClient = useQueryClient();
   const { organizationId } = useAuth();
   const campaignsQuery = useQuery({
@@ -183,14 +186,16 @@ export const Campaigns = () => {
       const actions: Array<{ label: string; icon: React.ReactNode; onClick: (e: React.MouseEvent) => void; variant?: 'default' | 'danger'; disabled?: boolean }> = [
         { label: 'Ver detalle', icon: <Eye className="w-3.5 h-3.5" />, onClick: () => openDetail(row) },
       ];
-      if (row.status === 'sending') {
-        actions.push({ label: 'Pausar', icon: <Pause className="w-3.5 h-3.5" />, onClick: () => handlePause(row) });
-      } else if (row.status === 'paused') {
-        actions.push({ label: 'Reanudar', icon: <Play className="w-3.5 h-3.5" />, onClick: () => handleResume(row) });
-      } else {
-        actions.push({ label: 'Enviar', icon: <Send className="w-3.5 h-3.5" />, onClick: () => handleSend(row), disabled: !canSend(row) });
+      if (canManageCampaigns) {
+        if (row.status === 'sending') {
+          actions.push({ label: 'Pausar', icon: <Pause className="w-3.5 h-3.5" />, onClick: () => handlePause(row) });
+        } else if (row.status === 'paused') {
+          actions.push({ label: 'Reanudar', icon: <Play className="w-3.5 h-3.5" />, onClick: () => handleResume(row) });
+        } else {
+          actions.push({ label: 'Enviar', icon: <Send className="w-3.5 h-3.5" />, onClick: () => handleSend(row), disabled: !canSend(row) });
+        }
+        actions.push({ label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(row), variant: 'danger' });
       }
-      actions.push({ label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(row), variant: 'danger' });
       return <KebabMenu actions={actions} />;
     }},
   ];
@@ -208,9 +213,11 @@ export const Campaigns = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={campaigns.length} />
-            <HeaderButton onClick={() => setShowCreate(true)} icon={<Plus className="w-4 h-4" />}>
-              Nueva Campaña
-            </HeaderButton>
+            {canManageCampaigns && (
+              <HeaderButton onClick={() => setShowCreate(true)} icon={<Plus className="w-4 h-4" />}>
+                Nueva Campaña
+              </HeaderButton>
+            )}
           </div>
         }
       />
@@ -326,6 +333,7 @@ export const Campaigns = () => {
                       </div>
 
                       {/* Actions row */}
+                      {canManageCampaigns && (
                       <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-700/50">
                         <div className="flex items-center gap-1">
                           {campaign.status === 'sending' ? (
@@ -349,6 +357,7 @@ export const Campaigns = () => {
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
+                      )}
                     </div>
                   );
                 })}
@@ -380,6 +389,7 @@ export const Campaigns = () => {
         footer={
           detail && (
             <div className="flex items-center justify-between gap-3 flex-wrap">
+              {canManageCampaigns && (
               <div className="flex items-center gap-3">
                 {detail.status === 'sending' ? (
                   <button onClick={() => handlePause(detail)} className="flex items-center gap-2 px-4 h-10 rounded-xl text-sm font-bold bg-amber-500 text-black hover:bg-amber-600 transition-all">
@@ -398,6 +408,7 @@ export const Campaigns = () => {
                   <Trash2 className="w-4 h-4" /> Eliminar
                 </button>
               </div>
+              )}
               <button onClick={() => campaignsQuery.refetch()} className="flex items-center gap-2 px-4 h-10 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5 transition-all">
                 <RefreshCw className="w-4 h-4" /> Actualizar
               </button>

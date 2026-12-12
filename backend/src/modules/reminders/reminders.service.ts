@@ -771,20 +771,38 @@ export class RemindersService {
     return { success: true, status: 'sending' };
   }
 
-  async pauseSending(reminderId: string) {
-    const state = this.activeSends.get(reminderId);
-    if (!state) {
-      await supabase
-        .from('reminders')
-        .update({ status: 'paused' })
-        .eq('id', reminderId);
-      return { success: true, status: 'paused' };
-    }
-    state.paused = true;
-    await supabase
+  // Verifica que el recordatorio pertenezca a la organización antes de tocar
+  // estado en memoria o en BD (previene IDOR entre tenants).
+  private async assertReminderInOrg(reminderId: string, organizationId: string) {
+    const { data, error } = await supabase
       .from('reminders')
-      .update({ status: 'paused' })
-      .eq('id', reminderId);
+      .select('id')
+      .eq('id', reminderId)
+      .eq('organization_id', organizationId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('Recordatorio no encontrado');
+  }
+
+  private async setReminderStatus(reminderId: string, organizationId: string, status: string) {
+    const { data, error } = await supabase
+      .from('reminders')
+      .update({ status })
+      .eq('id', reminderId)
+      .eq('organization_id', organizationId)
+      .select('id')
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('Recordatorio no encontrado');
+  }
+
+  async pauseSending(reminderId: string, organizationId: string) {
+    await this.assertReminderInOrg(reminderId, organizationId);
+    const state = this.activeSends.get(reminderId);
+    if (state) {
+      state.paused = true;
+    }
+    await this.setReminderStatus(reminderId, organizationId, 'paused');
     return { success: true, status: 'paused' };
   }
 
@@ -793,15 +811,14 @@ export class RemindersService {
     if (!state) {
       return this.startSending(reminderId, organizationId);
     }
+    await this.assertReminderInOrg(reminderId, organizationId);
     state.paused = false;
-    await supabase
-      .from('reminders')
-      .update({ status: 'sending' })
-      .eq('id', reminderId);
+    await this.setReminderStatus(reminderId, organizationId, 'sending');
     return { success: true, status: 'sending' };
   }
 
   async cancelReminder(reminderId: string, organizationId: string) {
+    await this.assertReminderInOrg(reminderId, organizationId);
     const state = this.activeSends.get(reminderId);
     if (state) {
       state.cancelled = true;

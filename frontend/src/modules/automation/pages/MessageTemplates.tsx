@@ -66,8 +66,8 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 export const MessageTemplates = () => {
   const { addNotification } = useNotifications();
-  const { canAny } = usePermissions();
-  const canManageTemplates = canAny(['automations.create', 'automations.update', 'automations.delete']);
+  const { can } = usePermissions();
+  const canManageTemplates = can('templates.manage');
   const queryClient = useQueryClient();
   const { organizationId } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
@@ -218,7 +218,7 @@ export const MessageTemplates = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={templates.length} />
-            <Can anyOf={['automations.create', 'automations.update']}>
+            <Can permission="templates.manage">
               <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
                 Nueva Plantilla
               </HeaderButton>
@@ -283,7 +283,7 @@ export const MessageTemplates = () => {
                   </div>
                   <h3 className="text-base font-black text-slate-900 dark:text-white mb-1">No hay plantillas</h3>
                   <p className="text-xs text-slate-400 max-w-sm mb-5">Crea tu primera plantilla para reutilizar mensajes en campañas y recordatorios.</p>
-                  <Can anyOf={['automations.create', 'automations.update']}>
+                  <Can permission="templates.manage">
                     <button onClick={openCreate} className="flex items-center gap-2 px-5 h-10 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-sm font-black rounded-xl hover:opacity-90 transition-all">
                       <Plus className="w-4 h-4" /> Crear plantilla
                     </button>

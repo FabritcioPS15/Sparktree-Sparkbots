@@ -27,6 +27,7 @@ import { TableCard } from '../../../components/ui/TableCard';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { Tooltip } from '../../../components/ui/Tooltip';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 import { getPortalContainer } from '../../../utils/themePortal';
 
 // Extrae el teléfono real de un contacto (el phone_number puede venir truncado).
@@ -60,6 +61,7 @@ const ClientActionsDropdown = ({
   onEdit: () => void;
   onDelete: () => void;
 }) => {
+  const { can } = usePermissions();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState({ top: 0, left: 0 });
@@ -133,6 +135,7 @@ const ClientActionsDropdown = ({
             <span>Ver Chat</span>
           </button>
 
+          {can('conversations.assign') && (
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); setOpen(false); onAssignAgent(); }}
@@ -141,7 +144,9 @@ const ClientActionsDropdown = ({
             <UserCheck className="w-3.5 h-3.5 text-blue-500" />
             <span>Asignar Agente</span>
           </button>
+          )}
 
+          {can('contacts.update') && (
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); setOpen(false); onEdit(); }}
@@ -150,7 +155,10 @@ const ClientActionsDropdown = ({
             <User className="w-3.5 h-3.5 text-emerald-500" />
             <span>Editar Cliente</span>
           </button>
+          )}
 
+          {can('contacts.delete') && (
+          <>
           <div className="my-1 border-t border-slate-100 dark:border-slate-700/40" />
 
           <button
@@ -161,6 +169,8 @@ const ClientActionsDropdown = ({
             <Trash2 className="w-3.5 h-3.5" />
             <span>Eliminar Cliente</span>
           </button>
+          </>
+          )}
         </div>,
         getPortalContainer(triggerRef.current)
       )}
@@ -171,6 +181,9 @@ const ClientActionsDropdown = ({
 export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' } = {}) => {
   const navigate = useNavigate();
   const { addNotification } = useNotifications();
+  const { can } = usePermissions();
+  const canCreateContacts = can('contacts.create');
+  const canDeleteContacts = can('contacts.delete');
   const [searchParams] = useSearchParams();
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '');
 
@@ -837,7 +850,7 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
         icon={User}
         action={
           <div className="flex items-center gap-3">
-            {selectedIds.size > 0 && (
+            {canDeleteContacts && selectedIds.size > 0 && (
               <HeaderButton
                 variant="ghost"
                 onClick={() => setConfirmBulkDelete(true)}
@@ -850,9 +863,11 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
             <div className="bg-gray-50 dark:bg-dark-card px-4 h-10 flex items-center gap-3 rounded-lg border border-gray-200 dark:border-white/5">
               <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Total: {users.length}</p>
             </div>
+            {canCreateContacts && (
             <HeaderButton variant="secondary" onClick={() => setShowCreateModal(true)} icon={<UserPlus className="w-4 h-4" />}>
               Nuevo Cliente
             </HeaderButton>
+            )}
           </div>
         }
       />

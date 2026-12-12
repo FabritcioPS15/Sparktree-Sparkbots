@@ -18,6 +18,22 @@ export type Permission =
   | 'leads.assign'
   | 'crm.read'
   | 'crm.manage'
+  | 'catalogs.read'
+  | 'catalogs.manage'
+  | 'orders.read'
+  | 'orders.manage'
+  | 'quotes.read'
+  | 'quotes.manage'
+  | 'promotions.read'
+  | 'promotions.manage'
+  | 'campaigns.read'
+  | 'campaigns.manage'
+  | 'reminders.read'
+  | 'reminders.manage'
+  | 'templates.read'
+  | 'templates.manage'
+  | 'calendar.read'
+  | 'calendar.manage'
   | 'pipelines.read'
   | 'pipelines.manage'
   | 'automations.read'
@@ -60,6 +76,22 @@ export const PERMISSIONS: readonly Permission[] = [
   'leads.assign',
   'crm.read',
   'crm.manage',
+  'catalogs.read',
+  'catalogs.manage',
+  'orders.read',
+  'orders.manage',
+  'quotes.read',
+  'quotes.manage',
+  'promotions.read',
+  'promotions.manage',
+  'campaigns.read',
+  'campaigns.manage',
+  'reminders.read',
+  'reminders.manage',
+  'templates.read',
+  'templates.manage',
+  'calendar.read',
+  'calendar.manage',
   'pipelines.read',
   'pipelines.manage',
   'automations.read',
@@ -92,6 +124,14 @@ export const PERMISSIONS: readonly Permission[] = [
 // consistente. El backend sigue siendo la autoridad final.
 export const PERMISSION_MODULES = {
   crm: ['crm.read', 'crm.manage'],
+  catalogs: ['catalogs.read', 'catalogs.manage'],
+  orders: ['orders.read', 'orders.manage'],
+  quotes: ['quotes.read', 'quotes.manage'],
+  promotions: ['promotions.read', 'promotions.manage'],
+  campaigns: ['campaigns.read', 'campaigns.manage'],
+  reminders: ['reminders.read', 'reminders.manage'],
+  templates: ['templates.read', 'templates.manage'],
+  calendar: ['calendar.read', 'calendar.manage'],
   pipelines: ['pipelines.read', 'pipelines.manage'],
   contacts: ['contacts.read', 'contacts.create', 'contacts.update', 'contacts.delete'],
   leads: ['leads.read', 'leads.update', 'leads.assign'],

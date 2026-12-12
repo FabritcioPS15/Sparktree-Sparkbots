@@ -168,7 +168,7 @@ app.use((req, res, next) => {
 app.use(express.json({
   limit: '10mb',
   verify: (req, _res, buffer) => {
-    if ((req as Request).path === '/api/webhooks/instagram' || (req as Request).path === '/api/webhooks/facebook_messenger') {
+    if ((req as Request).path === '/api/webhooks/instagram' || (req as Request).path === '/api/webhooks/facebook_messenger' || (req as Request).path === '/api/webhook') {
       (req as any).rawBody = buffer;
     }
   },
@@ -307,7 +307,7 @@ app.use('/api/auth', authSessionRateLimit, authRoutes, publicOrganizationRoutes)
 // Auth and Tenant Middleware (Applied to all following /api routes)
 import { authenticateToken } from './core/middleware/auth';
 import { tenantMiddleware } from './core/middleware/tenant';
-import { attachAccessContext, requirePermission } from './access/access.middleware';
+import { attachAccessContext, requireModuleAccess, requirePermission } from './access/access.middleware';
 
 // Webhook routes (no auth required - Meta sends no auth headers)
 app.get('/api/webhook', verifyWebhook);
@@ -325,37 +325,47 @@ app.use('/api/audit-logs', requirePermission('settings.manage'));
 app.use('/api/access', accessRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/organizations', organizationRoutes);
-app.use('/api/meta/oauth', metaOAuthRoutes);
 
+// Routers con gates internos por endpoint (permisos finos o duales)
 app.use('/api/users', userRoutes);
 app.use('/api/conversations', conversationRoutes);
-app.use('/api/analytics', analyticsRoutes);
-app.use('/api/settings', settingsRoutes);
-app.use('/api/flows', flowRoutes);
-app.use('/api/leads', leadRoutes);
-app.use('/api/crm', crmRoutes);
-app.use('/api/qr', qrRoutes);
-app.use('/api/whatsapp-connections', whatsappConnectionsRoutes);
-app.use('/api/whatsapp-qr', whatsappQRRoutes);
-app.use('/api/admin', adminRoutes);
-app.use('/api/debug', debugRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/organizations', organizationRoutes);
 app.use('/api/multi-whatsapp', multiWhatsAppRoutes);
-app.use('/api/platform', platformRoutes);
 app.use('/api/assignment', assignmentRoutes);
-app.use('/api/internal-notes', internalNotesRoutes);
-app.use('/api/inbox', inboxRoutes);
-app.use('/api/catalogs', catalogsRoutes);
-app.use('/api/knowledge', knowledgeRoutes);
+
+// Routers con gate por módulo (GET → read, mutaciones → manage)
+app.use('/api/analytics', requirePermission('reports.read'), analyticsRoutes);
+app.use('/api/settings', requireModuleAccess('settings.read', 'settings.manage'), settingsRoutes);
+app.use('/api/flows', requireModuleAccess('automations.read', 'automations.update'), flowRoutes);
+app.use('/api/business-hours', requireModuleAccess('automations.read', 'automations.update'), businessHoursRoutes);
+app.use('/api/leads', requirePermission('leads.read'), leadRoutes);
+app.use('/api/crm', requireModuleAccess('crm.read', 'crm.manage'), crmRoutes);
+app.use('/api/qr', requireModuleAccess('integrations.read', 'integrations.manage'), qrRoutes);
+app.use('/api/whatsapp-connections', requireModuleAccess('integrations.read', 'integrations.manage'), whatsappConnectionsRoutes);
+app.use('/api/whatsapp-qr', requireModuleAccess('integrations.read', 'integrations.manage'), whatsappQRRoutes);
+app.use('/api/platform', requireModuleAccess('integrations.read', 'integrations.manage'), platformRoutes);
+app.use('/api/internal-notes', requireModuleAccess('conversations.read', 'conversations.respond'), internalNotesRoutes);
+app.use('/api/inbox', requireModuleAccess('conversations.read', 'conversations.respond'), inboxRoutes);
+app.use('/api/catalogs', requireModuleAccess('catalogs.read', 'catalogs.manage'), catalogsRoutes);
+app.use('/api/knowledge', requireModuleAccess('knowledge.read', 'knowledge.manage'), knowledgeRoutes);
+app.use('/api/ai', requireModuleAccess('ai.use', 'ai.configure'), aiRoutes);
+app.use('/api/calendar', requireModuleAccess('calendar.read', 'calendar.manage'), calendarRoutes);
+app.use('/api/promotions', requireModuleAccess('promotions.read', 'promotions.manage'), promotionsRoutes);
+app.use('/api/quotes', requireModuleAccess('quotes.read', 'quotes.manage'), quotesRoutes);
+app.use('/api/orders', requireModuleAccess('orders.read', 'orders.manage'), ordersRoutes);
+app.use('/api/campaigns', requireModuleAccess('campaigns.read', 'campaigns.manage'), campaignRoutes);
+app.use('/api/reminders', requireModuleAccess('reminders.read', 'reminders.manage'), reminderRoutes);
+app.use('/api/message-templates', requireModuleAccess('templates.read', 'templates.manage'), messageTemplateRoutes);
+
+// Administración de plataforma: exclusivo de super_admin
+app.use('/api/admin', requirePermission('platform.manage'), adminRoutes);
+app.use('/api/debug', requirePermission('platform.manage'), debugRoutes);
+
+// OAuth de Meta: flujo completo de configuración de integraciones
+app.use('/api/meta/oauth', requirePermission('integrations.manage'), metaOAuthRoutes);
+
 app.use('/api/billing', billingRoutes);
-app.use('/api/ai', aiRoutes);
-app.use('/api/calendar', calendarRoutes);
-app.use('/api/business-hours', businessHoursRoutes);
-app.use('/api/promotions', promotionsRoutes);
-app.use('/api/quotes', quotesRoutes);
-app.use('/api/orders', ordersRoutes);
-app.use('/api/campaigns', campaignRoutes);
-app.use('/api/reminders', reminderRoutes);
-app.use('/api/message-templates', messageTemplateRoutes);
 app.use('/api/audit-logs', auditRoutes);
 
 // Middleware to record metrics for all successful responses

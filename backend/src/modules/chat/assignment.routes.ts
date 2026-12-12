@@ -3,6 +3,7 @@ import { assignmentService, AssignmentValidationError } from './assignmentServic
 import { supabase } from '../../core/config/supabase';
 import { tenantMiddleware, TenantRequest } from '../../core/middleware/tenant';
 import { auditLogService } from '../audit/auditLogService';
+import { requirePermission } from '../../access/access.middleware';
 
 const router = Router();
 
@@ -13,7 +14,7 @@ const getClientIp = (req: any): string => {
 };
 
 // POST /api/assignment/assign - Manual assignment
-router.post('/assign', tenantMiddleware, async (req: TenantRequest, res: Response) => {
+router.post('/assign', tenantMiddleware, requirePermission('conversations.assign'), async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
     const { conversationId, userId } = req.body;
@@ -58,7 +59,7 @@ router.post('/assign', tenantMiddleware, async (req: TenantRequest, res: Respons
 });
 
 // POST /api/assignment/round-robin - Round Robin assignment
-router.post('/round-robin', tenantMiddleware, async (req: TenantRequest, res: Response) => {
+router.post('/round-robin', tenantMiddleware, requirePermission('conversations.assign'), async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
     const { conversationId } = req.body;
@@ -87,7 +88,7 @@ router.post('/round-robin', tenantMiddleware, async (req: TenantRequest, res: Re
 });
 
 // POST /api/assignment/load-balance - Load balance assignment
-router.post('/load-balance', tenantMiddleware, async (req: TenantRequest, res: Response) => {
+router.post('/load-balance', tenantMiddleware, requirePermission('conversations.assign'), async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
     const { conversationId } = req.body;
@@ -116,7 +117,7 @@ router.post('/load-balance', tenantMiddleware, async (req: TenantRequest, res: R
 });
 
 // POST /api/assignment/unassign - Unassign conversation
-router.post('/unassign', tenantMiddleware, async (req: TenantRequest, res: Response) => {
+router.post('/unassign', tenantMiddleware, requirePermission('conversations.assign'), async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
     const { conversationId } = req.body;
@@ -158,7 +159,7 @@ router.post('/unassign', tenantMiddleware, async (req: TenantRequest, res: Respo
 });
 
 // POST /api/assignment/transfer - Transfer to agent
-router.post('/transfer', tenantMiddleware, async (req: TenantRequest, res: Response) => {
+router.post('/transfer', tenantMiddleware, requirePermission('conversations.transfer'), async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
     const fromUserId = req.userId;
@@ -211,7 +212,7 @@ router.post('/transfer', tenantMiddleware, async (req: TenantRequest, res: Respo
 });
 
 // POST /api/assignment/transfer-department - Transfer to department
-router.post('/transfer-department', tenantMiddleware, async (req: TenantRequest, res: Response) => {
+router.post('/transfer-department', tenantMiddleware, requirePermission('conversations.transfer'), async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
     const fromUserId = req.userId;
@@ -250,7 +251,7 @@ router.post('/transfer-department', tenantMiddleware, async (req: TenantRequest,
 });
 
 // GET /api/assignment/workload/:userId - Get agent workload
-router.get('/workload/:userId', tenantMiddleware, async (req: TenantRequest, res: Response) => {
+router.get('/workload/:userId', tenantMiddleware, requirePermission('conversations.assign'), async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
     const { userId } = req.params;
@@ -266,7 +267,7 @@ router.get('/workload/:userId', tenantMiddleware, async (req: TenantRequest, res
 });
 
 // POST /api/assignment/availability - Set agent availability
-router.post('/availability', tenantMiddleware, async (req: TenantRequest, res: Response) => {
+router.post('/availability', tenantMiddleware, requirePermission('conversations.respond'), async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
     const userId = req.userId;
@@ -285,7 +286,7 @@ router.post('/availability', tenantMiddleware, async (req: TenantRequest, res: R
 });
 
 // POST /api/assignment/online-status - Set agent online status
-router.post('/online-status', tenantMiddleware, async (req: TenantRequest, res: Response) => {
+router.post('/online-status', tenantMiddleware, requirePermission('conversations.respond'), async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
     const userId = req.userId;
@@ -304,7 +305,7 @@ router.post('/online-status', tenantMiddleware, async (req: TenantRequest, res: 
 });
 
 // GET /api/assignment/agents - Get all agents in organization
-router.get('/agents', tenantMiddleware, async (req: TenantRequest, res: Response) => {
+router.get('/agents', tenantMiddleware, requirePermission('conversations.read'), async (req: TenantRequest, res: Response) => {
   try {
     const orgId = req.organizationId;
 

@@ -1,0 +1,37 @@
+import { hasRouteAccess } from '../../modules/auth/constants';
+import type { Permission } from '../../types/permissions';
+
+export interface SidebarMenuItem {
+  path: string;
+  permission?: Permission;
+  subItems?: SidebarMenuItem[];
+}
+
+export interface SidebarMenuGroup {
+  id: string;
+  roles?: string[];
+  items: SidebarMenuItem[];
+}
+
+/**
+ * Filtrado de visibilidad del menú lateral (solo UX).
+ * Un item se muestra si:
+ *  1. El rol puede abrir su ruta (prefijos de ROLE_ALLOWED_PREFIXES), y
+ *  2. Tiene el permiso efectivo del módulo en la organización activa
+ *     (`access.permissions` del backend) cuando el item lo declara.
+ * La autorización real de cada operación sigue en el servidor.
+ */
+export const filterSidebarGroups = <T extends SidebarMenuGroup>(
+  groups: T[],
+  role: string,
+  can: (permission: Permission) => boolean
+): T[] =>
+  groups
+    .filter((group) => !group.roles || group.roles.includes(role))
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) => hasRouteAccess(role, item.path) && (!item.permission || can(item.permission))
+      ),
+    }))
+    .filter((group) => group.items.length > 0);

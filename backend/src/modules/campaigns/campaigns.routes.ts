@@ -132,7 +132,10 @@ router.post('/:id/send', async (req: any, res: any) => {
 // POST /api/campaigns/:id/pause - Pausar envío
 router.post('/:id/pause', async (req: any, res: any) => {
   try {
-    const result = await campaignsService.pauseSending(req.params.id);
+    const orgId = req.organizationId;
+    if (!orgId) return res.status(404).json({ error: 'Organization not found' });
+
+    const result = await campaignsService.pauseSending(req.params.id, orgId);
     res.json(result);
   } catch (err: any) {
     console.error('[Campaigns] Error pausing send:', err);

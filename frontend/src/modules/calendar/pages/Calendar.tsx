@@ -11,6 +11,7 @@ import { useNotifications } from '../../../contexts/NotificationContext';
 import { getCalendarEvents, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from '../../../services/api';
 import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 
 type EventType = 'meeting' | 'demo' | 'webinar' | 'review' | 'call' | 'other';
 
@@ -97,6 +98,8 @@ export const Calendar = () => {
   const [currentYear, setCurrentYear] = useState(today.getFullYear());
   const queryClient = useQueryClient();
   const { organizationId } = useAuth();
+  const { can } = usePermissions();
+  const canManageCalendar = can('calendar.manage');
   const eventsQuery = useQuery({
     queryKey: queryKeys.calendar.events(organizationId),
     queryFn: async () => {
@@ -216,9 +219,11 @@ export const Calendar = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={events.length} />
-            <HeaderButton onClick={() => { setSelectedDate(new Date(currentYear, currentMonth, today.getDate())); setShowCreateEvent(true); }} icon={<Plus className="w-4 h-4" />}>
-              Nuevo Evento
-            </HeaderButton>
+            {canManageCalendar && (
+              <HeaderButton onClick={() => { setSelectedDate(new Date(currentYear, currentMonth, today.getDate())); setShowCreateEvent(true); }} icon={<Plus className="w-4 h-4" />}>
+                Nuevo Evento
+              </HeaderButton>
+            )}
           </div>
         }
       />
@@ -254,7 +259,7 @@ export const Calendar = () => {
                   className={`min-h-[100px] max-h-[130px] p-1.5 border-b border-r border-slate-100 dark:border-slate-800/50 transition-all flex flex-col relative ${
                     day ? 'hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer' : 'bg-slate-50/50 dark:bg-black/10'
                   }`}
-                  onClick={() => { if (day) { setSelectedDate(new Date(currentYear, currentMonth, day)); setShowCreateEvent(true); } }}
+                  onClick={() => { if (day && canManageCalendar) { setSelectedDate(new Date(currentYear, currentMonth, day)); setShowCreateEvent(true); } }}
                 >
                   {day && (
                     <>
@@ -446,6 +451,7 @@ export const Calendar = () => {
                 <p className="text-sm font-bold text-slate-900 dark:text-white">{selectedEvent.attendees}</p>
               </div>
             )}
+            {canManageCalendar && (
             <div className="flex gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
               <button onClick={() => {
                 setEditingEvent(selectedEvent);
@@ -462,6 +468,7 @@ export const Calendar = () => {
                 Eliminar
               </button>
             </div>
+            )}
           </div>
         )}
       </Modal>

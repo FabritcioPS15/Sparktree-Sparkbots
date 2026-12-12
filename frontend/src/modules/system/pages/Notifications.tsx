@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell, Inbox, CheckCheck, Trash2, MailOpen, Mail, ExternalLink,
@@ -20,6 +21,7 @@ import { LIST_HEADER, LIST_CELL, LIST_PRIMARY, LIST_SECONDARY } from '../../../c
 import { useAuth } from '../../../contexts/AuthContext';
 import { useNotifications, type Notification, type NotificationKind } from '../../../contexts/NotificationContext';
 import { publishNotification } from '../../../services/api';
+import { queryKeys } from '../../../services/queryKeys';
 
 const PAGE_SIZE = 10;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -217,7 +219,8 @@ export const Notifications = () => {
     notifications, refreshNotifications, markAsRead, markAsUnread, markAllAsRead,
     removeNotification, clearNotifications, addNotification, unreadCount,
   } = useNotifications();
-  const { permissions } = useAuth();
+  const { permissions, organizationId } = useAuth();
+  const queryClient = useQueryClient();
   const canManageNotifications = permissions.includes('notifications.manage');
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'recent' | 'all'>('recent');
@@ -232,8 +235,31 @@ export const Notifications = () => {
   const [publishForm, setPublishForm] = useState<PublishFormState>(emptyPublishForm);
   const [publishErrors, setPublishErrors] = useState<PublishErrors>({});
   const [publishError, setPublishError] = useState('');
-  const [publishing, setPublishing] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
+
+  const publishMutation = useMutation({
+    mutationFn: publishNotification,
+    onSuccess: async (published) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.notifications.list(organizationId) });
+      await refreshNotifications();
+      const recipientCount = Array.isArray(published) ? published.length : 0;
+      addNotification({
+        type: recipientCount > 0 ? 'success' : 'warning',
+        title: recipientCount > 0 ? 'Notificación publicada' : 'Sin destinatarios',
+        message: recipientCount > 0
+          ? `La notificación se envió a ${recipientCount} ${recipientCount === 1 ? 'destinatario' : 'destinatarios'}.`
+          : 'Ningún miembro activo cumple la audiencia y el plan o beneficios seleccionados.',
+      });
+      setPublishOpen(false);
+    },
+    onError: (error: unknown) => {
+      const apiError = error as { response?: { data?: { error?: string } } };
+      const messageError = apiError.response?.data?.error || 'No se pudo publicar la notificación. Inténtalo de nuevo.';
+      setPublishError(messageError);
+      addNotification({ type: 'error', title: 'Error al publicar', message: messageError });
+    },
+  });
+  const publishing = publishMutation.isLoading;
 
   const recentThreshold = Date.now() - 7 * 24 * 60 * 60 * 1000;
   const recentNotifications = useMemo(
@@ -271,7 +297,7 @@ export const Notifications = () => {
     setPublishForm(emptyPublishForm());
     setPublishErrors({});
     setPublishError('');
-    setPublishing(false);
+    publishMutation.reset();
     const frame = requestAnimationFrame(() => titleInputRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [publishOpen]);
@@ -351,36 +377,16 @@ export const Notifications = () => {
       ...(publishForm.features.length > 0 ? { features: publishForm.features } : {}),
     };
 
-    setPublishing(true);
-    try {
-      const published = await publishNotification({
-        category,
-        severity: publishForm.severity,
-        title,
-        message,
-        scope: publishForm.scope,
-        expiresAt: publishForm.expiresAt ? new Date(publishForm.expiresAt).toISOString() : undefined,
-        action: publishForm.actionEnabled ? { label: actionLabel, path: actionPath } : undefined,
-        audience,
-      });
-      await refreshNotifications();
-      const recipientCount = Array.isArray(published) ? published.length : 0;
-      addNotification({
-        type: recipientCount > 0 ? 'success' : 'warning',
-        title: recipientCount > 0 ? 'Notificación publicada' : 'Sin destinatarios',
-        message: recipientCount > 0
-          ? `La notificación se envió a ${recipientCount} ${recipientCount === 1 ? 'destinatario' : 'destinatarios'}.`
-          : 'Ningún miembro activo cumple la audiencia y el plan o beneficios seleccionados.',
-      });
-      setPublishOpen(false);
-    } catch (error: unknown) {
-      const apiError = error as { response?: { data?: { error?: string } } };
-      const messageError = apiError.response?.data?.error || 'No se pudo publicar la notificación. Inténtalo de nuevo.';
-      setPublishError(messageError);
-      addNotification({ type: 'error', title: 'Error al publicar', message: messageError });
-    } finally {
-      setPublishing(false);
-    }
+    publishMutation.mutate({
+      category,
+      severity: publishForm.severity,
+      title,
+      message,
+      scope: publishForm.scope,
+      expiresAt: publishForm.expiresAt ? new Date(publishForm.expiresAt).toISOString() : undefined,
+      action: publishForm.actionEnabled ? { label: actionLabel, path: actionPath } : undefined,
+      audience,
+    });
   };
 
   const clearFilters = () => {

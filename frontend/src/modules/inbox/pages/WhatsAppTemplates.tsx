@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, useEffect, useMemo } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   RefreshCw, Plus, Trash2, CheckCircle2, Clock, XCircle, AlertTriangle,
   Copy, Cloud, ExternalLink, Eye, FileText, Pencil, Key, Smartphone,
@@ -28,8 +28,9 @@ import api, {
   createWhatsAppCloudConnection,
   updateConnectionWabaId,
 } from '../../../services/api';
-import { queryKeys, tenantKey } from '../../../services/queryKeys';
+import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -919,6 +920,8 @@ const TemplateCard = ({
   const StatusIcon = status.icon;
   const category = CATEGORY_CONFIG[template.category] || { label: template.category, className: 'bg-slate-500/10 text-slate-500' };
   const [expanded, setExpanded] = useState(false);
+  const { can } = usePermissions();
+  const canManageIntegrations = can('integrations.manage');
 
   const bodyComp = template.components.find(c => c.type === 'BODY');
   const headerComp = template.components.find(c => c.type === 'HEADER');
@@ -947,10 +950,14 @@ const TemplateCard = ({
           <div className="flex items-center gap-1 shrink-0">
             <KebabMenu actions={[
               { label: 'Ver / Validar', icon: <Eye className="w-3.5 h-3.5" />, onClick: onInspect },
-              { label: 'Editar', icon: <Pencil className="w-3.5 h-3.5" />, onClick: onEdit },
+              ...(canManageIntegrations ? [
+                { label: 'Editar', icon: <Pencil className="w-3.5 h-3.5" />, onClick: onEdit },
+              ] : []),
               { label: 'Copiar nombre', icon: <Copy className="w-3.5 h-3.5" />, onClick: onCopy },
               { label: expanded ? 'Ocultar preview' : 'Preview rápido', icon: <Smartphone className="w-3.5 h-3.5" />, onClick: () => setExpanded(e => !e) },
-              { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: onDelete, variant: 'danger' },
+              ...(canManageIntegrations ? [
+                { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: onDelete, variant: 'danger' as const },
+              ] : []),
             ]} />
           </div>
         </div>
@@ -1002,6 +1009,8 @@ export const WhatsAppTemplates = () => {
   const { addNotification } = useNotifications();
   const queryClient = useQueryClient();
   const { organizationId } = useAuth();
+  const { can } = usePermissions();
+  const canManageIntegrations = can('integrations.manage');
 
   const [selectedConnectionId, setSelectedConnectionId] = useState<string>('');
   const [search, setSearch] = useState('');
@@ -1013,23 +1022,38 @@ export const WhatsAppTemplates = () => {
   const [inspectTarget, setInspectTarget] = useState<MetaTemplate | null>(null);
   const [showCredentialsModal, setShowCredentialsModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MetaTemplate | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
   const connectionsQuery = useQuery({
     queryKey: queryKeys.channels.platformConnections(organizationId),
     queryFn: async () => {
       const resp = await api.get('/platform/connections');
-      return ((resp.data || []) as any[]).filter((c) => c.platform_type === 'whatsapp') as CloudConnection[];
+      return ((resp.data || []) as any[])
+        .filter((c) => c.platform_type === 'whatsapp')
+        .map((c) => ({
+          id: c.id,
+          display_name: c.display_name,
+          platform_type: c.platform_type,
+          status: c.status,
+          // No cachear credenciales, tokens ni secretos en React Query
+          config: c.config
+            ? {
+                waba_id: c.config.waba_id,
+                phone_number_id: c.config.phone_number_id,
+                phone_number: c.config.phone_number,
+              }
+            : undefined,
+        })) as CloudConnection[];
     },
+    enabled: !!organizationId,
     staleTime: 30 * 1000,
   });
   const cloudConnections = connectionsQuery.data || [];
   const loadingConnections = connectionsQuery.isLoading;
 
   const templatesQuery = useQuery({
-    queryKey: tenantKey(organizationId, 'wa-templates', selectedConnectionId),
+    queryKey: queryKeys.channels.waTemplates(organizationId, selectedConnectionId),
     queryFn: () => getConnectionTemplates(selectedConnectionId),
-    enabled: !!selectedConnectionId,
+    enabled: !!organizationId && !!selectedConnectionId,
   });
   const templates = (Array.isArray(templatesQuery.data) ? templatesQuery.data : []) as MetaTemplate[];
   const loading = templatesQuery.isLoading;
@@ -1047,8 +1071,16 @@ export const WhatsAppTemplates = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.channels.platformConnections(organizationId) });
   const refreshTemplates = (connectionId?: string) =>
     queryClient.invalidateQueries({
-      queryKey: tenantKey(organizationId, 'wa-templates', connectionId || selectedConnectionId),
+      queryKey: queryKeys.channels.waTemplates(organizationId, connectionId || selectedConnectionId),
     });
+  const syncTemplates = async () => {
+    if (!selectedConnectionId) return;
+    const result = await templatesQuery.refetch();
+    if (result.isError) {
+      const err: any = result.error;
+      addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || err?.message || 'No se pudieron sincronizar los templates.' });
+    }
+  };
   const handleConnected = (connectionId?: string) => {
     refreshConnections();
     if (connectionId) {
@@ -1057,19 +1089,27 @@ export const WhatsAppTemplates = () => {
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await deleteConnectionTemplate(selectedConnectionId, deleteTarget.name, deleteTarget.id);
-      setTemplates(prev => prev.filter(t => t.id !== deleteTarget.id));
-      addNotification({ type: 'success', title: 'Template eliminado', message: `"${deleteTarget.name}" fue eliminado de Meta.` });
+  const deleteMutation = useMutation({
+    mutationFn: (target: MetaTemplate) =>
+      deleteConnectionTemplate(selectedConnectionId, target.name, target.id),
+    onSuccess: (_data, target) => {
+      queryClient.setQueryData<MetaTemplate[]>(
+        queryKeys.channels.waTemplates(organizationId, selectedConnectionId),
+        (prev) => (Array.isArray(prev) ? prev.filter((t) => t.id !== target.id) : []),
+      );
+      refreshTemplates();
+      addNotification({ type: 'success', title: 'Template eliminado', message: `"${target.name}" fue eliminado de Meta.` });
       setDeleteTarget(null);
-    } catch (err: any) {
+    },
+    onError: (err: any) => {
       addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || err.message });
-    } finally {
-      setDeleting(false);
-    }
+    },
+  });
+  const deleting = deleteMutation.isLoading;
+
+  const handleDelete = () => {
+    if (!deleteTarget || !selectedConnectionId) return;
+    deleteMutation.mutate(deleteTarget);
   };
 
   const copyTemplateName = (name: string) => {
@@ -1137,9 +1177,13 @@ export const WhatsAppTemplates = () => {
         <div className="flex items-center justify-end">
           <KebabMenu actions={[
             { label: 'Ver / Validar', icon: <Eye className="w-3.5 h-3.5" />, onClick: () => setInspectTarget(t) },
-            { label: 'Editar', icon: <Pencil className="w-3.5 h-3.5" />, onClick: () => setEditingTemplate(t) },
+            ...(canManageIntegrations ? [
+              { label: 'Editar', icon: <Pencil className="w-3.5 h-3.5" />, onClick: () => setEditingTemplate(t) },
+            ] : []),
             { label: 'Copiar nombre', icon: <Copy className="w-3.5 h-3.5" />, onClick: () => copyTemplateName(t.name) },
-            { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(t), variant: 'danger' },
+            ...(canManageIntegrations ? [
+              { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(t), variant: 'danger' as const },
+            ] : []),
           ]} />
         </div>
       ),
@@ -1165,9 +1209,11 @@ export const WhatsAppTemplates = () => {
               Los templates de Meta solo están disponibles para cuentas de <strong>WhatsApp Business Cloud API</strong>. Conecta tu cuenta para ver, crear y gestionar templates aprobados por Meta.
             </p>
             <div className="flex flex-col sm:flex-row gap-3">
+            {canManageIntegrations && (
               <button onClick={() => setShowCredentialsModal(true)} className="flex items-center gap-2 px-6 h-11 bg-[#25D366] text-white text-sm font-bold rounded-xl hover:bg-[#128C7E] transition-all shadow-lg shadow-[#25D366]/25">
                 <Key className="w-4 h-4" /> Conectar Cloud API
               </button>
+            )}
               <a href="https://business.facebook.com/wa/manage/message-templates/" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-6 h-11 border-2 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-bold rounded-xl hover:border-slate-400 transition-all">
                 <ExternalLink className="w-4 h-4" /> Meta Business Manager
               </a>
@@ -1177,7 +1223,7 @@ export const WhatsAppTemplates = () => {
         <CloudApiCredentialsModal
           open={showCredentialsModal}
           onClose={() => setShowCredentialsModal(false)}
-          onConnected={(id) => loadConnections(id)}
+          onConnected={(id) => handleConnected(id)}
         />
       </PageContainer>
     );
@@ -1220,6 +1266,7 @@ export const WhatsAppTemplates = () => {
               <span className="text-[9px] font-black uppercase tracking-widest text-emerald-700/60 dark:text-emerald-400/70 shrink-0">Cloud API</span>
             </div>
 
+            {canManageIntegrations && (
             <button
               type="button"
               onClick={() => setShowCredentialsModal(true)}
@@ -1227,6 +1274,7 @@ export const WhatsAppTemplates = () => {
             >
               <Key className="w-3.5 h-3.5 text-[#25D366]" /> Credenciales Cloud API
             </button>
+            )}
 
             <a
               href="https://business.facebook.com/wa/manage/message-templates/"
@@ -1237,9 +1285,11 @@ export const WhatsAppTemplates = () => {
               <ExternalLink className="w-3.5 h-3.5" /> Meta
             </a>
 
-            <HeaderButton onClick={() => setShowCreate(true)} disabled={!selectedConnectionId} icon={<Plus className="w-4 h-4" />}>
-              Nuevo Template
-            </HeaderButton>
+            {canManageIntegrations && (
+              <HeaderButton onClick={() => setShowCreate(true)} disabled={!selectedConnectionId} icon={<Plus className="w-4 h-4" />}>
+                Nuevo Template
+              </HeaderButton>
+            )}
           </div>
         }
       />
@@ -1275,7 +1325,7 @@ export const WhatsAppTemplates = () => {
                   { value: 'DISABLED', label: 'Deshabilitado', icon: AlertTriangle },
                 ]}
               />
-              <button onClick={() => loadTemplates(true)} disabled={syncing} className="flex items-center gap-2 px-4 h-10 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-600 dark:text-slate-300 hover:border-[#25D366] hover:text-[#25D366] transition-all shrink-0">
+              <button onClick={() => syncTemplates()} disabled={syncing} className="flex items-center gap-2 px-4 h-10 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-600 dark:text-slate-300 hover:border-[#25D366] hover:text-[#25D366] transition-all shrink-0">
                 <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
                 Sincronizar
               </button>
@@ -1292,6 +1342,17 @@ export const WhatsAppTemplates = () => {
               </div>
               <p className="text-sm font-bold text-slate-500">Cargando templates de Meta...</p>
             </div>
+          </div>
+        ) : templatesQuery.isError ? (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className="p-4 bg-red-500/10 rounded-2xl mb-4"><AlertTriangle className="w-10 h-10 text-red-500" /></div>
+            <h3 className="text-base font-black text-slate-900 dark:text-white mb-1">No se pudieron cargar los templates</h3>
+            <p className="text-xs text-slate-400 max-w-sm mb-5">
+              {(templatesQuery.error as any)?.response?.data?.error || (templatesQuery.error as any)?.message || 'Verifica tus credenciales de WhatsApp Cloud API.'}
+            </p>
+            <button onClick={() => syncTemplates()} className="flex items-center gap-2 px-5 h-10 bg-[#25D366] text-white text-sm font-bold rounded-xl hover:bg-[#128C7E] transition-all">
+              <RefreshCw className="w-4 h-4" /> Reintentar
+            </button>
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
@@ -1338,7 +1399,7 @@ export const WhatsAppTemplates = () => {
           onClose={() => { setShowCreate(false); setEditingTemplate(null); }}
           connectionId={selectedConnectionId}
           editingTemplate={editingTemplate}
-          onSaved={() => loadTemplates(true)}
+          onSaved={() => refreshTemplates()}
         />
       )}
 
@@ -1346,7 +1407,7 @@ export const WhatsAppTemplates = () => {
         template={inspectTarget}
         onClose={() => setInspectTarget(null)}
         onEdit={(t) => setEditingTemplate(t)}
-        onSync={() => loadTemplates(true)}
+        onSync={() => syncTemplates()}
         syncing={syncing}
       />
 
@@ -1354,10 +1415,7 @@ export const WhatsAppTemplates = () => {
         open={showCredentialsModal}
         onClose={() => setShowCredentialsModal(false)}
         selectedConnection={selectedConnection}
-        onConnected={(id) => {
-          loadConnections(id);
-          if (id) loadTemplates(true);
-        }}
+        onConnected={(id) => handleConnected(id)}
       />
 
       <Modal

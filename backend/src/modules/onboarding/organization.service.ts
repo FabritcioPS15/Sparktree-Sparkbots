@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { supabase } from '../../core/config/supabase';
-import { AppRole } from '../../access/catalog';
+import { AppRole, normalizeRole } from '../../access/catalog';
 import { clearMembershipCache, isMissingRelation } from '../../access/membership';
 
 export interface ProvisionOrganizationInput {
@@ -140,8 +140,43 @@ export const organizationService = {
     return (users || []).map((user) => ({ ...user, status: 'active' }));
   },
 
-  async updateMemberRole(organizationId: string, userId: string, role: AppRole) {
+  /**
+   * Rol actual del usuario dentro de la organización.
+   * Devuelve null si no es miembro. Con la tabla de membresías ausente
+   * (migración pendiente) recurre a users.role validando la organización.
+   */
+  async getMemberRole(organizationId: string, userId: string): Promise<string | null> {
+    const { data, error } = await supabase
+      .from('organization_members')
+      .select('role')
+      .eq('organization_id', organizationId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) {
+      if (!isMissingRelation(error)) throw error;
+      const { data: user, error: userError } = await supabase
+        .from('users')
+        .select('role')
+        .eq('id', userId)
+        .eq('organization_id', organizationId)
+        .maybeSingle();
+      if (userError) throw userError;
+      return user?.role ?? null;
+    }
+    return data?.role ?? null;
+  },
+
+  async updateMemberRole(organizationId: string, userId: string, role: AppRole, callerRole?: string | null) {
     if (!['admin', 'staff', 'agent'].includes(role)) throw new Error('Rol inválido');
+    // Jerarquía: solo super_admin puede alterar la membresía de otro
+    // super_admin. La RPC de BD no es verificable desde código; esta
+    // barrera en aplicación cubre el caso independientemente de ella.
+    const targetRole = await this.getMemberRole(organizationId, userId);
+    if (normalizeRole(targetRole) === 'super_admin' && normalizeRole(callerRole) !== 'super_admin') {
+      const forbidden = new Error('No puedes modificar la membresía de un super administrador') as Error & { statusCode?: number };
+      forbidden.statusCode = 403;
+      throw forbidden;
+    }
     const { data, error } = await supabase.rpc('update_organization_member_role', {
       p_organization_id: organizationId,
       p_user_id: userId,

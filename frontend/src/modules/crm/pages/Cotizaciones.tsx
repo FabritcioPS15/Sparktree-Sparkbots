@@ -366,7 +366,7 @@ export const Cotizaciones = () => {
       render: (_, row) => (
         <KebabMenu actions={[
           { label: 'Ver detalle', icon: <Eye className="w-3.5 h-3.5" />, onClick: () => setShowDetailModal(row) },
-          ...(can('crm.manage') ? [
+          ...(can('quotes.manage') ? [
             { label: 'Editar', icon: <Edit3 className="w-3.5 h-3.5" />, onClick: () => openEdit(row) },
             ...(row.status === 'draft' ? [{ label: 'Enviar', icon: <Send className="w-3.5 h-3.5" />, onClick: () => handleSend(row) }] : []),
             { label: 'Duplicar', icon: <Copy className="w-3.5 h-3.5" />, onClick: () => handleDuplicate(row) },
@@ -382,7 +382,7 @@ export const Cotizaciones = () => {
       <PageHeader title="Cotizaciones" description="Gestiona tus presupuestos y cotizaciones" icon={FileText} action={
         <div className="flex items-center gap-3">
           <CountBadge count={quotes.length} />
-          <Can permission="crm.manage">
+          <Can permission="quotes.manage">
             <HeaderButton onClick={openCreate} icon={<Plus className="w-4 h-4" />}>
               Nueva Cotización
             </HeaderButton>
@@ -622,7 +622,7 @@ export const Cotizaciones = () => {
               )}
 
               <div className="flex gap-2 flex-wrap">
-                <Can permission="crm.manage">
+                <Can permission="quotes.manage">
                 {showDetailModal.status === 'draft' && (
                   <button onClick={() => { handleSend(showDetailModal); setShowDetailModal(null); }} className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all shadow-md"><Send className="w-3 h-3" /> Enviar</button>
                 )}

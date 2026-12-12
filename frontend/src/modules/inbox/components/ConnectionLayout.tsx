@@ -1,9 +1,12 @@
-import { useState, useEffect, ReactNode } from 'react';
+import { useState, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { Activity, ExternalLink, ArrowUpRight, ChevronDown, Bot } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { cn } from '../../../utils/cn';
 import { getFlows } from '../../../services/api';
+import { useAuth } from '../../../contexts/AuthContext';
+import { queryKeys } from '../../../services/queryKeys';
 
 interface ConnectionLayoutProps {
   children: ReactNode;
@@ -115,25 +118,15 @@ const BOT_TYPE_COLORS: Record<string, string> = {
 };
 
 export const EcosystemStatus = ({ platform }: EcosystemStatusProps) => {
-  const [flows, setFlows] = useState<any[]>([]);
-  const [flowsLoading, setFlowsLoading] = useState(false);
-
-  useEffect(() => {
-    if (!platform) return;
-    const loadFlows = async () => {
-      setFlowsLoading(true);
-      try {
-        const data = await getFlows();
-        const allFlows = Array.isArray(data) ? data : [];
-        setFlows(allFlows.filter((f: any) => f.status === 'active'));
-      } catch (err) {
-        console.error('Error loading flows:', err);
-      } finally {
-        setFlowsLoading(false);
-      }
-    };
-    loadFlows();
-  }, [platform]);
+  const { organizationId } = useAuth();
+  const flowsQuery = useQuery({
+    queryKey: queryKeys.flows.list(organizationId),
+    queryFn: getFlows,
+    enabled: !!platform && !!organizationId,
+    select: (data) => (Array.isArray(data) ? data.filter((f: any) => f.status === 'active') : []),
+  });
+  const flows = flowsQuery.data ?? [];
+  const flowsLoading = flowsQuery.isLoading;
 
   const activeFlows = flows.filter((f: any) => f.status === 'active');
   const activeBotTypes = activeFlows

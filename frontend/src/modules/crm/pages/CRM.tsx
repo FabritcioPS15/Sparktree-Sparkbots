@@ -4,6 +4,7 @@ import { Users, DollarSign, TrendingUp, Plus, Search, Filter, Edit, Trash2, Phon
 import { getCrmClients, createCrmClient, updateCrmClient, deleteCrmClient, getCrmDashboard } from '../../../services/api';
 import { tenantKey } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
@@ -16,6 +17,8 @@ import { useNotifications } from '../../../contexts/NotificationContext';
 export const CRM = () => {
   const queryClient = useQueryClient();
   const { organizationId } = useAuth();
+  const { can } = usePermissions();
+  const canManageCrm = can('crm.manage');
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingClient, setEditingClient] = useState<any>(null);
@@ -120,9 +123,11 @@ export const CRM = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={clients.length} />
-            <HeaderButton onClick={() => setShowModal(true)} icon={<Plus className="w-4 h-4" />}>
-              Nuevo Cliente
-            </HeaderButton>
+            {canManageCrm && (
+              <HeaderButton onClick={() => setShowModal(true)} icon={<Plus className="w-4 h-4" />}>
+                Nuevo Cliente
+              </HeaderButton>
+            )}
           </div>
         }
       />
@@ -261,18 +266,22 @@ export const CRM = () => {
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <button
-                        onClick={() => handleEdit(client)}
-                        className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
-                      >
-                        <Edit className="w-4 h-4 text-gray-600 dark:text-gray-400" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(client.id)}
-                        className="p-2 hover:bg-red-100 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4 text-red-600 dark:text-red-400" />
-                      </button>
+                      {canManageCrm && (
+                        <button
+                          onClick={() => handleEdit(client)}
+                          className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                        >
+                          <Edit className="w-4 h-4 text-gray-600 dark:text-gray-400" />
+                        </button>
+                      )}
+                      {canManageCrm && (
+                        <button
+                          onClick={() => handleDelete(client.id)}
+                          className="p-2 hover:bg-red-100 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4 text-red-600 dark:text-red-400" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

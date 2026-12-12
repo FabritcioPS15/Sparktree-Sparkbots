@@ -2,11 +2,20 @@ import { Router, Request, Response } from 'express';
 import { requirePermission } from '../../access/access.middleware';
 import { organizationService, normalizeHost } from './organization.service';
 import { sendQuotaError } from '../../billing/quota';
+import { auditLogService } from '../audit/auditLogService';
 
 const router = Router();
 
+const clientIp = (req: Request): string =>
+  (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim()
+  || req.socket?.remoteAddress
+  || 'localhost';
+
 const fail = (res: Response, error: any, fallback: string) => {
   if (sendQuotaError(res, error)) return;
+  if (error?.statusCode) {
+    return res.status(error.statusCode).json({ error: error.message || fallback });
+  }
   if (error?.code === 'PGRST202') {
     return res.status(503).json({ error: 'La migración de onboarding aún no está aplicada' });
   }
@@ -71,8 +80,19 @@ router.patch('/members/:userId', requirePermission('team.manage'), async (req: R
     if (!['admin', 'staff', 'agent'].includes(role)) {
       return res.status(400).json({ error: 'Rol inválido' });
     }
-    const member = await organizationService.updateMemberRole(req.organizationId!, userId, role);
+    const member = await organizationService.updateMemberRole(req.organizationId!, userId, role, req.user?.role);
     if (!member) return res.status(404).json({ error: 'Miembro no encontrado' });
+    void auditLogService.log({
+      organizationId: req.organizationId!,
+      userId: req.userId,
+      userEmail: req.user?.email,
+      action: 'UPDATE',
+      resourceType: 'organization_member',
+      resourceId: userId,
+      details: `Rol de miembro actualizado a ${role}`,
+      ip: clientIp(req),
+      metadata: { newRole: role },
+    });
     res.json(member);
   } catch (error) {
     fail(res, error, 'No se pudo actualizar el rol del miembro');
@@ -96,7 +116,18 @@ router.post('/invitations', requirePermission('team.manage'), async (req: Reques
     if (!['admin', 'staff', 'agent'].includes(role)) {
       return res.status(400).json({ error: 'Rol inválido' });
     }
-    res.status(201).json(await organizationService.createInvitation(req.organizationId!, req.userId!, email, role));
+    const invitation = await organizationService.createInvitation(req.organizationId!, req.userId!, email, role);
+    void auditLogService.log({
+      organizationId: req.organizationId!,
+      userId: req.userId,
+      userEmail: req.user?.email,
+      action: 'CREATE',
+      resourceType: 'organization_invitation',
+      resourceId: invitation?.id,
+      details: `Invitación creada para ${email} con rol ${role}`,
+      ip: clientIp(req),
+    });
+    res.status(201).json(invitation);
   } catch (error) {
     fail(res, error, 'No se pudo crear la invitación');
   }
@@ -106,6 +137,16 @@ router.delete('/invitations/:id', requirePermission('team.manage'), async (req: 
   try {
     const revoked = await organizationService.revokeInvitation(req.organizationId!, String(req.params.id));
     if (!revoked) return res.status(404).json({ error: 'Invitación no encontrada' });
+    void auditLogService.log({
+      organizationId: req.organizationId!,
+      userId: req.userId,
+      userEmail: req.user?.email,
+      action: 'DELETE',
+      resourceType: 'organization_invitation',
+      resourceId: String(req.params.id),
+      details: 'Invitación revocada',
+      ip: clientIp(req),
+    });
     res.json({ success: true });
   } catch (error) {
     fail(res, error, 'No se pudo revocar la invitación');

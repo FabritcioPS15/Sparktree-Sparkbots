@@ -56,7 +56,7 @@ export const RolesPermissions = ({ embedded = false }: { embedded?: boolean }) =
   const [currentPage, setCurrentPage] = useState(1);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
-  const canManageRoles = ['admin', 'super_admin', 'empresa'].includes(user?.role || '') && can('team.manage');
+  const canManageRoles = can('team.manage');
 
   const rolesQuery = useQuery({
     queryKey: queryKeys.settings.members(organizationId),

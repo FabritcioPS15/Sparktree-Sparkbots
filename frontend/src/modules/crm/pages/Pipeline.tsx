@@ -19,12 +19,15 @@ import { Dropdown } from '../../../components/ui/Dropdown';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 
 type PipelineView = 'horizontal' | 'vertical' | 'all';
 
 export const Pipeline = () => {
   const queryClient = useQueryClient();
   const { organizationId } = useAuth();
+  const { can } = usePermissions();
+  const canManageCrm = can('crm.manage');
   const [chatTarget, setChatTarget] = useState<{ client: any; clientId: string; conversations: any[] } | null>(null);
   const [viewMode, setViewMode] = useState<PipelineView>('horizontal');
   const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
@@ -163,6 +166,7 @@ export const Pipeline = () => {
   };
 
   const handleMoveDeal = async (dealId: string, newStage: string) => {
+    if (!canManageCrm) return;
     const dealIdStr = String(dealId);
     // Actualización optimista en la caché de React Query
     queryClient.setQueryData(queryKeys.crm.pipeline(organizationId), (old: any) => {
@@ -361,7 +365,7 @@ export const Pipeline = () => {
   const renderDealCard = (deal: any) => (
     <div
       key={deal.id}
-      draggable
+      draggable={canManageCrm}
       onDragStart={handleDealDragStart(deal.id)}
       onDragEnd={handleDealDragEnd}
       className={`bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700 hover:shadow-md transition-shadow cursor-grab active:cursor-grabbing select-none ${
@@ -388,8 +392,10 @@ export const Pipeline = () => {
           )}
           <KebabMenu actions={[
             { label: 'Conversación', icon: <MessageCircle className="w-3.5 h-3.5" />, onClick: () => openClientChat(deal), disabled: !deal.client_id },
-            { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => handleEdit(deal) },
-            { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal.id), variant: 'danger' },
+            ...(canManageCrm ? [
+              { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => handleEdit(deal) },
+              { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal.id), variant: 'danger' as const },
+            ] : []),
           ]} />
         </div>
       </div>
@@ -427,11 +433,15 @@ export const Pipeline = () => {
       )}
 
       <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700">
-        <Dropdown
-          value={deal.stage}
-          onChange={(v) => handleMoveDeal(deal.id, v)}
-          options={stageOptions}
-        />
+        {canManageCrm ? (
+          <Dropdown
+            value={deal.stage}
+            onChange={(v) => handleMoveDeal(deal.id, v)}
+            options={stageOptions}
+          />
+        ) : (
+          <span className={LIST_SECONDARY}>{stageOptions.find((o) => o.value === deal.stage)?.label || deal.stage}</span>
+        )}
       </div>
     </div>
   );
@@ -489,8 +499,10 @@ export const Pipeline = () => {
       render: (_: any, deal: any) => (
         <KebabMenu actions={[
           { label: 'Conversación', icon: <MessageCircle className="w-3.5 h-3.5" />, onClick: () => openClientChat(deal), disabled: !deal.client_id },
-          { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => handleEdit(deal) },
-          { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal.id), variant: 'danger' },
+          ...(canManageCrm ? [
+            { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => handleEdit(deal) },
+            { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal.id), variant: 'danger' as const },
+          ] : []),
         ]} />
       ),
     },
@@ -518,9 +530,11 @@ export const Pipeline = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={pipeline.reduce((a: any, s: any) => a + (s.deals?.length || 0), 0)} />
-            <HeaderButton onClick={() => setShowModal(true)} icon={<Plus className="w-4 h-4" />}>
-              Nuevo Deal
-            </HeaderButton>
+            {canManageCrm && (
+              <HeaderButton onClick={() => setShowModal(true)} icon={<Plus className="w-4 h-4" />}>
+                Nuevo Deal
+              </HeaderButton>
+            )}
           </div>
         }
       />

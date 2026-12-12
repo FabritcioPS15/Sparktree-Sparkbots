@@ -139,7 +139,7 @@ export const Orders = () => {
     { key: 'actions', header: '', className: 'w-12', render: (_v: unknown, row: Order) => (
       <KebabMenu actions={[
         { label: 'Ver detalle', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => {} },
-        ...(can('crm.manage') ? [{ label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => { setDeleteTarget(row); }, variant: 'danger' as const }] : []),
+        ...(can('orders.manage') ? [{ label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => { setDeleteTarget(row); }, variant: 'danger' as const }] : []),
       ]} />
     )},
   ];
@@ -161,7 +161,7 @@ export const Orders = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={orders.length} />
-            <Can permission="crm.manage">
+            <Can permission="orders.manage">
               <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
                 Nuevo Pedido
               </HeaderButton>

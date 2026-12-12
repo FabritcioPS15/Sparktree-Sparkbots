@@ -8,7 +8,9 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import { useConnections } from '../../contexts/ConnectionsContext';
 import { useCustomization, STATUS_GROUPS, BADGE_VARIANTS, LOCKED_STATUS_VARIANTS, isLockedStatus } from '../../contexts/CustomizationContext';
-import { hasRouteAccess } from '../../modules/auth/constants';
+import { getRoutePermission, hasRouteAccess } from '../../modules/auth/constants';
+import { usePermissions } from '../../hooks/usePermissions';
+import type { Permission } from '../../types/permissions';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 import { IoShareSocialSharp } from 'react-icons/io5';
@@ -21,9 +23,13 @@ interface HeaderProps {
   onMenuClick?: () => void;
 }
 
-const getSearchResults = (query: string, role: string) => {
+const getSearchResults = (query: string, role: string, can: (p: Permission) => boolean) => {
   const q = query.trim().toLowerCase();
-  const allowedItems = SEARCH_ITEMS.filter((item) => hasRouteAccess(role, item.path));
+  const allowedItems = SEARCH_ITEMS.filter((item) => {
+    if (!hasRouteAccess(role, item.path)) return false;
+    const required = getRoutePermission(item.path);
+    return !required || can(required);
+  });
   if (!q) return allowedItems;
   return allowedItems.filter((item) =>
     item.label.toLowerCase().includes(q) || item.keywords.toLowerCase().includes(q)
@@ -79,8 +85,9 @@ const SEARCH_ITEMS = [
 
 export const Header = ({ onMenuClick }: HeaderProps) => {
   const { user } = useAuth();
+  const { can } = usePermissions();
   const role = user?.role || 'empresa';
-  const canManageWorkspace = hasRouteAccess(role, '/connections');
+  const canManageWorkspace = can('integrations.read') && hasRouteAccess(role, '/connections');
   const { connections } = useConnections();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -134,7 +141,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
   });
   const isSearchingEntities = entitySearchEnabled && (searchingContacts || searchingConversations);
   const hasEntityResults = contactResults.length > 0 || conversationResults.length > 0;
-  const moduleResults = getSearchResults(searchQuery, role);
+  const moduleResults = getSearchResults(searchQuery, role, can);
 
   const closeSearch = () => { setIsSearchOpen(false); setSearchQuery(''); };
 
@@ -267,7 +274,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
-                        const results = getSearchResults(searchQuery, role);
+                        const results = getSearchResults(searchQuery, role, can);
                         if (results.length > 0) {
                           navigate(results[0].path);
                           setIsSearchOpen(false);
@@ -335,7 +342,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
-                        const results = getSearchResults(searchQuery, role);
+                        const results = getSearchResults(searchQuery, role, can);
                         if (results.length > 0) {
                           navigate(results[0].path);
                           setIsSearchOpen(false);

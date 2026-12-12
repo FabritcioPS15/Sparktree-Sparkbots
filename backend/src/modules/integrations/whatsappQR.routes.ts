@@ -91,7 +91,7 @@ router.post('/init', async (req, res) => {
     if (!connection) {
       if (!userId) return res.status(400).json({ error: 'UserId required to create connection' });
       // Create a default connection if none exists
-      connection = await multiWhatsAppService.createConnection(userId, 'Principal');
+      connection = await multiWhatsAppService.createConnection(userId, 'Principal', orgId);
     } else {
       // Just re-init if existing
       await multiWhatsAppService.initializeConnection(connection);
@@ -138,11 +138,9 @@ router.post('/test-send', async (req, res) => {
 router.post('/logout', async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
-    const userId = req.userId;
-
     const connection = await getOrgConnection(orgId);
-    if (connection && connection.userId) {
-      await multiWhatsAppService.deleteConnection(connection.id, connection.userId);
+    if (connection) {
+      await multiWhatsAppService.deleteConnection(connection.id, orgId);
       res.json({ message: 'Logged out and connection deleted' });
     } else {
       res.json({ message: 'No active connection found to logout' });

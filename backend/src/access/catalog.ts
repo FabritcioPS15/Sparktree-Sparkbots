@@ -15,6 +15,22 @@ export type Permission =
   | 'leads.assign'
   | 'crm.read'
   | 'crm.manage'
+  | 'catalogs.read'
+  | 'catalogs.manage'
+  | 'orders.read'
+  | 'orders.manage'
+  | 'quotes.read'
+  | 'quotes.manage'
+  | 'promotions.read'
+  | 'promotions.manage'
+  | 'campaigns.read'
+  | 'campaigns.manage'
+  | 'reminders.read'
+  | 'reminders.manage'
+  | 'templates.read'
+  | 'templates.manage'
+  | 'calendar.read'
+  | 'calendar.manage'
   | 'pipelines.read'
   | 'pipelines.manage'
   | 'automations.read'
@@ -57,6 +73,22 @@ export const PERMISSIONS: readonly Permission[] = [
   'leads.assign',
   'crm.read',
   'crm.manage',
+  'catalogs.read',
+  'catalogs.manage',
+  'orders.read',
+  'orders.manage',
+  'quotes.read',
+  'quotes.manage',
+  'promotions.read',
+  'promotions.manage',
+  'campaigns.read',
+  'campaigns.manage',
+  'reminders.read',
+  'reminders.manage',
+  'templates.read',
+  'templates.manage',
+  'calendar.read',
+  'calendar.manage',
   'pipelines.read',
   'pipelines.manage',
   'automations.read',
@@ -100,6 +132,22 @@ const STAFF_PERMISSIONS: Permission[] = [
   'leads.assign',
   'crm.read',
   'crm.manage',
+  'catalogs.read',
+  'catalogs.manage',
+  'orders.read',
+  'orders.manage',
+  'quotes.read',
+  'quotes.manage',
+  'promotions.read',
+  'promotions.manage',
+  'campaigns.read',
+  'campaigns.manage',
+  'reminders.read',
+  'reminders.manage',
+  'templates.read',
+  'templates.manage',
+  'calendar.read',
+  'calendar.manage',
   'pipelines.read',
   'pipelines.manage',
   'automations.read',
@@ -123,14 +171,25 @@ const AGENT_PERMISSIONS: Permission[] = [
   'contacts.read',
   'contacts.update',
   'knowledge.read',
+  // integrations.read: el inbox necesita el estado de conexiones
+  // (ConnectionsContext consulta /platform/connections y /qr/status).
+  'integrations.read',
+  'catalogs.read',
+  'templates.read',
   'settings.profile.read',
   'settings.profile.update',
   'notifications.read',
 ];
 
+// admin/empresa/owner administran su organización pero no la plataforma:
+// 'platform.manage' queda reservado a super_admin.
+const ADMIN_PERMISSIONS: readonly Permission[] = PERMISSIONS.filter(
+  (permission) => permission !== 'platform.manage'
+);
+
 export const ROLE_PERMISSIONS: Record<AppRole, readonly Permission[]> = {
   super_admin: PERMISSIONS,
-  admin: PERMISSIONS,
+  admin: ADMIN_PERMISSIONS,
   staff: STAFF_PERMISSIONS,
   agent: AGENT_PERMISSIONS,
 };

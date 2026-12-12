@@ -12,6 +12,7 @@ import { ConnectionLayout, EcosystemStatus } from '../components/ConnectionLayou
 import { useConnections } from '../../../contexts/ConnectionsContext';
 import { Modal } from '../../../components/ui/Modal';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 
 type Status = 'disconnected' | 'requirements_pending' | 'connecting' | 'connected' | 'error' | 'token_expired';
 
@@ -32,6 +33,8 @@ const prerequisites = [
 
 export const TikTokConfig = () => {
   const { addNotification } = useNotifications();
+  const { can } = usePermissions();
+  const canManageIntegrations = can('integrations.manage');
   const { addConnection, removeConnection, getConnectionByPlatform } = useConnections();
   const existingConnection = getConnectionByPlatform('tiktok');
   const [data, setData] = useState<TikTokData>({
@@ -186,6 +189,8 @@ export const TikTokConfig = () => {
                 </div>
 
                 <div className="flex gap-3">
+                  {canManageIntegrations && (
+                  <>
                   <button onClick={() => setShowConfirm(true)} disabled={loading}
                     className="flex-1 h-11 flex items-center justify-center gap-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50">
                     <LogOut className="w-3.5 h-3.5" /> Desconectar
@@ -194,6 +199,8 @@ export const TikTokConfig = () => {
                     className="flex-1 h-11 flex items-center justify-center gap-2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-200 dark:hover:bg-slate-700 transition-all hover:scale-[1.01] active:scale-[0.99]">
                     <RefreshCw className="w-3.5 h-3.5" /> Reconectar
                   </button>
+                  </>
+                  )}
                 </div>
               </div>
 
@@ -222,10 +229,12 @@ export const TikTokConfig = () => {
               </div>
               <h3 className="text-xl font-black text-slate-900 dark:text-white mb-1">Token Vencido</h3>
               <p className="text-sm text-slate-500 mb-4">El acceso a TikTok Business ha expirado. Reconecta para seguir usando la automatización.</p>
+              {canManageIntegrations && (
               <button onClick={handleReconnect}
                 className="inline-flex items-center gap-2 h-11 px-8 bg-gradient-to-r from-black to-gray-800 hover:from-gray-800 hover:to-gray-900 text-white rounded-xl font-black text-[10px] uppercase tracking-widest transition-all hover:scale-[1.01] active:scale-[0.99] shadow-lg">
                 <RefreshCw className="w-4 h-4" /> Reconectar
               </button>
+              )}
             </div>
           )}
 
@@ -312,6 +321,7 @@ export const TikTokConfig = () => {
                   Autoriza el acceso para empezar a automatizar mensajes directos desde tu cuenta Business.
                 </p>
 
+                {canManageIntegrations && (
                 <button
                   onClick={handleConnect}
                   disabled={!requirementsChecked || loading}
@@ -323,6 +333,7 @@ export const TikTokConfig = () => {
                     <><FaTiktok size={16} /> Conectar cuenta de TikTok Business</>
                   )}
                 </button>
+                )}
 
                 {!requirementsChecked && !loading && (
                   <p className="text-[10px] text-slate-400 mt-3">Marca el checkbox de confirmación para habilitar la conexión</p>

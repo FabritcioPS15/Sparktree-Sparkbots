@@ -89,7 +89,7 @@ interface FlowBuilderContentProps {
     triggers: string[];
     category: string;
     status?: string;
-    matchingStrategy?: 'strict' | 'flexible';
+    matchingStrategy?: 'strict' | 'flexible' | 'always';
     reactivationTime?: number;
   };
   onBack?: () => void;
@@ -143,7 +143,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [showSimulator, setShowSimulator] = useState(false);
   const [activeTab, setActiveTab] = useState<'nodos' | 'propiedades'>('nodos');
-  const [matchingStrategy, setMatchingStrategy] = useState<'strict' | 'flexible'>(flowData.matchingStrategy || 'strict');
+  const [matchingStrategy, setMatchingStrategy] = useState<'strict' | 'flexible' | 'always'>(flowData.matchingStrategy || 'strict');
   const [flowName, setFlowName] = useState(flowData.name || '');
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(flowData.name || '');
@@ -942,20 +942,29 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                     <div className="grid grid-cols-1 gap-3">
                       {[
                         {
-                          id: 'strict',
+                          id: 'strict' as const,
                           label: 'Modo Estricto',
-                          sub: 'Ideal para tus números personales. El bot solo se activa si el mensaje es idéntico a la(s) palabra(s) clave(s) .',
-                          color: 'primary'
+                          sub: 'Ideal para tus números personales. El bot solo se activa si el mensaje es idéntico a la(s) palabra(s) clave(s).',
+                          activeCard: 'border-primary-500 bg-primary-50 dark:bg-primary-900/10',
+                          activeTitle: 'text-primary-600',
                         },
                         {
-                          id: 'flexible',
+                          id: 'flexible' as const,
                           label: 'Modo Inteligente',
                           sub: 'El bot detecta palabras clave dentro de oraciones largas. Más sensible y proactivo.',
-                          color: 'amber'
-                        }
+                          activeCard: 'border-amber-500 bg-amber-50 dark:bg-amber-900/10',
+                          activeTitle: 'text-amber-600',
+                        },
+                        {
+                          id: 'always' as const,
+                          label: 'Siempre Activo',
+                          sub: 'Se activa con cualquier mensaje entrante (palabra, imagen, audio o sticker) sin requerir palabras clave.',
+                          activeCard: 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/10',
+                          activeTitle: 'text-emerald-600 dark:text-emerald-400',
+                        },
                       ].map(opt => (
-                        <button key={opt.id} onClick={() => setMatchingStrategy(opt.id as any)} className={`p-5 rounded-xl border-2 text-left transition-all ${matchingStrategy === opt.id ? `border-${opt.color}-500 bg-${opt.color}-50 dark:bg-${opt.color}-900/10` : 'border-slate-100 dark:border-slate-800 hover:border-slate-200'}`}>
-                          <h5 className={`text-[11px] font-black uppercase ${matchingStrategy === opt.id ? `text-${opt.color}-600` : 'text-slate-500'}`}>{opt.label}</h5>
+                        <button key={opt.id} onClick={() => setMatchingStrategy(opt.id)} className={`p-5 rounded-xl border-2 text-left transition-all ${matchingStrategy === opt.id ? opt.activeCard : 'border-slate-100 dark:border-slate-800 hover:border-slate-200'}`}>
+                          <h5 className={`text-[11px] font-black uppercase ${matchingStrategy === opt.id ? opt.activeTitle : 'text-slate-500'}`}>{opt.label}</h5>
                           <p className="text-[10px] font-bold text-slate-400 mt-1 leading-relaxed">{opt.sub}</p>
                         </button>
                       ))}
@@ -1063,11 +1072,56 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
 
                   {selectedNode.type === 'trigger' && (
                     <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
-                      <div className="bg-accent-50 dark:bg-accent-500/5 p-5 rounded-sm border border-accent-100 dark:border-accent-500/10">
-                        <label className="text-[10px] font-black uppercase text-accent-600 tracking-widest mb-4 block">Palabras Clave de Activación</label>
-                        <TriggerInput triggers={currentTriggers} onChange={handleTriggersChange} />
-                        <p className="mt-3 text-[9px] font-bold text-accent-600/60 leading-relaxed uppercase">El bot responderá automáticamente cuando el usuario escriba estas palabras.</p>
+                      <div>
+                        <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 block">Modo de Activación</label>
+                        <div className="grid grid-cols-1 gap-2">
+                          {[
+                            {
+                              id: 'strict' as const,
+                              label: 'Estricto',
+                              desc: 'Solo con la palabra clave exacta.',
+                              active: 'border-primary-500 bg-primary-50 dark:bg-primary-900/10 text-primary-600',
+                            },
+                            {
+                              id: 'flexible' as const,
+                              label: 'Inteligente',
+                              desc: 'Detecta la palabra clave en cualquier frase.',
+                              active: 'border-amber-500 bg-amber-50 dark:bg-amber-900/10 text-amber-600',
+                            },
+                            {
+                              id: 'always' as const,
+                              label: 'Siempre Activo',
+                              desc: 'Con cualquier palabra, imagen, audio o sticker.',
+                              active: 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/10 text-emerald-600 dark:text-emerald-400',
+                            },
+                          ].map(opt => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setMatchingStrategy(opt.id)}
+                              className={`p-3 rounded-xl border-2 text-left transition-all ${matchingStrategy === opt.id ? opt.active : 'border-slate-100 dark:border-slate-800 hover:border-slate-200 text-slate-500'}`}
+                            >
+                              <p className="text-[10px] font-black uppercase">{opt.label}</p>
+                              <p className="text-[10px] font-medium text-slate-400 mt-0.5">{opt.desc}</p>
+                            </button>
+                          ))}
+                        </div>
                       </div>
+
+                      {matchingStrategy === 'always' ? (
+                        <div className="bg-emerald-50 dark:bg-emerald-500/10 p-4 rounded-xl border border-emerald-200 dark:border-emerald-500/20">
+                          <p className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 tracking-wider">Activación Universal</p>
+                          <p className="mt-1.5 text-[10px] font-medium text-emerald-700/80 dark:text-emerald-300/80 leading-relaxed">
+                            Este flujo se iniciará automáticamente ante cualquier texto, imagen, audio o sticker recibido, sin depender de palabras clave.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="bg-accent-50 dark:bg-accent-500/5 p-5 rounded-sm border border-accent-100 dark:border-accent-500/10">
+                          <label className="text-[10px] font-black uppercase text-accent-600 tracking-widest mb-4 block">Palabras Clave de Activación</label>
+                          <TriggerInput triggers={currentTriggers} onChange={handleTriggersChange} />
+                          <p className="mt-3 text-[9px] font-bold text-accent-600/60 leading-relaxed uppercase">El bot responderá automáticamente cuando el usuario escriba estas palabras.</p>
+                        </div>
+                      )}
                     </div>
                   )}
 

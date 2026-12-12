@@ -16,11 +16,24 @@ function verifySignature(req: Request): boolean {
 
   const appSecret = process.env.WHATSAPP_APP_SECRET;
   if (!appSecret) {
-    console.warn('[Webhook] WHATSAPP_APP_SECRET not configured — skipping HMAC validation (INSECURE)');
-    return true; // Allow if not configured (dev mode), but warn
+    // Fail-closed en producción: sin app secret no se puede verificar la
+    // autenticidad del webhook y cualquier POST podría inyectar mensajes.
+    if (process.env.NODE_ENV === 'production') {
+      console.error('[Webhook] WHATSAPP_APP_SECRET no configurado en producción — rechazando webhook (fail-closed)');
+      return false;
+    }
+    console.warn('[Webhook] WHATSAPP_APP_SECRET not configured — skipping HMAC validation (dev only)');
+    return true;
   }
 
-  const payload = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+  // La firma HMAC debe calcularse sobre los bytes crudos del body. express.json
+  // guarda el buffer en req.rawBody para /api/webhook (ver api.ts).
+  const rawBody: Buffer | undefined = (req as any).rawBody;
+  const payload: string | Buffer = Buffer.isBuffer(rawBody)
+    ? rawBody
+    : typeof req.body === 'string'
+      ? req.body
+      : JSON.stringify(req.body);
   const expected = 'sha256=' + crypto.createHmac('sha256', appSecret).update(payload).digest('hex');
 
   // Constant-time comparison to prevent timing attacks
@@ -134,6 +147,9 @@ async function processChange(changeValue: any) {
 
     // Process status updates
     if (changeValue.statuses && Array.isArray(changeValue.statuses)) {
+      // Resolver la org por phone_number_id para mantener el filtro de tenant
+      // en el update (wamid es único, pero el patrón de aislamiento lo exige).
+      const statusOrg = await resolveOrganizationByPhoneNumberId(changeValue.metadata?.phone_number_id);
       for (const status of changeValue.statuses) {
         console.log(`[Webhook] Status update: ${status.status} for message ${status.id}`);
         // Update message status in DB
@@ -143,11 +159,16 @@ async function processChange(changeValue: any) {
                           status.status === 'sent' ? 'sent' :
                           status.status === 'failed' ? 'failed' : null;
           if (dbStatus) {
+            if (!statusOrg) {
+              console.warn('[Webhook] Status update sin organización resoluble — ignorado', status.id);
+              continue;
+            }
             let query = supabase
               .from('messages')
               .update({ status: dbStatus })
               .eq('whatsapp_message_id', status.id)
-              .eq('direction', 'outbound');
+              .eq('direction', 'outbound')
+              .eq('organization_id', statusOrg.id);
 
             const allowedFrom = dbStatus === 'sent' ? ['pending', 'sending']
               : dbStatus === 'delivered' ? ['pending', 'sending', 'sent', 'failed']
@@ -263,6 +284,41 @@ async function attachIncomingCloudMedia(
 }
 
 /**
+ * Resuelve la organización dueña de un phone_number_id de Meta:
+ * primero por organizations.whatsapp_phone_number_id y, si no, por
+ * platform_connections (Cloud API guarda phone_number_id como platform_account_id).
+ */
+async function resolveOrganizationByPhoneNumberId(receivingPhoneId: string | undefined) {
+  if (!receivingPhoneId) return null;
+
+  const { data: organization } = await supabase
+    .from('organizations')
+    .select('*')
+    .eq('whatsapp_phone_number_id', receivingPhoneId)
+    .single();
+
+  if (organization) return organization;
+
+  const { data: platformConn } = await supabase
+    .from('platform_connections')
+    .select('organization_id')
+    .eq('platform_type', 'whatsapp')
+    .eq('platform_account_id', receivingPhoneId)
+    .eq('status', 'connected')
+    .single();
+
+  if (!platformConn?.organization_id) return null;
+
+  const { data: org } = await supabase
+    .from('organizations')
+    .select('*')
+    .eq('id', platformConn.organization_id)
+    .single();
+
+  return org || null;
+}
+
+/**
  * Process a single incoming message from the webhook payload
  */
 async function processIncomingMessage(message: any, changeValue: any) {
@@ -292,31 +348,7 @@ async function processIncomingMessage(message: any, changeValue: any) {
     }
 
     // Lookup organization by phone number ID
-    let { data: organization } = await supabase
-      .from('organizations')
-      .select('*')
-      .eq('whatsapp_phone_number_id', receivingPhoneId)
-      .single();
-
-    // Fallback: lookup via platform_connections (Cloud API stores phone_number_id there)
-    if (!organization) {
-      const { data: platformConn } = await supabase
-        .from('platform_connections')
-        .select('organization_id')
-        .eq('platform_type', 'whatsapp')
-        .eq('platform_account_id', receivingPhoneId)
-        .eq('status', 'connected')
-        .single();
-
-      if (platformConn?.organization_id) {
-        const { data: org } = await supabase
-          .from('organizations')
-          .select('*')
-          .eq('id', platformConn.organization_id)
-          .single();
-        organization = org;
-      }
-    }
+    const organization = await resolveOrganizationByPhoneNumberId(receivingPhoneId);
 
     if (!organization) {
       console.warn('[Webhook] No organization found for phone_number_id:', receivingPhoneId, '— message dropped');

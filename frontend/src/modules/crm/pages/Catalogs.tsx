@@ -144,7 +144,7 @@ export const Catalogs = () => {
       key: 'actions',
       header: '',
       className: 'w-12',
-      render: (_: any, catalog: any) => can('crm.manage') ? (
+      render: (_: any, catalog: any) => can('catalogs.manage') ? (
         <KebabMenu actions={[
           { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: (e) => { e.stopPropagation(); handleEdit(catalog); } },
           { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: (e) => { e.stopPropagation(); setDeleteTarget(catalog.id); }, variant: 'danger' },
@@ -161,7 +161,7 @@ export const Catalogs = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={catalogs.length} />
-            <Can permission="crm.manage">
+            <Can permission="catalogs.manage">
               <HeaderButton onClick={handleCreate} icon={<Plus className="w-4 h-4" />}>
                 Nuevo Catálogo
               </HeaderButton>

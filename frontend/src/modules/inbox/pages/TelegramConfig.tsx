@@ -14,12 +14,15 @@ import { cn } from '../../../utils/cn';
 import { Modal } from '../../../components/ui/Modal';
 import { Loader } from '../../../components/ui/Loader';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 
 // Regex básico para token de Telegram: numéricos:alfanumérico
 const TOKEN_REGEX = /^\d{8,10}:[A-Za-z0-9_-]{35,40}$/;
 
 export const TelegramConfig = () => {
   const { addNotification } = useNotifications();
+  const { can } = usePermissions();
+  const canManageIntegrations = can('integrations.manage');
   const { addConnection, removeConnection, getConnectionByPlatform, isConnecting } = useConnections();
   const existingConnection = getConnectionByPlatform('telegram');
   const isConnected = existingConnection?.status === 'connected';
@@ -162,6 +165,7 @@ export const TelegramConfig = () => {
                 </div>
               </div>
 
+              {canManageIntegrations && (
               <button
                 onClick={() => setShowConfirm(true)}
                 className="w-full h-11 flex items-center justify-center gap-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all hover:scale-[1.01] active:scale-[0.99]"
@@ -169,6 +173,7 @@ export const TelegramConfig = () => {
                 <LogOut className="w-3.5 h-3.5" />
                 Desconectar Bot
               </button>
+              )}
             </div>
 
             <div className="p-4 bg-blue-500/5 border border-blue-500/10 rounded-xl flex items-start gap-3">
@@ -305,7 +310,7 @@ export const TelegramConfig = () => {
 
                 <button
                   type="submit"
-                  disabled={loading || isConnecting('telegram')}
+                  disabled={!canManageIntegrations || loading || isConnecting('telegram')}
                   className="w-full h-11 flex items-center justify-center gap-2 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white rounded-xl font-black text-[10px] uppercase tracking-widest transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed shadow-md"
                 >
                   {loading || isConnecting('telegram') ? (

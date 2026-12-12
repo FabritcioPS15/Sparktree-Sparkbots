@@ -21,6 +21,7 @@ import { TableCard } from '../../../components/ui/TableCard';
 import { Modal } from '../../../components/ui/Modal';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 
 interface Lead {
   id: string;
@@ -71,6 +72,8 @@ export const Leads = () => {
   const { addNotification } = useNotifications();
   const queryClient = useQueryClient();
   const { organizationId } = useAuth();
+  const { can } = usePermissions();
+  const canManageCrm = can('crm.manage');
   const leadsQuery = useQuery({
     queryKey: queryKeys.crm.leads(organizationId),
     queryFn: fetchLeads,
@@ -260,9 +263,11 @@ export const Leads = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={leads.length} />
-            <HeaderButton onClick={() => {}} icon={<Plus className="w-4 h-4" />}>
-              Nuevo Lead
-            </HeaderButton>
+            {canManageCrm && (
+              <HeaderButton onClick={() => {}} icon={<Plus className="w-4 h-4" />}>
+                Nuevo Lead
+              </HeaderButton>
+            )}
           </div>
         }
       />
@@ -513,9 +518,11 @@ export const Leads = () => {
                   <MessageSquare className="w-5 h-5" />
                   Iniciar Chat WhatsApp
                 </button>
-                <button onClick={() => { handleEditLead(selectedLead); setSelectedLead(null); }} className="px-8 py-5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-black rounded-2xl shadow-sm hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-all text-sm uppercase tracking-widest">
-                  Editar
-                </button>
+                {canManageCrm && (
+                  <button onClick={() => { handleEditLead(selectedLead); setSelectedLead(null); }} className="px-8 py-5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-black rounded-2xl shadow-sm hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-all text-sm uppercase tracking-widest">
+                    Editar
+                  </button>
+                )}
               </div>
             </div>
           )}

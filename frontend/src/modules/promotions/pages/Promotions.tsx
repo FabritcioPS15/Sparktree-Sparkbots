@@ -135,7 +135,7 @@ export const Promotions = () => {
     { key: 'usage', header: 'Uso', render: (_v: unknown, row: Promotion) => `${row.used}/${row.usageLimit}` },
     { key: 'status', header: 'Estado', render: (v: string) => <StatusBadge status={v} /> },
     { key: 'expiresAt', header: 'Expira' },
-    { key: 'actions', header: '', className: 'w-12', render: (_v: unknown, row: Promotion) => can('crm.manage') ? (
+    { key: 'actions', header: '', className: 'w-12', render: (_v: unknown, row: Promotion) => can('promotions.manage') ? (
       <KebabMenu actions={[
         { label: 'Duplicar', icon: <Copy className="w-3.5 h-3.5" />, onClick: () => handleDuplicate(row) },
         { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => { setDeleteTarget(row); }, variant: 'danger' },
@@ -156,7 +156,7 @@ export const Promotions = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={promotions.length} />
-            <Can permission="crm.manage">
+            <Can permission="promotions.manage">
               <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
                 Nueva Promoción
               </HeaderButton>

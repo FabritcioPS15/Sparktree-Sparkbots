@@ -8,6 +8,7 @@ import { cn } from '../../utils/cn';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCustomization } from '../../contexts/CustomizationContext';
 import { hasRouteAccess } from '../../modules/auth/constants';
+import { usePermissions } from '../../hooks/usePermissions';
 import { getOrganizations } from '../../services/api';
 
 interface OrganizationOption {
@@ -54,6 +55,7 @@ function MenuItem({ icon, label, onClick, disabled }: { icon: React.ReactNode; l
 export const UserMenu = ({ collapsed = false }: UserMenuProps) => {
   const { theme, setTheme } = useTheme();
   const { user, logout, activeProfile, clearProfile, organizationId, primaryOrganizationId, switchOrganization } = useAuth();
+  const { can } = usePermissions();
   const { setIsCustomizeOpen } = useCustomization();
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
@@ -63,7 +65,6 @@ export const UserMenu = ({ collapsed = false }: UserMenuProps) => {
   const [switchingOrganizationId, setSwitchingOrganizationId] = useState<string | null>(null);
 
   const role = user?.role || 'empresa';
-  const canManageWorkspace = hasRouteAccess(role, '/connections');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -248,12 +249,12 @@ export const UserMenu = ({ collapsed = false }: UserMenuProps) => {
                   ))}
                 </div>
               </div>
-              {canManageWorkspace && <MenuItem icon={<CreditCard className="w-4 h-4" />} label="Facturación" onClick={() => { navigate('/billing'); setIsOpen(false); }} />}
-              {(user.role === 'admin' || user.role === 'super_admin') && (
+              {can('billing.read') && hasRouteAccess(role, '/billing') && <MenuItem icon={<CreditCard className="w-4 h-4" />} label="Facturación" onClick={() => { navigate('/billing'); setIsOpen(false); }} />}
+              {can('settings.manage') && (
                 <MenuItem icon={<Palette className="w-4 h-4" />} label="Personalizar" onClick={() => { setIsCustomizeOpen(true); setIsOpen(false); }} />
               )}
 
-              {(user.role === 'admin' || user.role === 'super_admin') && (
+              {can('platform.manage') && (
                 <>
                   <div className="my-1 border-t border-[#E5E7EB] dark:border-[#3a3a3a]" />
                   <p className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Administración</p>

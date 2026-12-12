@@ -28,6 +28,24 @@ export function requireAnyPermission(...permissions: Permission[]) {
   };
 }
 
+/**
+ * Gate por módulo consciente del método HTTP:
+ * - GET/HEAD/OPTIONS exigen `readPermission`.
+ * - El resto de métodos exigen `managePermission` (o `readPermission` si no se indica).
+ *
+ * Útil para routers que mezclan lectura y escritura sin gates internos.
+ * No sustituye a gates finos por endpoint cuando un mismo método requiere
+ * permisos distintos (p. ej. assign vs transfer): esos routers deben usar
+ * requirePermission/requireAnyPermission por ruta.
+ */
+export function requireModuleAccess(readPermission: Permission, managePermission?: Permission) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const isRead = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
+    const required = isRead ? readPermission : (managePermission ?? readPermission);
+    return requirePermission(required)(req, res, next);
+  };
+}
+
 export function attachAccessContext(req: Request, _res: Response, next: NextFunction) {
   if (!req.user || !req.organizationId) return next();
   req.access = {

@@ -10,6 +10,7 @@ import { PageContainer } from '../../../components/layout/PageContainer';
 import { ConnectionLayout, EcosystemStatus } from './ConnectionLayout';
 import { useConnections } from '../../../contexts/ConnectionsContext';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 import {
   authorizeMetaConnection,
   getMetaOAuthConfig,
@@ -35,6 +36,8 @@ export const MetaConnectionConfig = ({
   requirements,
 }: MetaConnectionConfigProps) => {
   const { addNotification } = useNotifications();
+  const { can } = usePermissions();
+  const canManageIntegrations = can('integrations.manage');
   const { getConnectionByPlatform, removeConnection, refreshConnections } = useConnections();
   const connection = getConnectionByPlatform(platform);
   const [loading, setLoading] = useState(false);
@@ -205,19 +208,25 @@ export const MetaConnectionConfig = ({
                 </div>
 
                 <div className="flex flex-col sm:flex-row gap-3">
-                  <button onClick={handleVerify} disabled={verifying || loading}
-                    className="flex-1 h-11 flex items-center justify-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold uppercase tracking-wider transition-all disabled:opacity-50">
-                    {verifying ? <Loader size="xs" /> : <RefreshCw className="w-3.5 h-3.5" />}
-                    Verificar conexión
-                  </button>
-                  <button onClick={handleConnect} disabled={loading || verifying}
-                    className="flex-1 h-11 flex items-center justify-center gap-2 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl text-xs font-bold uppercase tracking-wider transition-all disabled:opacity-50">
-                    <FaFacebook className="w-3.5 h-3.5" /> Volver a autorizar
-                  </button>
-                  <button onClick={() => setShowDisconnect(true)} disabled={loading || verifying}
-                    className="h-11 px-4 flex items-center justify-center gap-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-500 rounded-xl text-xs font-bold uppercase tracking-wider transition-all disabled:opacity-50">
-                    <LogOut className="w-3.5 h-3.5" /> Desconectar
-                  </button>
+                  {canManageIntegrations && (
+                    <button onClick={handleVerify} disabled={verifying || loading}
+                      className="flex-1 h-11 flex items-center justify-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold uppercase tracking-wider transition-all disabled:opacity-50">
+                      {verifying ? <Loader size="xs" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                      Verificar conexión
+                    </button>
+                  )}
+                  {canManageIntegrations && (
+                    <button onClick={handleConnect} disabled={loading || verifying}
+                      className="flex-1 h-11 flex items-center justify-center gap-2 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl text-xs font-bold uppercase tracking-wider transition-all disabled:opacity-50">
+                      <FaFacebook className="w-3.5 h-3.5" /> Volver a autorizar
+                    </button>
+                  )}
+                  {canManageIntegrations && (
+                    <button onClick={() => setShowDisconnect(true)} disabled={loading || verifying}
+                      className="h-11 px-4 flex items-center justify-center gap-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-500 rounded-xl text-xs font-bold uppercase tracking-wider transition-all disabled:opacity-50">
+                      <LogOut className="w-3.5 h-3.5" /> Desconectar
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -229,14 +238,18 @@ export const MetaConnectionConfig = ({
                 La credencial se guardó, pero la página o cuenta no tiene los permisos suficientes. Vuelve a autorizar y selecciona el recurso correcto.
               </p>
               <div className="flex flex-col sm:flex-row justify-center gap-3">
+                {canManageIntegrations && (
                 <button onClick={handleConnect} disabled={loading}
                   className="h-11 px-6 flex items-center justify-center gap-2 bg-[#1877F2] hover:bg-[#166fe5] text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-all disabled:opacity-50">
                   {loading ? <Loader size="xs" /> : <FaFacebook className="w-4 h-4" />} Autorizar nuevamente
                 </button>
+                )}
+                {canManageIntegrations && (
                 <button onClick={() => setShowDisconnect(true)} disabled={loading}
                   className="h-11 px-6 flex items-center justify-center gap-2 bg-red-500/10 text-red-500 rounded-xl text-xs font-bold uppercase tracking-wider transition-all disabled:opacity-50">
                   <LogOut className="w-4 h-4" /> Eliminar conexión
                 </button>
+                )}
               </div>
             </div>
           ) : (
@@ -249,10 +262,14 @@ export const MetaConnectionConfig = ({
                 <p className="text-sm text-slate-500 max-w-lg mx-auto mb-5">
                   Te enviaremos a Facebook para autorizar los permisos. Después podrás elegir entre tus páginas y cuentas reales; los tokens permanecen en el backend.
                 </p>
-                <button onClick={handleConnect} disabled={loading}
-                  className="w-full h-12 flex items-center justify-center gap-3 bg-[#1877F2] hover:bg-[#166fe5] text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all disabled:opacity-50">
-                  {loading ? <><Loader size="xs" /> Abriendo Facebook...</> : <><FaFacebook className="w-4 h-4" /> Continuar con Facebook</>}
-                </button>
+                {canManageIntegrations ? (
+                  <button onClick={handleConnect} disabled={loading}
+                    className="w-full h-12 flex items-center justify-center gap-3 bg-[#1877F2] hover:bg-[#166fe5] text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all disabled:opacity-50">
+                    {loading ? <><Loader size="xs" /> Abriendo Facebook...</> : <><FaFacebook className="w-4 h-4" /> Continuar con Facebook</>}
+                  </button>
+                ) : (
+                  <p className="text-xs text-slate-400 text-center font-semibold">Solo usuarios con permiso de gestión de integraciones pueden conectar esta plataforma.</p>
+                )}
               </div>
               <div className="p-4 bg-blue-500/5 border border-blue-500/10 rounded-xl flex items-start gap-3">
                 <Info className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />

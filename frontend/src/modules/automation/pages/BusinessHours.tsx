@@ -105,7 +105,7 @@ export const BusinessHours = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={hours.length} />
-            <Can permission="settings.manage">
+            <Can permission="automations.update">
               <HeaderButton onClick={() => setShowCreateModal(true)} icon={<Plus className="w-4 h-4" />}>
                 Nuevo Horario
               </HeaderButton>
@@ -169,7 +169,7 @@ export const BusinessHours = () => {
                   </div>
                   <div className="flex items-center gap-4">
                     <p className="text-xs text-slate-400 max-w-xs truncate hidden md:block">{hour.autoResponse}</p>
-                    {can('settings.manage') && (
+                    {can('automations.update') && (
                       <KebabMenu actions={[
                         { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(hour), variant: 'danger' },
                       ]} />

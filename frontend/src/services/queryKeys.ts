@@ -48,6 +48,7 @@ export const queryKeys = {
   },
   conversations: {
     list: (orgId: OrgId, params?: unknown) => tenantKey(orgId, 'conversations', 'list', params ?? null),
+    detail: (orgId: OrgId, id: string) => tenantKey(orgId, 'conversations', 'detail', id),
     contacts: (orgId: OrgId, search?: string) => tenantKey(orgId, 'conversations', 'contacts', search ?? ''),
     messages: (orgId: OrgId, id: string) => tenantKey(orgId, 'conversations', 'messages', id),
     searchContacts: (orgId: OrgId, q: string) => tenantKey(orgId, 'conversations', 'search-contacts', q),
@@ -94,6 +95,8 @@ export const queryKeys = {
   channels: {
     qrStatus: (orgId: OrgId) => tenantKey(orgId, 'channels', 'qr-status'),
     platformConnections: (orgId: OrgId) => tenantKey(orgId, 'channels', 'platform-connections'),
+    whatsappCloud: (orgId: OrgId) => tenantKey(orgId, 'channels', 'whatsapp-cloud'),
+    waTemplates: (orgId: OrgId, connectionId: string) => tenantKey(orgId, 'channels', 'wa-templates', connectionId),
   },
   users: {
     team: (orgId: OrgId) => tenantKey(orgId, 'users', 'team'),

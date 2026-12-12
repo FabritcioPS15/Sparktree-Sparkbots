@@ -6,8 +6,14 @@ import { multiPlatformService } from '../integrations/platform/multiPlatformServ
 import { auditLogService } from '../audit/auditLogService';
 import { sendQuotaError } from '../../billing/quota';
 import { sanitizeSearchTerm } from '../../shared/utils/sanitizeSearch';
+import { requirePermission } from '../../access/access.middleware';
 
 const router = express.Router();
+
+// Gate explícito del catálogo de permisos: todos los roles actuales tienen
+// conversations.read, así que esto documenta el contrato sin cambiar acceso.
+// Las mutaciones sensible llevan gates adicionales por ruta.
+router.use(requirePermission('conversations.read'));
 
 async function getActivePlatformConnection(
   connectionId: string,
@@ -323,6 +329,14 @@ router.get('/pending-reply-count', async (req, res) => {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
+    // Vía rápida: count(distinct) en SQL (requiere la función de la migración 013).
+    // Evita traer todos los IDs de conversación + hasta 20k filas en cada poll.
+    const { data: rpcCount, error: rpcError } = await supabase.rpc('pending_reply_conversation_count', { p_org: orgId });
+    if (!rpcError && rpcCount !== null && rpcCount !== undefined) {
+      return res.json({ count: Number(rpcCount) || 0 });
+    }
+
+    // Fallback (previo a aplicar la migración): lógica original.
     const { data: conversations, error: convError } = await supabase
       .from('conversations')
       .select('id')
@@ -408,7 +422,7 @@ router.get('/:id/messages', async (req, res) => {
 
 // POST /api/conversations/:id/reactivate-bot — clears contact bot_state (handoff/capture)
 // so the bot resumes responding to this conversation.
-router.post('/:id/reactivate-bot', async (req, res) => {
+router.post('/:id/reactivate-bot', requirePermission('conversations.respond'), async (req, res) => {
   try {
     const { id } = req.params;
     const orgId = (req as any).organizationId;
@@ -459,7 +473,7 @@ router.post('/:id/reactivate-bot', async (req, res) => {
 });
 
 // POST /api/conversations/:id/send — envía por WhatsApp, Instagram o Messenger
-router.post('/:id/send', async (req, res) => {
+router.post('/:id/send', requirePermission('conversations.respond'), async (req, res) => {
   try {
     const { id } = req.params;
     const { text, mediaUrl, mediaType, caption, location } = req.body;
@@ -730,7 +744,7 @@ router.post('/:id/send', async (req, res) => {
 
 // POST /api/conversations/start — Inicia una conversación nueva
 // Con Cloud API: envía un template aprobado; Con Baileys: envía texto libre
-router.post('/start', async (req, res) => {
+router.post('/start', requirePermission('conversations.respond'), async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
@@ -863,7 +877,7 @@ router.post('/start', async (req, res) => {
 });
 
 // PATCH /api/conversations/:id - update tags / potential flag
-router.patch('/:id', async (req, res) => {
+router.patch('/:id', requirePermission('conversations.respond'), async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
@@ -922,7 +936,9 @@ router.patch('/:id', async (req, res) => {
 });
 
 // DELETE /api/conversations/:id
-router.delete('/:id', async (req, res) => {
+// DELETE es destructivo: se reserva a roles con conversations.assign
+// (staff/admin/super_admin). Los agents no tienen ese permiso en el catálogo.
+router.delete('/:id', requirePermission('conversations.assign'), async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
@@ -987,6 +1003,121 @@ router.get('/contacts', async (req, res) => {
     if (sendQuotaError(res, error)) return;
     console.error('Error fetching contacts:', error);
     res.status(500).json({ error: 'Failed to fetch contacts' });
+  }
+});
+
+// GET /api/conversations/:id - single conversation with the same shape as the
+// list endpoint. Used for deep links to conversations outside the loaded pages.
+// NOTE: must stay registered AFTER /contacts and /pending-reply-count so the
+// single-segment param does not swallow those routes.
+router.get('/:id', async (req, res) => {
+  try {
+    const orgId = (req as any).organizationId;
+    if (!orgId) return res.status(404).json({ error: 'Organization not found' });
+
+    const { id } = req.params;
+
+    const { data: conv, error } = await supabase
+      .from('conversations')
+      // TODO(migración pendiente): igual que en GET /, restaurar 'tags, is_potential'
+      // cuando se aplique database/migrations/012_conversation_tags_potential.sql.
+      .select('id, contact_id, last_message_at, status, assigned_to, created_at, platform_type, platform_connection_id, whatsapp_connection_id, organization_id, contacts(phone_number, profile_name, profile_picture, custom_attributes, bot_state)')
+      .eq('id', id)
+      .eq('organization_id', orgId)
+      .maybeSingle();
+
+    if (error) {
+      console.error('[Conversations API] Single fetch error:', error);
+      return res.status(500).json({ error: 'Failed to fetch conversation' });
+    }
+    if (!conv) return res.status(404).json({ error: 'Conversation not found' });
+
+    const convId = conv.id;
+
+    const [lastMsgRes, lastInboundRes, unreadRes, agentRes, cloudRes] = await Promise.all([
+      supabase
+        .from('messages')
+        .select('content, created_at')
+        .eq('conversation_id', convId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from('messages')
+        .select('created_at')
+        .eq('conversation_id', convId)
+        .eq('direction', 'inbound')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from('messages')
+        .select('id', { count: 'exact', head: true })
+        .eq('conversation_id', convId)
+        .eq('direction', 'inbound')
+        .neq('status', 'read'),
+      conv.assigned_to
+        ? supabase
+            .from('users')
+            .select('id, name, email, avatar_url')
+            .eq('id', conv.assigned_to)
+            .maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+      supabase
+        .from('platform_connections')
+        .select('id')
+        .eq('organization_id', orgId)
+        .eq('id', conv.platform_connection_id)
+        .in('platform_type', ['whatsapp', 'whatsapp_cloud'])
+        .maybeSingle(),
+    ]);
+
+    if (lastMsgRes.error) console.warn('[Conversations API] last message error:', lastMsgRes.error);
+    if (lastInboundRes.error) console.warn('[Conversations API] last inbound error:', lastInboundRes.error);
+    if (unreadRes.error) console.warn('[Conversations API] unread count error:', unreadRes.error);
+
+    // El join contacts se tipa como array aunque en runtime es objeto (muchos-a-uno).
+    const contact: any = (conv as any).contacts;
+    const storedPhone = contact?.phone_number || '';
+    const phoneDigits = storedPhone.replace(/\D/g, '');
+    const isSyntheticPhone = storedPhone.startsWith('lid:') || storedPhone.startsWith('jid:')
+      || storedPhone.startsWith('ig:') || storedPhone.startsWith('fb:');
+    const isLidPhone = isSyntheticPhone || storedPhone.endsWith('@lid') || storedPhone.length > 15 || phoneDigits.length > 15;
+    const displayPhone = isLidPhone ? '' : storedPhone;
+
+    res.json({
+      _id: conv.id,
+      id: conv.id,
+      contactId: {
+        id: conv.contact_id,
+        _id: conv.contact_id,
+        phoneNumber: displayPhone || 'Desconocido',
+        name: (contact?.profile_name && contact.profile_name !== 'Sin nombre')
+          ? contact.profile_name
+          : (displayPhone || 'Sin nombre'),
+        profilePicture: contact?.profile_picture || null,
+        isGroup: contact?.custom_attributes?.is_group ||
+                 contact?.phone_number?.includes('-') ||
+                 (displayPhone && displayPhone.length > 15)
+      },
+      lastMessageAt: conv.last_message_at,
+      lastInboundMessageAt: lastInboundRes.data?.created_at || null,
+      lastMessageContent: lastMsgRes.data?.content ?? 'Sin mensajes',
+      channel: conv.platform_type || 'whatsapp',
+      isCloudApi: Boolean(cloudRes.data),
+      unreadCount: unreadRes.count || 0,
+      status: conv.status,
+      botState: contact?.bot_state || 'main_menu',
+      assignedTo: conv.assigned_to,
+      assignedAgent: conv.assigned_to ? agentRes.data || null : null,
+      tags: [],
+      isPotential: false,
+      createdAt: conv.created_at
+    });
+  } catch (error) {
+    if (sendQuotaError(res, error)) return;
+    console.error('[Conversations API] Single fetch error:', error);
+    res.status(500).json({ error: 'Failed to fetch conversation' });
   }
 });
 

@@ -1,11 +1,13 @@
 import express from 'express';
 import { supabase } from '../../core/config/supabase';
 import { organizationService } from '../onboarding/organization.service';
+import { requireAnyPermission, requirePermission } from '../../access/access.middleware';
 
 const router = express.Router();
 
 // GET /api/users/team - Lista de agentes/usuarios de la organización (para asignación)
-router.get('/team', async (req, res) => {
+// team.read para vistas de gestión; conversations.read para selectores del inbox
+router.get('/team', requireAnyPermission('team.read', 'conversations.read'), async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
@@ -29,7 +31,7 @@ router.get('/team', async (req, res) => {
 });
 
 // GET /api/users (WhatsApp contacts)
-router.get('/', async (req, res) => {
+router.get('/', requirePermission('contacts.read'), async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
@@ -105,7 +107,7 @@ router.get('/', async (req, res) => {
 });
 
 // DELETE /api/users/:id
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requirePermission('contacts.delete'), async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
     const { id } = req.params;
@@ -126,7 +128,7 @@ router.delete('/:id', async (req, res) => {
 });
 
 // POST /api/users/delete-bulk
-router.post('/delete-bulk', async (req, res) => {
+router.post('/delete-bulk', requirePermission('contacts.delete'), async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
     const { ids } = req.body;

@@ -1,5 +1,6 @@
 import { MessageCircle } from 'lucide-react';
 import { cn } from '../../utils/cn';
+import type { Permission } from '../../types/permissions';
 
 export const AUTH_YEAR = new Date().getFullYear();
 
@@ -15,8 +16,20 @@ export const ROLE_ALLOWED_PREFIXES: Record<string, string[]> = {
   super_admin: ['*'],
   admin: ['*'],
   empresa: ['*'],
-  staff: ['/', '/conversations', '/email', '/calendar', '/clients', '/leads', '/support', '/agents', '/knowledge-base', '/notifications', '/settings'],
-  agent: ['/conversations', '/clients', '/knowledge-base', '/notifications', '/settings'],
+  owner: ['*'],
+  staff: [
+    '/', '/conversations', '/email', '/calendar', '/clients', '/leads', '/support', '/agents',
+    '/knowledge-base', '/knowledge-bases', '/notifications', '/settings',
+    // Módulos con permisos de staff en el catálogo RBAC (I1)
+    '/catalogs', '/pipeline', '/crm', '/orders', '/promotions', '/campaigns',
+    '/reminders', '/cotizaciones', '/message-templates', '/whatsapp-templates',
+    '/flows', '/flow-manager', '/business-hours', '/assignment-rules',
+    '/analytics', '/reports',
+    '/whatsapp-qr', '/whatsapp', '/whatsapp-api', '/connections',
+    '/telegram-config', '/instagram-config', '/facebook-config', '/tiktok-config',
+    '/webhooks',
+  ],
+  agent: ['/conversations', '/clients', '/catalogs', '/message-templates', '/knowledge-base', '/notifications', '/settings'],
 };
 
 export const ROLE_FALLBACK: Record<string, string> = {
@@ -24,13 +37,79 @@ export const ROLE_FALLBACK: Record<string, string> = {
   staff: '/',
   admin: '/',
   empresa: '/',
+  owner: '/',
   super_admin: '/superadmin/companies',
+};
+
+/**
+ * Permiso de lectura requerido por ruta (prefijo más largo gana).
+ * Las rutas no listadas aquí se rigen solo por ROLE_ALLOWED_PREFIXES.
+ * El backend sigue siendo la autoridad: esto solo mejora la UX.
+ */
+export const ROUTE_PERMISSIONS: Array<[string, Permission]> = [
+  ['/clients/potentials', 'leads.read'],
+  ['/clients', 'contacts.read'],
+  ['/conversations', 'conversations.read'],
+  ['/catalogs', 'catalogs.read'],
+  ['/leads', 'leads.read'],
+  ['/flows', 'automations.read'],
+  ['/flow-manager', 'automations.read'],
+  ['/business-hours', 'automations.read'],
+  ['/analytics', 'reports.read'],
+  ['/reports', 'reports.read'],
+  ['/billing', 'billing.read'],
+  ['/crm', 'crm.read'],
+  ['/pipeline', 'crm.read'],
+  ['/calendar', 'calendar.read'],
+  ['/orders', 'orders.read'],
+  ['/promotions', 'promotions.read'],
+  ['/campaigns', 'campaigns.read'],
+  ['/reminders', 'reminders.read'],
+  ['/cotizaciones', 'quotes.read'],
+  ['/message-templates', 'templates.read'],
+  ['/whatsapp-templates', 'integrations.read'],
+  ['/whatsapp-qr', 'integrations.read'],
+  ['/whatsapp-api', 'integrations.read'],
+  ['/whatsapp', 'integrations.read'],
+  ['/connections', 'integrations.read'],
+  ['/telegram-config', 'integrations.read'],
+  ['/instagram-config', 'integrations.read'],
+  ['/facebook-config', 'integrations.read'],
+  ['/tiktok-config', 'integrations.read'],
+  ['/meta/callback', 'integrations.manage'],
+  ['/webhooks', 'integrations.read'],
+  ['/knowledge-bases', 'knowledge.read'],
+  ['/knowledge-base', 'knowledge.read'],
+  ['/assignment-rules', 'conversations.assign'],
+  ['/agents', 'team.read'],
+  ['/support', 'conversations.read'],
+  ['/notifications', 'notifications.read'],
+  ['/ai/providers', 'ai.use'],
+  ['/roles-permissions', 'team.read'],
+  ['/audit-logs', 'settings.manage'],
+  ['/admin/staff', 'platform.manage'],
+  ['/admin/organizations', 'platform.manage'],
+  ['/superadmin', 'platform.manage'],
+];
+
+/** Devuelve el permiso de lectura requerido para una ruta, o null si no aplica. */
+export const getRoutePermission = (pathname: string): Permission | null => {
+  let match: [string, Permission] | null = null;
+  for (const entry of ROUTE_PERMISSIONS) {
+    if (pathname === entry[0] || pathname.startsWith(`${entry[0]}/`)) {
+      if (!match || entry[0].length > match[0].length) match = entry;
+    }
+  }
+  return match ? match[1] : null;
 };
 
 export const hasRouteAccess = (role: string, pathname: string): boolean => {
   const prefixes = ROLE_ALLOWED_PREFIXES[role] || [];
   if (prefixes.includes('*')) {
-    return role === 'admin' ? !pathname.startsWith('/superadmin') : true;
+    // Solo super_admin accede a la consola de plataforma; el resto de roles
+    // con '*' (admin, empresa, owner) se limita a su organización.
+    if (pathname.startsWith('/superadmin')) return role === 'super_admin';
+    return true;
   }
   if (pathname === '/') return prefixes.includes('/');
   const pathSegments = pathname.split('/').filter(Boolean);

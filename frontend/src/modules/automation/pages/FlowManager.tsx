@@ -21,6 +21,7 @@ import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useTheme } from '../../../contexts/ThemeContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 
 const CATEGORY_ICONS: Record<string, any> = {
   sales: DollarSign,
@@ -70,6 +71,8 @@ export const FlowManager = () => {
   const [deleteTarget, setDeleteTarget] = useState<FlowBot | null>(null);
   const [deleting, setDeleting] = useState(false);
   const { addNotification } = useNotifications();
+  const { can } = usePermissions();
+  const canManageAutomations = can('automations.update');
 
   // Load flows from API
   useEffect(() => {
@@ -233,8 +236,14 @@ export const FlowManager = () => {
         return (
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
-              <span className={`px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider border ${flow.matchingStrategy === 'flexible' ? 'bg-amber-50 text-amber-600 border-amber-100' : 'bg-accent-50 text-accent-600 border-accent-100'}`}>
-                {flow.matchingStrategy === 'flexible' ? 'Inteligente' : 'Estricto'}
+              <span className={`px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider border ${
+                flow.matchingStrategy === 'always'
+                  ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
+                  : flow.matchingStrategy === 'flexible'
+                    ? 'bg-amber-50 text-amber-600 border-amber-100'
+                    : 'bg-accent-50 text-accent-600 border-accent-100'
+              }`}>
+                {flow.matchingStrategy === 'always' ? 'Siempre Activo' : flow.matchingStrategy === 'flexible' ? 'Inteligente' : 'Estricto'}
               </span>
               <span className={`${LIST_SECONDARY} font-bold`}>{flow.nodes?.length || 0} Nodos</span>
             </div>
@@ -262,9 +271,11 @@ export const FlowManager = () => {
       render: (_: any, flow: FlowBot) => (
         <div onClick={(e) => e.stopPropagation()}>
           <KebabMenu actions={[
-            { label: 'Abrir constructor', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => openFlowBuilder(flow) },
-            { label: 'Duplicar', icon: <Copy className="w-3.5 h-3.5" />, onClick: () => duplicateFlow(flow) },
-            { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(flow), variant: 'danger' },
+            ...(canManageAutomations ? [
+              { label: 'Abrir constructor', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => openFlowBuilder(flow) },
+              { label: 'Duplicar', icon: <Copy className="w-3.5 h-3.5" />, onClick: () => duplicateFlow(flow) },
+              { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(flow), variant: 'danger' as const },
+            ] : []),
           ]} />
         </div>
       )
@@ -301,9 +312,11 @@ export const FlowManager = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={flows.length} />
-            <HeaderButton onClick={() => setShowCreateForm(true)} icon={<Plus className="w-4 h-4" />}>
-              Nuevo Flujo
-            </HeaderButton>
+            {canManageAutomations && (
+              <HeaderButton onClick={() => setShowCreateForm(true)} icon={<Plus className="w-4 h-4" />}>
+                Nuevo Flujo
+              </HeaderButton>
+            )}
           </div>
         }
       />
@@ -387,6 +400,7 @@ export const FlowManager = () => {
                     <span className={`${LIST_SECONDARY} font-medium group-hover/card:opacity-0 transition-opacity`}>
                       {new Date(flow.updated_at || flow.created_at || flow.lastModified || '').toLocaleDateString('es-PE', { day: '2-digit', month: 'short' })}
                     </span>
+                    {canManageAutomations && (
                     <div className="flex items-center gap-1.5 opacity-0 group-hover/card:opacity-100 transition-opacity duration-200">
                       <button
                         onClick={() => openFlowBuilder(flow)}
@@ -410,6 +424,7 @@ export const FlowManager = () => {
                         <Trash2 className="w-3 h-3" />
                       </button>
                     </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -543,7 +558,7 @@ export const FlowManager = () => {
               >
                 Cerrar
               </button>
-              {selectedDetailFlow && (
+              {selectedDetailFlow && canManageAutomations && (
                 <button
                   onClick={() => {
                     const flow = selectedDetailFlow;
@@ -577,7 +592,7 @@ export const FlowManager = () => {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500">Descripción</span>
-                  {!isEditingDescription && (
+                  {!isEditingDescription && canManageAutomations && (
                     <button
                       onClick={() => setIsEditingDescription(true)}
                       className="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 font-medium flex items-center gap-1"

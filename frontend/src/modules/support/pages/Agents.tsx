@@ -19,6 +19,7 @@ import { LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { getTeamUsers, getAssignmentAgents } from '../../../services/api';
 import { tenantKey } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 
 interface AgentRow {
   id: string;
@@ -52,6 +53,8 @@ const formatLastAssigned = (value?: string | null) => {
 export const Agents = () => {
   const navigate = useNavigate();
   const { organizationId } = useAuth();
+  const { can, isSuperAdmin } = usePermissions();
+  const canManageTeam = can('team.manage');
   const agentsQuery = useQuery({
     queryKey: tenantKey(organizationId, 'agents', 'overview'),
     queryFn: async () => {
@@ -135,9 +138,11 @@ export const Agents = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={agents.length} />
-            <HeaderButton onClick={() => navigate('/admin/staff')} icon={<Plus className="w-4 h-4" />}>
-              Gestionar equipo
-            </HeaderButton>
+            {canManageTeam && (
+              <HeaderButton onClick={() => navigate(isSuperAdmin ? '/admin/staff' : '/settings?tab=users')} icon={<Plus className="w-4 h-4" />}>
+                Gestionar equipo
+              </HeaderButton>
+            )}
           </div>
         }
       />

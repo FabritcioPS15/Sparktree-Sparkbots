@@ -20,6 +20,8 @@ import { SiDialogflow } from 'react-icons/si';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } from 'react-icons/fa';
 import { IoShareSocialSharp } from 'react-icons/io5';
 import { usePermissions } from '../../hooks/usePermissions';
+import { hasRouteAccess } from '../../modules/auth/constants';
+import { filterSidebarGroups } from './sidebarVisibility';
 import type { Permission } from '../../types/permissions';
 
 interface SubMenuItem {
@@ -54,8 +56,8 @@ const sidebarGroups: SidebarGroup[] = [
     items: [
       { icon: LayoutDashboard, label: 'Dashboard', path: '/', permission: 'dashboard.read' },
       { icon: MessageSquare, label: 'Conversaciones', path: '/conversations', permission: 'conversations.read' },
-      { icon: Mail, label: 'Correo', path: '/email' },
-      { icon: CalendarIcon, label: 'Calendario', path: '/calendar' },
+      { icon: Mail, label: 'Correo', path: '/email', permission: 'settings.read' },
+      { icon: CalendarIcon, label: 'Calendario', path: '/calendar', permission: 'calendar.read' },
       { icon: BarChart3, label: 'Analíticas', path: '/analytics', permission: 'reports.read' },
     ]
   },
@@ -64,7 +66,7 @@ const sidebarGroups: SidebarGroup[] = [
     name: 'Pipelines',
     icon: Kanban,
     items: [
-      { icon: Goal, label: 'Embudo de ventas', path: '/pipeline', permission: 'pipelines.read' },
+      { icon: Goal, label: 'Embudo de ventas', path: '/pipeline', permission: 'crm.read' },
       { icon: TrendingUp, label: 'Todos los leads', path: '/leads', permission: 'leads.read' },
     ]
   },
@@ -75,7 +77,7 @@ const sidebarGroups: SidebarGroup[] = [
     items: [
       { icon: Users, label: 'Clientes', path: '/clients', permission: 'contacts.read' },
       { icon: Sparkles, label: 'Clientes potenciales', path: '/clients/potentials', permission: 'leads.read' },
-      { icon: Bell, label: 'Recordatorios', path: '/reminders' },
+      { icon: Bell, label: 'Recordatorios', path: '/reminders', permission: 'reminders.read' },
     ]
   },
   {
@@ -83,11 +85,11 @@ const sidebarGroups: SidebarGroup[] = [
     name: 'Ventas & Comercial',
     icon: ShoppingBag,
     items: [
-      { icon: Store, label: 'Catálogos', path: '/catalogs', permission: 'crm.read' },
-      { icon: ShoppingBag, label: 'Pedidos', path: '/orders', permission: 'crm.read' },
-      { icon: FileText, label: 'Cotizaciones', path: '/cotizaciones', permission: 'crm.read' },
-      { icon: Tag, label: 'Promociones', path: '/promotions', permission: 'crm.read' },
-      { icon: Megaphone, label: 'Campañas', path: '/campaigns', permission: 'crm.read' },
+      { icon: Store, label: 'Catálogos', path: '/catalogs', permission: 'catalogs.read' },
+      { icon: ShoppingBag, label: 'Pedidos', path: '/orders', permission: 'orders.read' },
+      { icon: FileText, label: 'Cotizaciones', path: '/cotizaciones', permission: 'quotes.read' },
+      { icon: Tag, label: 'Promociones', path: '/promotions', permission: 'promotions.read' },
+      { icon: Megaphone, label: 'Campañas', path: '/campaigns', permission: 'campaigns.read' },
     ]
   },
   {
@@ -96,7 +98,7 @@ const sidebarGroups: SidebarGroup[] = [
     icon: Bot,
     items: [
       { icon: SiDialogflow, label: 'Constructor de Bots', path: '/flow-manager', permission: 'automations.read' },
-      { icon: MessageSquareText, label: 'Plantillas de Mensajes', path: '/message-templates', permission: 'automations.read' },
+      { icon: MessageSquareText, label: 'Plantillas de Mensajes', path: '/message-templates', permission: 'templates.read' },
       { icon: Cloud, label: 'Templates WhatsApp', path: '/whatsapp-templates', permission: 'integrations.read' },
     ]
   },
@@ -159,30 +161,12 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
   // Estado para los grupos abiertos (acordeón)
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set(['principal', 'pipelines', 'crm', 'sales', 'automation', 'channels', 'superadmin']));
 
-  // Filtrar grupos e ítems visibles según el rol del usuario
+  // Filtrar grupos e ítems visibles según rol (prefijos de ruta) y permisos
+  // efectivos de la organización activa. La autorización real sigue en el
+  // servidor; esto solo oculta UI.
   const getVisibleGroups = (): SidebarGroup[] => {
     const role = user?.role || 'empresa';
-    return sidebarGroups
-      .filter(group => !group.roles || group.roles.includes(role))
-      .map(group => {
-        const filteredItems = group.items.filter(item => {
-          // Permisos del catálogo del backend (access.permissions).
-          // La autorización real sigue en el servidor; esto solo oculta UI.
-          if (item.permission && !can(item.permission)) return false;
-          if (role === 'agent') {
-            return ['/conversations', '/clients'].includes(item.path);
-          }
-          if (role === 'staff') {
-            return ['/', '/conversations', '/email', '/calendar', '/clients', '/clients/potentials', '/leads', '/agents', '/notifications'].includes(item.path);
-          }
-          if (role !== 'admin' && role !== 'super_admin') {
-            if (item.path === '/admin/organizations') return false;
-          }
-          return true;
-        });
-        return { ...group, items: filteredItems };
-      })
-      .filter(group => group.items.length > 0);
+    return filterSidebarGroups(sidebarGroups, role, can);
   };
 
   const visibleGroups = getVisibleGroups();
@@ -338,29 +322,29 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
   }
 
   const getFooterActions = () => {
-    const role = user?.role || 'empresa';
     const allActions = [
       {
         label: 'Ajustes',
         path: '/settings',
         icon: Settings,
-        roles: ['super_admin', 'admin', 'empresa', 'staff', 'agent'],
+        permission: 'dashboard.read' as Permission,
       },
       {
         label: 'Ayuda',
         path: '/support',
         icon: HelpCircle,
-        roles: ['super_admin', 'admin', 'empresa', 'staff'],
+        permission: 'conversations.read' as Permission,
       },
       {
         label: 'Centro de Notificaciones',
         path: '/notifications',
         icon: Bell,
         badge: unreadNotificationsCount,
-        roles: ['super_admin', 'admin', 'empresa', 'staff'],
+        permission: 'notifications.read' as Permission,
       },
     ];
-    return allActions.filter(a => !a.roles || a.roles.includes(role));
+    const role = user?.role || 'empresa';
+    return allActions.filter(a => hasRouteAccess(role, a.path) && can(a.permission));
   };
 
   const footerActions = getFooterActions();

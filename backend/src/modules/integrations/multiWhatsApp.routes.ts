@@ -1,24 +1,40 @@
 import express from 'express';
-import QRCode from 'qrcode';
 import { multiWhatsAppService } from './multiWhatsAppService';
 import { supabase } from '../../core/config/supabase';
+import { requirePermission } from '../../access/access.middleware';
 
 const router = express.Router();
 
-const authenticateUser = (req: any, res: any, next: any) => {
-  if (!req.user?.id) {
-    return res.status(401).json({ error: 'Unauthorized' });
+// Las conexiones WhatsApp (Baileys) pertenecen a la organización activa
+// (req.organizationId, validada por authenticateToken + membership).
+// Nunca se confía en user_id para autorización: user_id solo registra
+// qué miembro creó la conexión.
+
+// Verifica que una conexión en memoria pertenezca a la organización activa.
+// Si no está en memoria, valida contra la tabla whatsapp_connections.
+async function connectionInOrg(connectionId: string, organizationId: string) {
+  const connection = multiWhatsAppService.getConnection(connectionId);
+  if (connection) {
+    return connection.organizationId === organizationId ? connection : null;
   }
-  next();
-};
+
+  const { data } = await supabase
+    .from('whatsapp_connections')
+    .select('id, organization_id, display_name, phone_number, status, user_id')
+    .eq('id', connectionId)
+    .eq('organization_id', organizationId)
+    .maybeSingle();
+
+  return data || null;
+}
 
 // GET /api/multi-whatsapp/connections
-router.get('/connections', authenticateUser, async (req: any, res: any) => {
+router.get('/connections', requirePermission('integrations.read'), async (req: any, res: any) => {
   try {
     const { data: connections, error } = await supabase
       .from('whatsapp_connections')
       .select('*')
-      .eq('user_id', req.user.id)
+      .eq('organization_id', req.organizationId)
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -40,7 +56,7 @@ router.get('/connections', authenticateUser, async (req: any, res: any) => {
 });
 
 // POST /api/multi-whatsapp/connections
-router.post('/connections', authenticateUser, async (req: any, res: any) => {
+router.post('/connections', requirePermission('integrations.manage'), async (req: any, res: any) => {
   try {
     const { displayName } = req.body;
 
@@ -50,7 +66,8 @@ router.post('/connections', authenticateUser, async (req: any, res: any) => {
 
     const connection = await multiWhatsAppService.createConnection(
       req.user.id,
-      displayName.trim()
+      displayName.trim(),
+      req.organizationId
     );
 
     res.status(201).json(connection);
@@ -60,11 +77,16 @@ router.post('/connections', authenticateUser, async (req: any, res: any) => {
 });
 
 // GET /api/multi-whatsapp/connections/:id/qr
-router.get('/connections/:id/qr', authenticateUser, async (req: any, res: any) => {
+router.get('/connections/:id/qr', requirePermission('integrations.read'), async (req: any, res: any) => {
   try {
     const { id } = req.params;
 
-    const qrImage = await multiWhatsAppService.getConnectionQR(id, req.user.id);
+    const owned = await connectionInOrg(id, req.organizationId);
+    if (!owned) {
+      return res.status(404).json({ error: 'Connection not found' });
+    }
+
+    const qrImage = await multiWhatsAppService.getConnectionQR(id, req.organizationId);
 
     if (!qrImage) {
       return res.status(404).json({ error: 'QR not available' });
@@ -77,13 +99,13 @@ router.get('/connections/:id/qr', authenticateUser, async (req: any, res: any) =
 });
 
 // GET /api/multi-whatsapp/connections/:id/status
-router.get('/connections/:id/status', authenticateUser, async (req: any, res: any) => {
+router.get('/connections/:id/status', requirePermission('integrations.read'), async (req: any, res: any) => {
   try {
     const { id } = req.params;
 
     const connection = multiWhatsAppService.getConnection(id);
 
-    if (!connection || connection.userId !== req.user.id) {
+    if (!connection || connection.organizationId !== req.organizationId) {
       return res.status(404).json({ error: 'Connection not found' });
     }
 
@@ -100,11 +122,16 @@ router.get('/connections/:id/status', authenticateUser, async (req: any, res: an
 });
 
 // DELETE /api/multi-whatsapp/connections/:id
-router.delete('/connections/:id', authenticateUser, async (req: any, res: any) => {
+router.delete('/connections/:id', requirePermission('integrations.manage'), async (req: any, res: any) => {
   try {
     const { id } = req.params;
 
-    await multiWhatsAppService.deleteConnection(id, req.user.id);
+    const owned = await connectionInOrg(id, req.organizationId);
+    if (!owned) {
+      return res.status(404).json({ error: 'Connection not found' });
+    }
+
+    await multiWhatsAppService.deleteConnection(id, req.organizationId);
 
     res.json({ message: 'Connection deleted successfully' });
   } catch (error: any) {
@@ -113,7 +140,7 @@ router.delete('/connections/:id', authenticateUser, async (req: any, res: any) =
 });
 
 // POST /api/multi-whatsapp/connections/:id/assign-flow
-router.post('/connections/:id/assign-flow', authenticateUser, async (req: any, res: any) => {
+router.post('/connections/:id/assign-flow', requirePermission('integrations.manage'), async (req: any, res: any) => {
   try {
     const { id } = req.params;
     const { flowId } = req.body;
@@ -122,18 +149,19 @@ router.post('/connections/:id/assign-flow', authenticateUser, async (req: any, r
       return res.status(400).json({ error: 'Flow ID is required' });
     }
 
-    // Verify connection belongs to user
-    const connection = multiWhatsAppService.getConnection(id);
-    if (!connection || connection.userId !== req.user.id) {
+    // Verify connection belongs to the active organization
+    const connection = await connectionInOrg(id, req.organizationId);
+    if (!connection) {
       return res.status(404).json({ error: 'Connection not found' });
     }
 
-    // Verify flow belongs to user's organization
+    // Verify flow belongs to the active organization (req.organizationId,
+    // no la organización principal del usuario)
     const { data: flow, error: flowError } = await supabase
       .from('flows')
       .select('*')
       .eq('id', flowId)
-      .eq('organization_id', req.user.organization_id)
+      .eq('organization_id', req.organizationId)
       .single();
 
     if (flowError || !flow) {
@@ -164,24 +192,25 @@ router.post('/connections/:id/assign-flow', authenticateUser, async (req: any, r
 });
 
 // GET /api/multi-whatsapp/connections/:id/flows
-router.get('/connections/:id/flows', authenticateUser, async (req: any, res: any) => {
+router.get('/connections/:id/flows', requirePermission('integrations.read'), async (req: any, res: any) => {
   try {
     const { id } = req.params;
 
-    // Verify connection belongs to user
-    const connection = multiWhatsAppService.getConnection(id);
-    if (!connection || connection.userId !== req.user.id) {
+    // Verify connection belongs to the active organization
+    const connection = await connectionInOrg(id, req.organizationId);
+    if (!connection) {
       return res.status(404).json({ error: 'Connection not found' });
     }
 
-    // Get assigned flows
+    // Get assigned flows (solo flows de la organización activa)
     const { data: assignments, error } = await supabase
       .from('flow_assignments')
       .select(`
         flows!inner(*)
       `)
       .eq('whatsapp_connection_id', id)
-      .eq('is_active', true);
+      .eq('is_active', true)
+      .eq('flows.organization_id', req.organizationId);
 
     if (error) {
       return res.status(500).json({ error: error.message });
@@ -195,7 +224,7 @@ router.get('/connections/:id/flows', authenticateUser, async (req: any, res: any
 });
 
 // POST /api/multi-whatsapp/connections/:id/test-message
-router.post('/connections/:id/test-message', authenticateUser, async (req: any, res: any) => {
+router.post('/connections/:id/test-message', requirePermission('integrations.manage'), async (req: any, res: any) => {
   try {
     const { id } = req.params;
     const { to, message } = req.body;
@@ -204,9 +233,9 @@ router.post('/connections/:id/test-message', authenticateUser, async (req: any, 
       return res.status(400).json({ error: 'To and message are required' });
     }
 
-    // Verify connection belongs to user
+    // Verify connection belongs to the active organization
     const connection = multiWhatsAppService.getConnection(id);
-    if (!connection || connection.userId !== req.user.id) {
+    if (!connection || connection.organizationId !== req.organizationId) {
       return res.status(404).json({ error: 'Connection not found' });
     }
 
@@ -223,11 +252,11 @@ router.post('/connections/:id/test-message', authenticateUser, async (req: any, 
   }
 });
 
-// Initialize user connections on startup
-router.post('/initialize', authenticateUser, async (req: any, res: any) => {
+// Initialize organization connections on demand
+router.post('/initialize', requirePermission('integrations.manage'), async (req: any, res: any) => {
   try {
-    await multiWhatsAppService.initializeUserConnections(req.user.id);
-    res.json({ message: 'User connections initialized' });
+    await multiWhatsAppService.initializeOrganizationConnections(req.organizationId);
+    res.json({ message: 'Organization connections initialized' });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

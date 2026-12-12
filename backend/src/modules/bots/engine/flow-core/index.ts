@@ -865,7 +865,7 @@ export async function handleIncomingMessage(
 
     // Get trigger node configuration
     const triggerNode = (flow.nodes || []).find((n: any) => n.type === 'trigger') || (flow.nodes && flow.nodes[0]);
-    const strategy = triggerNode?.data?.matchingStrategy || 'flexible';
+    const strategy = triggerNode?.data?.matchingStrategy || flow.matching_strategy || flow.matchingStrategy || 'flexible';
     const waitTimeMin = triggerNode?.data?.reactivationTime || 30;
 
     // PRIORITY 1: Handle Numeric Button replies (Interactive flow continuation)
@@ -969,7 +969,9 @@ export async function handleIncomingMessage(
     // PRIORITY 2: Check if this is a trigger for starting the flow
     let matchedTrigger: string | null = null;
 
-    if (flow.triggers && Array.isArray(flow.triggers) && flow.triggers.length > 0) {
+    if (strategy === 'always') {
+      matchedTrigger = textBody || '__always__';
+    } else if (flow.triggers && Array.isArray(flow.triggers) && flow.triggers.length > 0) {
       matchedTrigger = flow.triggers.find((trigger: string) => {
         if (!trigger) return false;
         const triggerLower = trigger.toLowerCase().trim();
@@ -995,11 +997,14 @@ export async function handleIncomingMessage(
       // (p.ej. reenvía "info" o el mismo mensaje llega duplicado), no se re-dispara
       // el flujo de nuevo para evitar mensajes repetidos con todo el protocolo.
       const now = Date.now();
-      if (isDuplicateTrigger(senderPhone, matchedTrigger.toLowerCase().trim(), now)) {
+      const dedupKey = strategy === 'always'
+        ? (message.id ? `msg:${message.id}` : `always:${textLower}`)
+        : matchedTrigger.toLowerCase().trim();
+      if (isDuplicateTrigger(senderPhone, dedupKey, now)) {
         console.log(`[Bot Engine] Duplicate trigger "${matchedTrigger}" from ${senderPhone} within cooldown. Skipping to avoid spam.`);
         return;
       }
-      rememberTrigger(senderPhone, matchedTrigger.toLowerCase().trim(), now);
+      rememberTrigger(senderPhone, dedupKey, now);
 
       await trackFlowExecution(flow.id, matchedTrigger);
 
@@ -1061,5 +1066,57 @@ export async function handleIncomingMessage(
     const fallbackText = 'Opción no reconocida o flujo incompleto.';
     const res = await waService.sendTextMessage(senderPhone, fallbackText, { jid: contactJid });
     await saveOutgoingMessage('text', fallbackText, res);
+    return;
+  }
+
+  // Modo "Siempre Activo" ('always'): activa el flujo con cualquier imagen, audio, sticker u otro media.
+  if (message.type !== 'text' && message.type !== 'interactive') {
+    const contact = contactData as any;
+    if (contact?.bot_state === 'handoff') {
+      console.log(`[Bot Engine] Contact ${senderPhone} is in handoff mode. Ignoring ${message.type}.`);
+      return;
+    }
+
+    const flow = await resolveFlow();
+    if (!flow) return;
+
+    const triggerNode = (flow.nodes || []).find((n: any) => n.type === 'trigger') || (flow.nodes && flow.nodes[0]);
+    const strategy = triggerNode?.data?.matchingStrategy || flow.matching_strategy || flow.matchingStrategy || 'flexible';
+    if (strategy !== 'always') return;
+
+    const waitTimeMin = triggerNode?.data?.reactivationTime || 30;
+    const { data: lastExec } = await supabase
+      .from('flow_executions')
+      .select('executed_at')
+      .eq('contact_id', organizationConfig.contactId)
+      .eq('conversation_id', organizationConfig.conversationId)
+      .eq('flow_id', flow.id)
+      .order('executed_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (lastExec) {
+      const diffMin = (Date.now() - new Date(lastExec.executed_at).getTime()) / (1000 * 60);
+      if (diffMin < waitTimeMin) {
+        console.log(`[Bot Engine] Blocking reactivation for flow "${flow.name}" (${message.type}). Last executed ${Math.round(diffMin)}m ago.`);
+        return;
+      }
+    }
+
+    const now = Date.now();
+    const dedupKey = message.id ? `msg:${message.id}` : `always_media:${message.type}`;
+    if (isDuplicateTrigger(senderPhone, dedupKey, now)) {
+      console.log(`[Bot Engine] Duplicate ${message.type} trigger from ${senderPhone} within cooldown. Skipping.`);
+      return;
+    }
+    rememberTrigger(senderPhone, dedupKey, now);
+
+    console.log(`[Bot Engine] Trigger matched (always / ${message.type}) for flow "${flow.name}"`);
+    await trackFlowExecution(flow.id, `[${message.type}]`);
+
+    if (triggerNode) {
+      await executeNode(flow, triggerNode.id);
+      await updateFlowExecution(flow.id, 'completed');
+    }
   }
 }

@@ -391,20 +391,38 @@ export class CampaignsService {
     return { success: true, status: 'sending' };
   }
 
-  async pauseSending(campaignId: string) {
-    const state = this.activeSends.get(campaignId);
-    if (!state) {
-      await supabase
-        .from('campaigns')
-        .update({ status: 'paused' })
-        .eq('id', campaignId);
-      return { success: true, status: 'paused' };
-    }
-    state.paused = true;
-    await supabase
+  // Verifica que la campaña pertenezca a la organización antes de tocar
+  // estado en memoria o en BD (previene IDOR entre tenants).
+  private async assertCampaignInOrg(campaignId: string, organizationId: string) {
+    const { data, error } = await supabase
       .from('campaigns')
-      .update({ status: 'paused' })
-      .eq('id', campaignId);
+      .select('id')
+      .eq('id', campaignId)
+      .eq('organization_id', organizationId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('Campaña no encontrada');
+  }
+
+  private async setCampaignStatus(campaignId: string, organizationId: string, status: string) {
+    const { data, error } = await supabase
+      .from('campaigns')
+      .update({ status })
+      .eq('id', campaignId)
+      .eq('organization_id', organizationId)
+      .select('id')
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('Campaña no encontrada');
+  }
+
+  async pauseSending(campaignId: string, organizationId: string) {
+    await this.assertCampaignInOrg(campaignId, organizationId);
+    const state = this.activeSends.get(campaignId);
+    if (state) {
+      state.paused = true;
+    }
+    await this.setCampaignStatus(campaignId, organizationId, 'paused');
     return { success: true, status: 'paused' };
   }
 
@@ -413,11 +431,9 @@ export class CampaignsService {
     if (!state) {
       return this.startSending(campaignId, organizationId);
     }
+    await this.assertCampaignInOrg(campaignId, organizationId);
     state.paused = false;
-    await supabase
-      .from('campaigns')
-      .update({ status: 'sending' })
-      .eq('id', campaignId);
+    await this.setCampaignStatus(campaignId, organizationId, 'sending');
     return { success: true, status: 'sending' };
   }
 

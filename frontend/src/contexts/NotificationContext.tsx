@@ -356,13 +356,25 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
     if (!user) return;
     let lastLatestMessageTime: string | null = null;
     const handoffAlerted = new Set<string>();
+    // Los leads cambian poco: se cachean 10 min para no pedirlos en cada tick.
+    let leadPhonesCache: { phones: Set<string>; fetchedAt: number } | null = null;
+    const LEADS_CACHE_TTL = 10 * 60 * 1000;
 
     const checkNewMessages = async () => {
       try {
-        const leadsResponse = await getLeads().catch(() => []);
-        const leads = Array.isArray(leadsResponse) ? leadsResponse : [];
-        const leadPhones = new Set(leads.map((lead: any) => lead.phone_number || lead.phone).filter(Boolean));
-        const conversationsResponse = await getConversations();
+        const now = Date.now();
+        if (!leadPhonesCache || now - leadPhonesCache.fetchedAt > LEADS_CACHE_TTL) {
+          const leadsResponse = await getLeads().catch(() => []);
+          const leads = Array.isArray(leadsResponse) ? leadsResponse : [];
+          leadPhonesCache = {
+            phones: new Set(leads.map((lead: any) => lead.phone_number || lead.phone).filter(Boolean)),
+            fetchedAt: now,
+          };
+        }
+        const leadPhones = leadPhonesCache.phones;
+        // Límite máximo del backend (200): antes usaba el default de 50 y los
+        // handoffs fuera de esa página nunca generaban notificación.
+        const conversationsResponse = await getConversations({ limit: 200 });
         const conversations = Array.isArray(conversationsResponse) ? conversationsResponse : [];
         const latestConversation = [...conversations].sort((a: any, b: any) =>
           new Date(b.lastMessageAt || 0).getTime() - new Date(a.lastMessageAt || 0).getTime()

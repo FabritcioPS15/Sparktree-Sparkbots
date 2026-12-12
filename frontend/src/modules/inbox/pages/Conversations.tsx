@@ -1,10 +1,11 @@
 ﻿import { useState, useEffect, useRef, useMemo } from 'react';
 import type { CSSProperties } from 'react';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { getConversations, getConversationMessages, deleteConversation, deleteUser, getCatalogs, getTeamUsers, assignAgentToConversation } from '../../../services/api';
+import { getConversations, getConversationById, getConversationMessages, deleteConversation, getCatalogs, getTeamUsers, assignAgentToConversation } from '../../../services/api';
 import api from '../../../services/api';
 import {
-  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, CheckCircle2, XCircle, BookmarkPlus, Tag
+  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, CheckCircle2, XCircle, BookmarkPlus, Tag, RotateCcw
 } from 'lucide-react';
 import { TbMessages, TbMessageCirclePlus, TbPlugConnected } from "react-icons/tb";
 
@@ -31,6 +32,9 @@ import type { ChatSticker } from '../utils/stickerLibrary';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useCustomization } from '../../../contexts/CustomizationContext';
+import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { queryKeys } from '../../../services/queryKeys';
 
 const normalizeChannel = (channel?: string) => {
   const channelMapping: Record<string, string> = {
@@ -83,12 +87,7 @@ const formatWindowDateTime = (date: Date) => {
 };
 
 const CONVERSATIONS_PAGE_SIZE = 100;
-
-const sortConversationsByRecent = (list: any[]) =>
-  [...list].sort((a, b) =>
-    new Date(b.lastMessageAt || b.createdAt || 0).getTime() -
-    new Date(a.lastMessageAt || a.createdAt || 0).getTime()
-  );
+const CONVERSATIONS_LIST_PARAMS = { limit: CONVERSATIONS_PAGE_SIZE } as const;
 
 const QUICK_REPLIES_STORAGE_KEY = 'sparkbot_quick_replies';
 const DEFAULT_QUICK_REPLIES = ['Gracias', 'Perfecto', 'Enviado', 'Confirmado', 'Te llamo'];
@@ -301,17 +300,20 @@ export const Conversations = () => {
   const { addNotification } = useNotifications();
   const { isDark } = useTheme();
   const { accentRgb } = useCustomization();
+  const { organizationId } = useAuth();
+  const { can } = usePermissions();
+  const canAssignConversations = can('conversations.assign');
+  const queryClient = useQueryClient();
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const [allConversations, setAllConversations] = useState<any[]>([]);
   const [selectedConv, setSelectedConv] = useState<any | null>(null);
-  const [messages, setMessages] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Los mensajes del servidor viven en React Query; aquí solo quedan los
+  // mensajes optimistas pendientes de reconciliar (cada uno guarda su convId).
+  const [pendingMessages, setPendingMessages] = useState<any[]>([]);
   const [windowClock, setWindowClock] = useState(Date.now());
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
-  const [whatsappConnections, setWhatsappConnections] = useState<any[]>([]);
   const [selectedConnectionId, setSelectedConnectionId] = useState('');
   const [isWaConnectionMenuOpen, setIsWaConnectionMenuOpen] = useState(false);
   const waMenuRef = useRef<HTMLDivElement>(null);
@@ -324,11 +326,8 @@ export const Conversations = () => {
 
   // Catalog integration state
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
-  const [catalogs, setCatalogs] = useState<any[]>([]);
-  const [loadingCatalogs, setLoadingCatalogs] = useState(false);
 
   // Assignment state (real agents from backend)
-  const [systemAgents, setSystemAgents] = useState<any[]>([]);
   const [isAssignOpen, setIsAssignOpen] = useState(false);
   const [assignLoading, setAssignLoading] = useState(false);
   const [showMobileChat, setShowMobileChat] = useState(false);
@@ -337,10 +336,249 @@ export const Conversations = () => {
   const [isTagEditorOpen, setIsTagEditorOpen] = useState(false);
   const [tagInput, setTagInput] = useState('');
   const [savingConversationMeta, setSavingConversationMeta] = useState(false);
-  const [pendingReplyCount, setPendingReplyCount] = useState(0);
-  const [hasMoreConversations, setHasMoreConversations] = useState(true);
-  const [loadingMoreConversations, setLoadingMoreConversations] = useState(false);
-  const nextConversationOffset = useRef(CONVERSATIONS_PAGE_SIZE);
+
+  // ============ React Query: datos remotos del Inbox ============
+  // Listado paginado (scroll infinito). refetchInterval reproduce el polling
+  // anterior (12 s base); React Query lo pausa solo cuando la pestaña está
+  // oculta y reintenta con backoff ante errores.
+  const conversationsListKey = queryKeys.conversations.list(organizationId, CONVERSATIONS_LIST_PARAMS);
+  const conversationsQuery = useInfiniteQuery({
+    queryKey: conversationsListKey,
+    queryFn: ({ pageParam = 0 }) =>
+      getConversations({ limit: CONVERSATIONS_PAGE_SIZE, offset: pageParam as number }),
+    getNextPageParam: (lastPage: any[], pages: any[][]) =>
+      Array.isArray(lastPage) && lastPage.length === CONVERSATIONS_PAGE_SIZE
+        ? pages.length * CONVERSATIONS_PAGE_SIZE
+        : undefined,
+    enabled: !!organizationId,
+    refetchInterval: (_data, query) => (query.state.status === 'error' ? 60000 : 12000),
+    retry: 2,
+  });
+
+  const allConversations = useMemo(
+    () => (conversationsQuery.data?.pages ?? []).flat(),
+    [conversationsQuery.data]
+  );
+  const loadingMoreConversations = conversationsQuery.isFetchingNextPage;
+  const hasMoreConversations = Boolean(conversationsQuery.hasNextPage);
+  const loading = conversationsQuery.isLoading;
+
+  const loadMoreConversations = async () => {
+    if (conversationsQuery.isFetchingNextPage || !conversationsQuery.hasNextPage) return;
+    await conversationsQuery.fetchNextPage();
+  };
+
+  // Historial de la conversación seleccionada (6 s base, backoff a 40 s en error).
+  const messagesKey = queryKeys.conversations.messages(organizationId, selectedConv?._id || '');
+  const messagesQuery = useQuery({
+    queryKey: messagesKey,
+    queryFn: () => getConversationMessages(selectedConv!._id),
+    enabled: !!organizationId && !!selectedConv?._id,
+    refetchInterval: (_data, query) => (query.state.status === 'error' ? 40000 : 6000),
+    retry: 2,
+  });
+
+  const messages = useMemo(() => {
+    const serverMessages = Array.isArray(messagesQuery.data) ? messagesQuery.data : [];
+    const pending = pendingMessages.filter((m) => m.__convId === selectedConv?._id);
+    if (pending.length === 0) return serverMessages;
+    return [...serverMessages, ...pending].sort(
+      (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+    );
+  }, [messagesQuery.data, pendingMessages, selectedConv]);
+
+  // Conteo de conversaciones pendientes de respuesta (mismo ritmo que el listado).
+  const pendingCountQuery = useQuery({
+    queryKey: queryKeys.conversations.pendingCount(organizationId),
+    queryFn: async () => {
+      const res = await api.get('/conversations/pending-reply-count');
+      return { count: Number(res.data?.count) || 0 };
+    },
+    enabled: !!organizationId,
+    refetchInterval: (_data, query) => (query.state.status === 'error' ? 60000 : 12000),
+    retry: 2,
+  });
+  const pendingReplyCount = pendingCountQuery.data?.count ?? 0;
+
+  // Líneas de WhatsApp (Baileys + Cloud API), mismo merge que antes.
+  const whatsappLinesQuery = useQuery({
+    queryKey: queryKeys.whatsapp.lines(organizationId),
+    queryFn: async () => {
+      const [mwRes, platRes] = await Promise.allSettled([
+        api.get('/multi-whatsapp/connections'),
+        api.get('/platform/connections')
+      ]);
+
+      const list: any[] = [];
+
+      if (mwRes.status === 'fulfilled' && Array.isArray(mwRes.value.data)) {
+        mwRes.value.data.forEach((c: any) => {
+          list.push({
+            id: c.id,
+            displayName: c.displayName || c.display_name || 'WhatsApp Web',
+            phoneNumber: c.phoneNumber || c.phone_number || '',
+            status: c.status || 'connected',
+            type: 'baileys'
+          });
+        });
+      }
+
+      if (platRes.status === 'fulfilled' && Array.isArray(platRes.value.data)) {
+        const cloudWa = platRes.value.data.filter((c: any) => c.platform_type === 'whatsapp');
+        cloudWa.forEach((c: any) => {
+          list.push({
+            id: c.id,
+            displayName: c.display_name || 'WhatsApp Cloud API',
+            phoneNumber: c.platform_account_id || c.config?.phoneNumber || '',
+            status: c.status || 'connected',
+            type: 'cloud'
+          });
+        });
+      }
+
+      return list;
+    },
+    enabled: !!organizationId,
+  });
+  const whatsappConnections = whatsappLinesQuery.data ?? [];
+
+  // Selección por defecto de línea: una sola vez, igual que el efecto anterior.
+  const didInitConnection = useRef(false);
+  useEffect(() => {
+    if (didInitConnection.current || whatsappConnections.length === 0) return;
+    didInitConnection.current = true;
+    const active = whatsappConnections.find(c => c.status === 'connected' || c.status === 'active');
+    setSelectedConnectionId(active ? active.id : (whatsappConnections[0]?.id || ''));
+  }, [whatsappConnections]);
+
+  // Al cambiar de organización se limpia el estado local para evitar
+  // contaminar la nueva sesión con la conversación/línea de la anterior.
+  const prevOrgIdRef = useRef(organizationId);
+  useEffect(() => {
+    if (prevOrgIdRef.current === organizationId) return;
+    prevOrgIdRef.current = organizationId;
+    setSelectedConv(null);
+    setPendingMessages([]);
+    pendingPayloadsRef.current.clear();
+    didInitConnection.current = false;
+    setSelectedConnectionId('');
+    setShowMobileChat(false);
+    setPreviewImage(null);
+    setSelectedSticker(null);
+  }, [organizationId]);
+
+  // Agentes reales del equipo para asignación.
+  const agentsQuery = useQuery({
+    queryKey: queryKeys.assignment.agents(organizationId),
+    queryFn: getTeamUsers,
+    enabled: !!organizationId,
+    select: (data) => (Array.isArray(data) ? data : []),
+  });
+  const systemAgents = agentsQuery.data ?? [];
+
+  // Catálogos: se cargan bajo demanda al abrir el selector.
+  const catalogsQuery = useQuery({
+    queryKey: queryKeys.catalogs.list(organizationId),
+    queryFn: getCatalogs,
+    enabled: !!organizationId && isCatalogOpen,
+    staleTime: 5 * 60 * 1000,
+  });
+  const catalogs = catalogsQuery.data ?? [];
+  const loadingCatalogs = catalogsQuery.isFetching;
+
+  // Actualización local del cache del listado (tags, potencial, asignación, etc.)
+  const updateConversationCache = (convId: string, updater: (conv: any) => any) => {
+    queryClient.setQueryData(conversationsListKey, (old: any) => {
+      if (!old?.pages) return old;
+      return {
+        ...old,
+        pages: old.pages.map((page: any[]) =>
+          page.map((conv: any) => (conv._id === convId ? updater(conv) : conv))
+        ),
+      };
+    });
+  };
+
+  const removeConversationCache = (convId: string) => {
+    queryClient.setQueryData(conversationsListKey, (old: any) => {
+      if (!old?.pages) return old;
+      return {
+        ...old,
+        pages: old.pages.map((page: any[]) => page.filter((conv: any) => conv._id !== convId)),
+      };
+    });
+  };
+
+  // Mensajes optimistas: burbuja `tmp-*` visible mientras el backend procesa.
+  const addPendingChatMessage = (optimistic: any) => {
+    const convId = selectedConv?._id;
+    if (!convId) return null;
+    const tmpId = optimistic._id;
+    setPendingMessages((prev) => [...prev.filter((m) => m._id !== tmpId), { ...optimistic, __convId: convId }]);
+    return { convId, tmpId };
+  };
+
+  // Payloads de mensajes pendientes: se guardan en un ref (no en estado) para
+  // poder reintentar un envío fallido sin duplicar la burbuja optimista.
+  const pendingPayloadsRef = useRef(new Map<string, { convId: string; payload: Record<string, any> }>());
+
+  const clearPendingChatMessage = (tmpId: string) => {
+    pendingPayloadsRef.current.delete(tmpId);
+    setPendingMessages((prev) => prev.filter((m) => m._id !== tmpId));
+  };
+
+  const markPendingChatMessageFailed = (tmpId: string) => {
+    setPendingMessages((prev) => prev.map((m) => (m._id === tmpId ? { ...m, status: 'failed' } : m)));
+  };
+
+  // Envía el payload y reconcilia el temporal con la respuesta real del backend.
+  // Si falla, el temporal queda en estado 'failed' y se puede reintentar.
+  const sendPendingChatMessage = async (
+    tracked: { convId: string; tmpId: string },
+    payload: Record<string, any>,
+    opts?: { errorTitle?: string; errorMessage?: string }
+  ) => {
+    pendingPayloadsRef.current.set(tracked.tmpId, { convId: tracked.convId, payload });
+    setPendingMessages((prev) => prev.map((m) => (m._id === tracked.tmpId ? { ...m, status: 'sending' } : m)));
+    try {
+      const response = await api.post(`/conversations/${tracked.convId}/send`, {
+        ...payload,
+        whatsapp_connection_id: selectedConnectionId || undefined,
+      });
+      clearPendingChatMessage(tracked.tmpId);
+      const real = response.data;
+      queryClient.setQueryData(queryKeys.conversations.messages(organizationId, tracked.convId), (old: any) => {
+        const list = Array.isArray(old) ? old : [];
+        return list.some((m: any) => m._id === real?._id) ? list : [...list, real];
+      });
+      return real;
+    } catch (err: any) {
+      markPendingChatMessageFailed(tracked.tmpId);
+      addNotification({
+        type: 'error',
+        title: opts?.errorTitle || 'Error',
+        message: err?.response?.data?.error || opts?.errorMessage || 'Error al enviar el mensaje. Verifica la conexión.',
+      });
+      return null;
+    }
+  };
+
+  // Reintento manual de un mensaje fallido: reutiliza el payload guardado.
+  const retryPendingMessage = (tmpId: string) => {
+    const entry = pendingPayloadsRef.current.get(tmpId);
+    if (!entry) return;
+    void sendPendingChatMessage({ convId: entry.convId, tmpId }, entry.payload);
+  };
+
+  const sendChatMessage = (
+    payload: Record<string, any>,
+    optimistic: any,
+    opts?: { errorTitle?: string; errorMessage?: string }
+  ) => {
+    const tracked = addPendingChatMessage(optimistic);
+    if (!tracked) return Promise.resolve(null);
+    return sendPendingChatMessage(tracked, payload, opts);
+  };
 
   useEffect(() => {
     const interval = window.setInterval(() => setWindowClock(Date.now()), 60000);
@@ -480,67 +718,8 @@ export const Conversations = () => {
     }
   };
 
-  const fetchPendingReplyCount = async () => {
-    try {
-      const res = await api.get('/conversations/pending-reply-count');
-      setPendingReplyCount(Number(res.data?.count) || 0);
-    } catch (err) {
-      console.warn('Failed to load pending reply count', err);
-    }
-  };
-
-  const mergeConversationPage = (page: any[]) => {
-    setAllConversations(prev => {
-      const map = new Map(prev.map((c: any) => [c._id, c]));
-      page.forEach((c: any) => map.set(c._id, c));
-      return sortConversationsByRecent([...map.values()]);
-    });
-  };
-
-  const fetchConversationsList = async (): Promise<boolean> => {
-    try {
-      // Solo refresca la primera página; las páginas ya cargadas por scroll se conservan.
-      const data = await getConversations({ limit: CONVERSATIONS_PAGE_SIZE, offset: 0 });
-      const page = Array.isArray(data) ? data : [];
-
-      const newHash = JSON.stringify(page.map((c: any) => ({
-        id: c._id,
-        last: c.lastMessageAt,
-        lastInbound: c.lastInboundMessageAt,
-        unread: c.unreadCount
-      })));
-      if (newHash !== lastConversationsHash.current || lastConversationsHash.current === '') {
-        lastConversationsHash.current = newHash;
-        mergeConversationPage(page);
-      }
-      setHasMoreConversations(page.length === CONVERSATIONS_PAGE_SIZE);
-      return true;
-    } catch (err) {
-      console.warn('Failed to load conversations (se reintentará con backoff)');
-      return false;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadMoreConversations = async () => {
-    if (loadingMoreConversations || !hasMoreConversations) return;
-    setLoadingMoreConversations(true);
-    try {
-      const data = await getConversations({
-        limit: CONVERSATIONS_PAGE_SIZE,
-        offset: nextConversationOffset.current,
-      });
-      const page = Array.isArray(data) ? data : [];
-      nextConversationOffset.current += page.length;
-      if (page.length < CONVERSATIONS_PAGE_SIZE) setHasMoreConversations(false);
-      mergeConversationPage(page);
-    } catch (err) {
-      console.warn('Failed to load more conversations:', err);
-    } finally {
-      setLoadingMoreConversations(false);
-    }
-  };
+  const refreshConversationsList = () =>
+    queryClient.invalidateQueries({ queryKey: conversationsListKey });
 
   const handleStartConversationSubmit = async () => {
     if (!startPhone.trim()) {
@@ -577,7 +756,7 @@ export const Conversations = () => {
         setSelectedConv(res.data.conversation);
         setShowMobileChat(true);
       }
-      fetchConversationsList();
+      refreshConversationsList();
     } catch (err: any) {
       addNotification({ type: 'error', title: 'Error al iniciar', message: err.response?.data?.error || err.message });
     } finally {
@@ -733,196 +912,100 @@ export const Conversations = () => {
     setIsChatSearchOpen(false);
   }, [selectedConv]);
 
-  const lastConversationsHash = useRef<string>('');
-
-  useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let delay = 12000;
-    const BASE = 12000;
-    const MAX = 60000;
-
-    const tick = async () => {
-      if (cancelled) return;
-      if (!document.hidden) {
-        const ok = await fetchConversationsList();
-        void fetchPendingReplyCount();
-        if (cancelled) return;
-        delay = ok ? BASE : Math.min(MAX, delay * 2);
-      }
-      if (!cancelled) timer = setTimeout(tick, delay);
-    };
-
-    tick();
-
-    const onVisibility = () => {
-      if (!document.hidden) {
-        if (timer) clearTimeout(timer);
-        delay = BASE;
-        tick();
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (id && conversations.length > 0 && (!selectedConv || selectedConv._id !== id)) {
-      const conv = conversations.find(c => c._id === id);
-      if (conv) {
-        setSelectedConv(conv);
-        setShowMobileChat(true);
-      }
+  // Deep links: si la conversación no está en las páginas cargadas, se pide al
+  // backend (GET /conversations/:id). Se intenta una sola vez por id.
+  const deepLinkFetchedRef = useRef(new Set<string>());
+  // Devuelve: conversación | null (404, no existe) | undefined (error transitorio).
+  const fetchConversationById = async (convId: string): Promise<any | null | undefined> => {
+    if (!organizationId) return null;
+    try {
+      return await queryClient.fetchQuery({
+        queryKey: queryKeys.conversations.detail(organizationId, convId),
+        queryFn: () => getConversationById(convId),
+        staleTime: 30 * 1000,
+        retry: 1,
+      });
+    } catch (err: any) {
+      if (err?.response?.status === 404) return null;
+      return undefined;
     }
-  }, [id, conversations]);
+  };
 
   useEffect(() => {
-    const conversationId = searchParams.get('conversationId');
-    if (conversationId && allConversations.length > 0) {
-      const conv = allConversations.find(c => c._id === conversationId || c.id === conversationId);
+    if (!id || selectedConv?._id === id) return;
+    // Busca en TODAS las páginas cargadas (no en la lista filtrada).
+    const loaded = allConversations.find(c => c._id === id || c.id === id);
+    if (loaded) {
+      setSelectedConv(loaded);
+      setShowMobileChat(true);
+      return;
+    }
+    if (conversationsQuery.isLoading || deepLinkFetchedRef.current.has(id)) return;
+    let cancelled = false;
+    deepLinkFetchedRef.current.add(id);
+    void (async () => {
+      const conv = await fetchConversationById(id);
+      if (cancelled) return;
+      if (conv === undefined) {
+        deepLinkFetchedRef.current.delete(id);
+        return;
+      }
       if (conv) {
         setSelectedConv(conv);
         setShowMobileChat(true);
-        searchParams.delete('conversationId');
-        navigate('/conversations', { replace: true });
       } else {
         addNotification({
           type: 'error',
           title: 'Conversación no encontrada',
           message: 'No se encontró un chat activo para este cliente.'
         });
-        searchParams.delete('conversationId');
-        navigate('/conversations', { replace: true });
       }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, allConversations, conversationsQuery.isLoading, selectedConv?._id]);
+
+  useEffect(() => {
+    const conversationId = searchParams.get('conversationId');
+    if (!conversationId) return;
+    const conv = allConversations.find(c => c._id === conversationId || c.id === conversationId);
+    const cleanParam = () => {
+      searchParams.delete('conversationId');
+      navigate('/conversations', { replace: true });
+    };
+    if (conv) {
+      setSelectedConv(conv);
+      setShowMobileChat(true);
+      cleanParam();
+      return;
     }
-  }, [searchParams, allConversations, navigate, addNotification]);
-
-  const loadWhatsAppConnections = async () => {
-    try {
-      const [mwRes, platRes] = await Promise.allSettled([
-        api.get('/multi-whatsapp/connections'),
-        api.get('/platform/connections')
-      ]);
-
-      const list: any[] = [];
-
-      if (mwRes.status === 'fulfilled' && Array.isArray(mwRes.value.data)) {
-        mwRes.value.data.forEach((c: any) => {
-          list.push({
-            id: c.id,
-            displayName: c.displayName || c.display_name || 'WhatsApp Web',
-            phoneNumber: c.phoneNumber || c.phone_number || '',
-            status: c.status || 'connected',
-            type: 'baileys'
-          });
-        });
-      }
-
-      if (platRes.status === 'fulfilled' && Array.isArray(platRes.value.data)) {
-        const cloudWa = platRes.value.data.filter((c: any) => c.platform_type === 'whatsapp');
-        cloudWa.forEach((c: any) => {
-          list.push({
-            id: c.id,
-            displayName: c.display_name || 'WhatsApp Cloud API',
-            phoneNumber: c.platform_account_id || c.config?.phoneNumber || '',
-            status: c.status || 'connected',
-            type: 'cloud'
-          });
-        });
-      }
-
-      setWhatsappConnections(list);
-      setSelectedConnectionId(prev => {
-        if (prev && list.some(c => c.id === prev)) return prev;
-        const active = list.find(c => c.status === 'connected' || c.status === 'active');
-        return active ? active.id : (list[0]?.id || '');
-      });
-    } catch (e) {
-      console.warn('Error loading WhatsApp connections', e);
-    }
-  };
-
-  useEffect(() => {
-    loadWhatsAppConnections();
-  }, []);
-
-  // Cargar los agentes reales del equipo para la asignación de conversaciones
-  useEffect(() => {
-    getTeamUsers()
-      .then(agents => setSystemAgents(Array.isArray(agents) ? agents : []))
-      .catch(err => console.error('Error fetching team agents:', err));
-  }, []);
-
-  const lastMessagesHash = useRef<string>('');
-
-  useEffect(() => {
-    if (!selectedConv) return;
+    if (conversationsQuery.isLoading || deepLinkFetchedRef.current.has(conversationId)) return;
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let delay = 6000;
-    const BASE = 6000;
-    const MAX = 40000;
-
-    const loadMessages = async () => {
+    deepLinkFetchedRef.current.add(conversationId);
+    void (async () => {
+      const fetched = await fetchConversationById(conversationId);
       if (cancelled) return;
-      let ok = true;
-      if (!document.hidden) {
-        try {
-          const data = await getConversationMessages(selectedConv._id);
-          const newHash = JSON.stringify(data.map((m: any) => ({ id: m._id, s: m.status })));
-          if (newHash !== lastMessagesHash.current) {
-            lastMessagesHash.current = newHash;
-            setMessages(data);
-          }
-        } catch {
-          ok = false;
-        }
+      if (fetched === undefined) {
+        deepLinkFetchedRef.current.delete(conversationId);
+        return;
       }
-      if (cancelled) return;
-      delay = ok ? BASE : Math.min(MAX, delay * 2);
-      timer = setTimeout(loadMessages, delay);
-    };
-
-    loadMessages();
-
-    const onVisibility = () => {
-      if (!document.hidden) {
-        if (timer) clearTimeout(timer);
-        delay = BASE;
-        loadMessages();
+      if (fetched) {
+        setSelectedConv(fetched);
+        setShowMobileChat(true);
+      } else {
+        addNotification({
+          type: 'error',
+          title: 'Conversación no encontrada',
+          message: 'No se encontró un chat activo para este cliente.'
+        });
       }
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [selectedConv]);
-
-  const fetchCatalogs = async () => {
-    if (catalogs.length > 0) return;
-    try {
-      setLoadingCatalogs(true);
-      const data = await getCatalogs();
-      setCatalogs(data);
-    } catch (error) {
-      console.error('Failed to load catalogs', error);
-    } finally {
-      setLoadingCatalogs(false);
-    }
-  };
+      cleanParam();
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, allConversations, conversationsQuery.isLoading, navigate, addNotification]);
 
   const toggleCatalog = () => {
-    if (!isCatalogOpen) {
-      fetchCatalogs();
-    }
     setIsCatalogOpen(!isCatalogOpen);
   };
 
@@ -942,20 +1025,17 @@ export const Conversations = () => {
       type: item.media_url ? 'image' : 'text',
       status: 'sending'
     };
-    setMessages(prev => [...prev, optimistic]);
 
     try {
-      const response = await api.post(`/conversations/${selectedConv._id}/send`, {
-        text: productText,
-        mediaUrl: item.media_url,
-        mediaType: 'image',
-        whatsapp_connection_id: selectedConnectionId || undefined,
-      });
-      setMessages(prev => prev.map(m => m._id === optimistic._id ? response.data : m));
-    } catch (err: any) {
-      setMessages(prev => prev.filter(m => m._id !== optimistic._id));
-      const errMsg = err.response?.data?.error || 'Error al enviar el producto. Verifica la conexión.';
-      addNotification({ type: 'error', title: 'Error', message: errMsg });
+      await sendChatMessage(
+        {
+          text: productText,
+          mediaUrl: item.media_url,
+          mediaType: 'image',
+        },
+        optimistic,
+        { errorMessage: 'Error al enviar el producto. Verifica la conexión.' }
+      );
     } finally {
       setSending(false);
     }
@@ -1003,28 +1083,26 @@ export const Conversations = () => {
           type: 'audio',
           status: 'sending'
         };
-        setMessages(prev => [...prev, optimistic]);
+        const tracked = addPendingChatMessage(optimistic);
 
         // Leer el audio como base64 (data URL) y enviarlo por JSON, igual que
         // fotos/documentos. El backend lo sube a Graph API y lo envía por id.
         const reader = new FileReader();
         reader.onloadend = async () => {
           const dataUrl = reader.result as string;
-          try {
-            const response = await api.post(`/conversations/${selectedConv._id}/send`, {
+          if (!tracked) return;
+          await sendPendingChatMessage(
+            tracked,
+            {
               mediaUrl: dataUrl,
               mediaType: 'audio',
               caption: '',
-              whatsapp_connection_id: selectedConnectionId || undefined,
-            });
-            setMessages(prev => prev.map(m => m._id === optimistic._id ? response.data : m));
-          } catch {
-            setMessages(prev => prev.filter(m => m._id !== optimistic._id));
-            addNotification({ type: 'error', title: 'Error', message: 'Error al enviar el audio.' });
-          }
+            },
+            { errorMessage: 'Error al enviar el audio.' }
+          );
         };
         reader.onerror = () => {
-          setMessages(prev => prev.filter(m => m._id !== optimistic._id));
+          if (tracked) clearPendingChatMessage(tracked.tmpId);
           addNotification({ type: 'error', title: 'Error', message: 'No se pudo leer el audio.' });
         };
         reader.readAsDataURL(audioBlob);
@@ -1284,25 +1362,20 @@ export const Conversations = () => {
       type: 'sticker',
       status: 'sending',
     };
-    setMessages(prev => [...prev, optimistic]);
 
-    try {
-      const response = await api.post(`/conversations/${selectedConv._id}/send`, {
+    await sendChatMessage(
+      {
         mediaUrl: sticker.url,
         mediaType: 'sticker',
         filename: `${sticker.name || 'sticker'}.webp`,
         caption: '',
-        whatsapp_connection_id: selectedConnectionId || undefined,
-      });
-      setMessages(prev => prev.map(m => (m._id === optimistic._id ? response.data : m)));
-    } catch (err: any) {
-      setMessages(prev => prev.filter(m => m._id !== optimistic._id));
-      addNotification({
-        type: 'error',
-        title: 'No se pudo enviar el sticker',
-        message: err.response?.data?.error || 'Verifica la conexión de WhatsApp.',
-      });
-    }
+      },
+      optimistic,
+      {
+        errorTitle: 'No se pudo enviar el sticker',
+        errorMessage: 'Verifica la conexión de WhatsApp.',
+      }
+    );
   };
 
   const MessageStatus = ({ status, tone = 'light' }: { status?: string; tone?: 'light' | 'dark' }) => {
@@ -1323,6 +1396,28 @@ export const Conversations = () => {
       return <CheckCheck className={`w-4 h-4 ${muted}`} />;
     }
     return <Check className={`w-3.5 h-3.5 ${muted}`} />;
+  };
+
+  // Estado de mensaje con acción de reintento para temporales fallidos (tmp-*).
+  const MessageStatusWithRetry = ({ message, tone = 'light' }: { message: any; tone?: 'light' | 'dark' }) => {
+    const isFailedPending = message?.status === 'failed'
+      && typeof message?._id === 'string'
+      && message._id.startsWith('tmp-');
+    return (
+      <span className="inline-flex items-center gap-1">
+        <MessageStatus status={message?.status} tone={tone} />
+        {isFailedPending && (
+          <button
+            type="button"
+            onClick={() => retryPendingMessage(message._id)}
+            title="No se pudo enviar. Toca para reintentar"
+            className={`p-0.5 rounded-full transition-colors ${tone === 'dark' ? 'text-red-200 hover:text-white hover:bg-white/15' : 'text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10'}`}
+          >
+            <RotateCcw className="w-3 h-3" />
+          </button>
+        )}
+      </span>
+    );
   };
 
   const handleAttachFile = () => {
@@ -1347,7 +1442,7 @@ export const Conversations = () => {
       type: mediaType,
       status: 'sending'
     };
-    setMessages(prev => [...prev, optimistic]);
+    const tracked = addPendingChatMessage(optimistic);
 
     try {
       // Leer el archivo como base64 (data URL) y enviarlo por JSON.
@@ -1356,23 +1451,20 @@ export const Conversations = () => {
       const reader = new FileReader();
       reader.onloadend = async () => {
         const dataUrl = reader.result as string;
-        try {
-          const response = await api.post(`/conversations/${selectedConv._id}/send`, {
+        if (!tracked) return;
+        await sendPendingChatMessage(
+          tracked,
+          {
             mediaUrl: dataUrl,
             mediaType,
             caption: '',
             filename: file.name || `archivo-${Date.now()}`,
-            whatsapp_connection_id: selectedConnectionId || undefined,
-          });
-          setMessages(prev => prev.map(m => m._id === optimistic._id ? response.data : m));
-        } catch (err: any) {
-          setMessages(prev => prev.filter(m => m._id !== optimistic._id));
-          const errMsg = err.response?.data?.error || 'Error al enviar el archivo. Verifica la conexión.';
-          addNotification({ type: 'error', title: 'Error', message: errMsg });
-        }
+          },
+          { errorMessage: 'Error al enviar el archivo. Verifica la conexión.' }
+        );
       };
       reader.onerror = () => {
-        setMessages(prev => prev.filter(m => m._id !== optimistic._id));
+        if (tracked) clearPendingChatMessage(tracked.tmpId);
         addNotification({ type: 'error', title: 'Error', message: 'No se pudo leer el archivo.' });
       };
       reader.readAsDataURL(file);
@@ -1383,7 +1475,7 @@ export const Conversations = () => {
   };
 
   const updateConversationMetaLocal = (convId: string, patch: { tags?: string[]; isPotential?: boolean }) => {
-    setAllConversations(prev => prev.map((c: any) => c._id === convId ? { ...c, ...patch } : c));
+    updateConversationCache(convId, (c: any) => ({ ...c, ...patch }));
     setSelectedConv((prev: any) => prev && prev._id === convId ? { ...prev, ...patch } : prev);
   };
 
@@ -1850,17 +1942,9 @@ export const Conversations = () => {
       type: 'text',
       status: 'sending',
     };
-    setMessages((prev) => [...prev, optimistic]);
 
     try {
-      const response = await api.post(`/conversations/${selectedConv._id}/send`, {
-        text: replyText,
-        whatsapp_connection_id: selectedConnectionId || undefined,
-      });
-      setMessages((prev) => prev.map((m) => (m._id === optimistic._id ? response.data : m)));
-    } catch (err: any) {
-      setMessages((prev) => prev.filter((m) => m._id !== optimistic._id));
-      addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || 'No se pudo enviar la respuesta.' });
+      await sendChatMessage({ text: replyText }, optimistic, { errorMessage: 'No se pudo enviar la respuesta.' });
     } finally {
       setSending(false);
     }
@@ -1903,15 +1987,9 @@ export const Conversations = () => {
       type: 'text',
       status: 'sending'
     };
-    setMessages(prev => [...prev, optimistic]);
 
     try {
-      const response = await api.post(`/conversations/${selectedConv._id}/send`, { text, whatsapp_connection_id: selectedConnectionId || undefined });
-      setMessages(prev => prev.map(m => m._id === optimistic._id ? response.data : m));
-    } catch (err: any) {
-      setMessages(prev => prev.filter(m => m._id !== optimistic._id));
-      const errMsg = err.response?.data?.error || 'Error al enviar el mensaje. Verifica la conexión.';
-      addNotification({ type: 'error', title: 'Error', message: errMsg });
+      await sendChatMessage({ text }, optimistic);
     } finally {
       setSending(false);
     }
@@ -1969,35 +2047,30 @@ export const Conversations = () => {
       type: 'location',
       status: 'sending',
     };
-    setMessages(prev => [...prev, optimistic]);
 
     try {
-      const response = await api.post(`/conversations/${selectedConv._id}/send`, {
-        location: locationPayload,
-        whatsapp_connection_id: selectedConnectionId || undefined,
-      });
-      setMessages(prev => prev.map(m => m._id === optimistic._id ? response.data : m));
-      setLocationLat('');
-      setLocationLng('');
-      setLocationName('');
-      setLocationAddress('');
-    } catch (err: any) {
-      setMessages(prev => prev.filter(m => m._id !== optimistic._id));
-      const errMsg = err.response?.data?.error || 'Error al enviar la ubicación. Verifica la conexión.';
-      addNotification({ type: 'error', title: 'Error', message: errMsg });
+      const sent = await sendChatMessage(
+        { location: locationPayload },
+        optimistic,
+        { errorMessage: 'Error al enviar la ubicación. Verifica la conexión.' }
+      );
+      if (sent) {
+        setLocationLat('');
+        setLocationLng('');
+        setLocationName('');
+        setLocationAddress('');
+      }
     } finally {
       setSending(false);
     }
   };
 
-  const handleDeleteConversation = async (e: React.MouseEvent, conversationId: string, contactId?: string) => {
+  const handleDeleteConversation = async (e: React.MouseEvent, conversationId: string, _contactId?: string) => {
     e.stopPropagation();
     try {
+      // Solo se elimina la conversación; el contacto/cliente se conserva.
       await deleteConversation(conversationId);
-      if (contactId) {
-        await deleteUser(contactId);
-      }
-      setAllConversations(prev => prev.filter(c => c._id !== conversationId));
+      removeConversationCache(conversationId);
       if (selectedConv?._id === conversationId) setSelectedConv(null);
       addNotification({ type: 'success', title: 'Conversación eliminada', message: 'La conversación ha sido eliminada exitosamente.' });
     } catch (err) {
@@ -2009,11 +2082,9 @@ export const Conversations = () => {
   const handleConfirmDeleteConv = async () => {
     if (!confirmDeleteConv) return;
     try {
+      // Solo se elimina la conversación; el contacto/cliente se conserva.
       await deleteConversation(confirmDeleteConv.id);
-      if (confirmDeleteConv.contactId) {
-        await deleteUser(confirmDeleteConv.contactId);
-      }
-      setAllConversations(prev => prev.filter(c => c._id !== confirmDeleteConv.id));
+      removeConversationCache(confirmDeleteConv.id);
       if (selectedConv?._id === confirmDeleteConv.id) setSelectedConv(null);
       addNotification({ type: 'success', title: 'Conversación eliminada', message: 'La conversación ha sido eliminada exitosamente.' });
     } catch (err) {
@@ -2072,11 +2143,11 @@ export const Conversations = () => {
       }
       addNotification({ type: 'success', title: 'Bot reactivado', message: 'El bot volverá a responder a este contacto.' });
       // Actualizar de inmediato el listado y el header (el bot queda "atendiendo" → amarillo)
-      setAllConversations(prev => prev.map(c =>
-        c._id === selectedConv._id
-          ? { ...c, botState: 'main_menu', contactId: { ...(c.contactId || {}), bot_state: null, botState: null } }
-          : c
-      ));
+      updateConversationCache(selectedConv._id, (c: any) => ({
+        ...c,
+        botState: 'main_menu',
+        contactId: { ...(c.contactId || {}), bot_state: null, botState: null },
+      }));
       setSelectedConv({ ...selectedConv, botState: 'main_menu', bot_state: null, contactId: { ...(selectedConv.contactId || {}), bot_state: null, botState: null } });
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo reactivar el bot.' });
@@ -2099,9 +2170,7 @@ export const Conversations = () => {
         ? { id: agentId, name: getAgentName(selectedAgent) }
         : null;
       // Actualizar de inmediato el listado y el header
-      setAllConversations(prev => prev.map(c =>
-        c._id === selectedConv._id ? { ...c, assignedTo: agentId, assignedAgent } : c
-      ));
+      updateConversationCache(selectedConv._id, (c: any) => ({ ...c, assignedTo: agentId, assignedAgent }));
       setSelectedConv((prev: any) => prev ? { ...prev, assignedTo: agentId, assignedAgent } : prev);
       addNotification({ type: 'success', title: 'Conversación asignada', message: `Asignada a ${getAgentName(selectedAgent)}.` });
     } catch (err) {
@@ -2117,9 +2186,7 @@ export const Conversations = () => {
     setAssignLoading(true);
     try {
       await api.post('/assignment/unassign', { conversationId: selectedConv._id });
-      setAllConversations(prev => prev.map(c =>
-        c._id === selectedConv._id ? { ...c, assignedTo: null, assignedAgent: null } : c
-      ));
+      updateConversationCache(selectedConv._id, (c: any) => ({ ...c, assignedTo: null, assignedAgent: null }));
       setSelectedConv((prev: any) => prev ? { ...prev, assignedTo: null, assignedAgent: null } : prev);
       addNotification({ type: 'success', title: 'Conversación sin asignar', message: 'Ningún agente asignado.' });
     } catch (err) {
@@ -2468,7 +2535,6 @@ export const Conversations = () => {
                 key={conv._id}
                 onClick={() => {
                   if (selectedConv?._id !== conv._id) {
-                    setMessages([]);
                     setMessageText('');
                     setShowMobileChat(true);
                     navigate(`/conversations/${conv._id}`);
@@ -2572,6 +2638,7 @@ export const Conversations = () => {
                         </Tooltip>
                       )}
 
+                      {canAssignConversations && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -2581,6 +2648,7 @@ export const Conversations = () => {
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2726,10 +2794,14 @@ export const Conversations = () => {
                         <button onClick={() => { setIsMenuOpen(false); setIsChatThemeOpen(true); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
                           <Palette className="w-4 h-4 text-gray-400" /> Fondo del chat
                         </button>
+                        {canAssignConversations && (
                         <div className="border-t border-gray-100 dark:border-white/5" />
+                        )}
+                        {canAssignConversations && (
                         <button onClick={() => { setIsMenuOpen(false); setConfirmDeleteConv({ id: selectedConv._id, contactId: selectedConv.contactId?._id }); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors">
                           <Trash2 className="w-4 h-4" /> Eliminar
                         </button>
+                        )}
                       </div>
                     </>
                   )}
@@ -2835,6 +2907,7 @@ export const Conversations = () => {
                     <div className="flex items-center gap-1.5">
                       <BotStatusIndicator conv={selectedConv} sizeClass="w-4 h-4" />
                       <span className="text-[9px] font-bold uppercase tracking-widest text-gray-400">Atendido:</span>
+                      {canAssignConversations && (
                       <div className="relative">
                         <button
                           onClick={() => setIsAssignOpen(!isAssignOpen)}
@@ -2884,6 +2957,7 @@ export const Conversations = () => {
                           </>
                         )}
                       </div>
+                      )}
                     </div>
 
                     <div className="w-px h-6 bg-gray-200 dark:bg-white/10 mx-1"></div>
@@ -2967,10 +3041,14 @@ export const Conversations = () => {
                               <button onClick={() => { setIsChatMenuOpen(false); setIsChatThemeOpen(true); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
                                 <Palette className="w-4 h-4 text-gray-400" /> Fondo del chat
                               </button>
-                              <div className="border-t border-gray-100 dark:border-white/5" />
+                              {canAssignConversations && (
+                                <div className="border-t border-gray-100 dark:border-white/5" />
+                              )}
+                              {canAssignConversations && (
                               <button onClick={(e) => { setIsChatMenuOpen(false); handleDeleteConversation(e as any, selectedConv._id, selectedConv.contactId?._id); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors">
                                 <Trash2 className="w-4 h-4" /> Eliminar
                               </button>
+                              )}
                             </div>
                           </>
                         )}
@@ -3083,7 +3161,7 @@ export const Conversations = () => {
                                 />
                                 <div className="absolute bottom-1 right-1 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/55 backdrop-blur-md text-white text-[9px] font-black uppercase tracking-widest shadow-md pointer-events-none">
                                   <span>{formatTime(m.createdAt)}</span>
-                                  {isMe && <MessageStatus status={m.status} tone="dark" />}
+                                  {isMe && <MessageStatusWithRetry message={m} tone="dark" />}
                                 </div>
                                 {!isMe && (
                                   <button
@@ -3117,7 +3195,7 @@ export const Conversations = () => {
                                 {isImageOnly && (
                                   <div className="absolute bottom-2 right-2 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-white text-[9px] font-black uppercase tracking-widest shadow-md">
                                     <span>{formatTime(m.createdAt)}</span>
-                                    {isMe && <MessageStatus status={m.status} tone="dark" />}
+                                    {isMe && <MessageStatusWithRetry message={m} tone="dark" />}
                                   </div>
                                 )}
                               </div>
@@ -3188,7 +3266,7 @@ export const Conversations = () => {
                             <span className="text-[9px] font-black uppercase tracking-widest">
                               {formatTime(m.createdAt)}
                             </span>
-                            {isMe && <MessageStatus status={m.status} />}
+                            {isMe && <MessageStatusWithRetry message={m} />}
                           </div>
                         )}
                       </div>

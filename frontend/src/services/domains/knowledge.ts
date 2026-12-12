@@ -61,7 +61,12 @@ export const deleteDocument = async (_baseId: string, docId: string) => {
   }
 };
 
-export const ragQuery = async (data: { knowledgeBaseId: string; query: string }) => {
+export const ragQuery = async (data: {
+  knowledgeBaseId: string;
+  query: string;
+  topK?: number;
+  minSimilarity?: number;
+}) => {
   try {
     const response = await api.post('/knowledge/rag', data);
     return response.data;

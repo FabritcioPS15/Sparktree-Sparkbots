@@ -1,4 +1,4 @@
-import { getRolePermissions, hasPermission, normalizeRole } from '../catalog';
+import { hasPermission, normalizeRole } from '../catalog';
 
 describe('access catalog', () => {
   it('normalizes legacy roles without granting extra privileges', () => {
@@ -17,6 +17,20 @@ describe('access catalog', () => {
   it('restricts agents to assigned-support capabilities', () => {
     expect(hasPermission('agent', 'leads.read')).toBe(false);
     expect(hasPermission('agent', 'conversations.respond')).toBe(true);
-    expect(getRolePermissions('admin')).toContain('platform.manage');
+    expect(hasPermission('agent', 'integrations.manage')).toBe(false);
+    expect(hasPermission('agent', 'catalogs.read')).toBe(true);
+  });
+
+  it('reserves platform.manage for super_admin only', () => {
+    expect(hasPermission('super_admin', 'platform.manage')).toBe(true);
+    expect(hasPermission('admin', 'platform.manage')).toBe(false);
+    expect(hasPermission('empresa', 'platform.manage')).toBe(false);
+    expect(hasPermission('owner', 'platform.manage')).toBe(false);
+    expect(hasPermission('staff', 'platform.manage')).toBe(false);
+    expect(hasPermission('agent', 'platform.manage')).toBe(false);
+    // admin conserva la administración de su organización
+    expect(hasPermission('admin', 'billing.manage')).toBe(true);
+    expect(hasPermission('admin', 'team.manage')).toBe(true);
+    expect(hasPermission('admin', 'campaigns.manage')).toBe(true);
   });
 });

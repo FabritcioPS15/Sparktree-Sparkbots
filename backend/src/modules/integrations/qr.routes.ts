@@ -104,9 +104,9 @@ router.post('/init', tenantMiddleware, async (req: TenantRequest, res: Response)
           .single();
         
         if (!orgUser) return res.status(400).json({ error: 'UserId required and no default user found' });
-        connection = await multiWhatsAppService.createConnection(orgUser.id, 'Principal');
+        connection = await multiWhatsAppService.createConnection(orgUser.id, 'Principal', orgId);
       } else {
-        connection = await multiWhatsAppService.createConnection(userId, 'Principal');
+        connection = await multiWhatsAppService.createConnection(userId, 'Principal', orgId);
       }
     }
 
@@ -131,23 +131,10 @@ router.post('/logout', tenantMiddleware, async (req: TenantRequest, res: Respons
     if (!orgId) return res.status(400).json({ error: 'Organization ID required. Add X-Organization-ID header.' });
 
     const connection = await getOrgConnection(orgId);
-    
-    if (connection && connection.userId) {
-      await multiWhatsAppService.deleteConnection(connection.id, connection.userId);
+
+    if (connection) {
+      await multiWhatsAppService.deleteConnection(connection.id, orgId);
       res.json({ message: 'Logged out and connection deleted', status: 'disconnected' });
-    } else if (connection) {
-      // If we don't have userId in memory but have a connection ID
-      const { data: dbConn } = await supabase
-        .from('whatsapp_connections')
-        .select('user_id')
-        .eq('id', connection.id)
-        .single();
-      
-      if (dbConn) {
-        await multiWhatsAppService.deleteConnection(connection.id, dbConn.user_id);
-        return res.json({ message: 'Logged out and connection deleted', status: 'disconnected' });
-      }
-      res.status(400).json({ error: 'Could not find user associated with connection' });
     } else {
       res.json({ message: 'No connection to logout', status: 'disconnected' });
     }

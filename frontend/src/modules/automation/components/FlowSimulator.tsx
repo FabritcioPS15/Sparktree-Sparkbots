@@ -10,7 +10,7 @@ import { ragQuery } from '../../../services/api';
 interface FlowSimulatorProps {
   nodes: any[];
   edges: any[];
-  matchingStrategy?: 'strict' | 'flexible';
+  matchingStrategy?: 'strict' | 'flexible' | 'always';
   onClose: () => void;
 }
 
@@ -429,14 +429,15 @@ export const FlowSimulator: React.FC<FlowSimulatorProps> = ({ nodes, edges, matc
     const textLower = text.toLowerCase().trim();
     const triggerNode = nodes.find((n: any) =>
       n.type === 'trigger' &&
-      n.data?.keywords?.some((k: string) => {
-        const kLower = k.toLowerCase();
-        if (matchingStrategy === 'strict') {
-          return textLower === kLower;
-        }
-        // flexible: keyword anywhere in the message
-        return textLower.includes(kLower);
-      })
+      (matchingStrategy === 'always' ||
+        n.data?.keywords?.some((k: string) => {
+          const kLower = k.toLowerCase();
+          if (matchingStrategy === 'strict') {
+            return textLower === kLower;
+          }
+          // flexible: keyword anywhere in the message
+          return textLower.includes(kLower);
+        }))
     );
 
     if (triggerNode) {
@@ -565,11 +566,13 @@ export const FlowSimulator: React.FC<FlowSimulatorProps> = ({ nodes, edges, matc
         {/* Right controls */}
         <div className="flex items-center gap-1" onMouseDown={e => e.stopPropagation()}>
           {/* Mode badge */}
-          <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase border ${matchingStrategy === 'strict'
+          <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase border ${matchingStrategy === 'always'
+              ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400'
+              : matchingStrategy === 'strict'
               ? 'bg-primary-500/20 border-primary-500/30 text-primary-400'
               : 'bg-amber-500/20 border-amber-500/30 text-amber-400'
             }`}>
-            {matchingStrategy === 'strict' ? 'estricto' : 'inteligente'}
+            {matchingStrategy === 'always' ? 'siempre' : matchingStrategy === 'strict' ? 'estricto' : 'inteligente'}
           </span>
         </div>
       </div>
@@ -640,9 +643,11 @@ export const FlowSimulator: React.FC<FlowSimulatorProps> = ({ nodes, edges, matc
                 } flex items-center gap-1.5`}>
                 {waitingForCaptureNodeId || waitingForHandoffNodeId
                   ? <><span className="w-1.5 h-1.5 bg-amber-400 rounded-full animate-pulse" /> Esperando respuesta...</>
-                  : matchingStrategy === 'strict'
-                    ? '⚡ Modo estricto: escribe la palabra clave exacta'
-                    : '🧠 Modo inteligente: la clave puede estar en la oración'}
+                  : matchingStrategy === 'always'
+                    ? '♾️ Modo siempre activo: cualquier mensaje inicia el flujo'
+                    : matchingStrategy === 'strict'
+                      ? '⚡ Modo estricto: escribe la palabra clave exacta'
+                      : '🧠 Modo inteligente: la clave puede estar en la oración'}
               </p>
             </div>
           )}

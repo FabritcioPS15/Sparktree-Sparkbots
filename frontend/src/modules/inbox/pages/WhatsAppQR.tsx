@@ -3,6 +3,7 @@ import { QrCode, RefreshCw, LogOut, CheckCircle, Smartphone, ScanLine } from 'lu
 import { getQRStatus, initializeQR, logoutQR } from '../../../services/api';
 import { useConnections } from '../../../contexts/ConnectionsContext';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageBody } from '../../../components/layout/PageBody';
@@ -19,13 +20,18 @@ export const WhatsAppQR = () => {
 
   const { connections, addConnection, removeConnection } = useConnections();
   const { addNotification } = useNotifications();
+  const { can } = usePermissions();
+  const canManageIntegrations = can('integrations.manage');
 
   const hasNotifiedConnect = useRef(false);
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const fetchStatusRef = useRef<() => Promise<any>>(async () => null);
 
   const fetchStatus = async () => {
     try {
       const res = await getQRStatus();
-      const wasConnected = data.status === 'connected';
+      const wasConnected = dataRef.current.status === 'connected';
       setData(res);
       setLoading(false);
       hasLoadedOnce.current = true;
@@ -46,14 +52,27 @@ export const WhatsAppQR = () => {
       return null;
     }
   };
+  fetchStatusRef.current = fetchStatus;
 
   useEffect(() => {
     fetchStatus();
   }, []);
 
+  // Polling adaptativo: cada 5 s mientras la sesión está pendiente y cada 30 s
+  // una vez conectada (solo para detectar caídas). Se omite con la pestaña oculta.
   useEffect(() => {
-    const interval = setInterval(fetchStatus, 5000);
-    return () => clearInterval(interval);
+    let timer: ReturnType<typeof setTimeout>;
+    let cancelled = false;
+    const tick = async () => {
+      if (!document.hidden) await fetchStatusRef.current();
+      if (cancelled) return;
+      timer = setTimeout(tick, dataRef.current.status === 'connected' ? 30000 : 5000);
+    };
+    timer = setTimeout(tick, 5000);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -63,7 +82,7 @@ export const WhatsAppQR = () => {
   }, [data.status, data.qr, loading, actionLoading]);
 
   const handleInit = async () => {
-    if (actionLoading) return;
+    if (actionLoading || !canManageIntegrations) return;
     setActionLoading(true);
     try {
       await initializeQR();
@@ -147,11 +166,13 @@ export const WhatsAppQR = () => {
                 <p className="text-xs text-slate-500 font-medium max-w-sm">
                   Esta línea será la encargada de enviar todas las respuestas automáticas.
                 </p>
-                <button onClick={handleInit} disabled={actionLoading}
-                  className="flex items-center justify-center gap-2 h-11 px-8 bg-gradient-to-r from-accent-500 to-accent-600 hover:from-accent-600 hover:to-accent-700 text-black rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl transition-all duration-200 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50">
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Regenerar Código
-                </button>
+                {canManageIntegrations && (
+                  <button onClick={handleInit} disabled={actionLoading}
+                    className="flex items-center justify-center gap-2 h-11 px-8 bg-gradient-to-r from-accent-500 to-accent-600 hover:from-accent-600 hover:to-accent-700 text-black rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl transition-all duration-200 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50">
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Regenerar Código
+                  </button>
+                )}
               </div>
             ) : (
               <div className="flex flex-col items-center gap-4 text-center">
@@ -174,10 +195,12 @@ export const WhatsAppQR = () => {
                 <p className="text-xs text-slate-500 font-medium max-w-xs">
                   Todos los clientes registrados serán atendidos automáticamente bajo este número.
                 </p>
-                <button onClick={() => setConfirmLogout(true)} disabled={actionLoading}
-                  className="flex items-center gap-2 text-[10px] font-black text-red-400 uppercase tracking-widest hover:bg-red-500/10 h-10 px-5 rounded-xl transition-all disabled:opacity-50">
-                  <LogOut className="w-3.5 h-3.5" /> Cerrar Sesión Activa
-                </button>
+                {canManageIntegrations && (
+                  <button onClick={() => setConfirmLogout(true)} disabled={actionLoading}
+                    className="flex items-center gap-2 text-[10px] font-black text-red-400 uppercase tracking-widest hover:bg-red-500/10 h-10 px-5 rounded-xl transition-all disabled:opacity-50">
+                    <LogOut className="w-3.5 h-3.5" /> Cerrar Sesión Activa
+                  </button>
+                )}
               </div>
             )}
           </FormCard>

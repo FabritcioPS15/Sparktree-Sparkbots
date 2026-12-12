@@ -36,11 +36,8 @@ interface NavItem {
   id: SectionId;
   label: string;
   icon: ComponentType<{ className?: string }>;
-  roles?: string[];
   permission?: string;
 }
-
-const WORKSPACE_ROLES = ['super_admin', 'admin', 'empresa'];
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
@@ -50,11 +47,11 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Espacio de trabajo',
     items: [
-      { id: 'workspace', label: 'Configuración del espacio', icon: Building2, roles: WORKSPACE_ROLES },
-      { id: 'chat', label: 'Configuración de chat', icon: MessageSquare, roles: WORKSPACE_ROLES },
-      { id: 'email', label: 'Configuración de correo', icon: Mail, roles: WORKSPACE_ROLES },
-      { id: 'business-hours', label: 'Horarios de atención', icon: Clock, roles: WORKSPACE_ROLES },
-      { id: 'billing', label: 'Facturación', icon: CreditCard, roles: WORKSPACE_ROLES },
+      { id: 'workspace', label: 'Configuración del espacio', icon: Building2, permission: 'settings.manage' },
+      { id: 'chat', label: 'Configuración de chat', icon: MessageSquare, permission: 'conversations.respond' },
+      { id: 'email', label: 'Configuración de correo', icon: Mail, permission: 'settings.manage' },
+      { id: 'business-hours', label: 'Horarios de atención', icon: Clock, permission: 'automations.read' },
+      { id: 'billing', label: 'Facturación', icon: CreditCard, permission: 'billing.read' },
       { id: 'users', label: 'Gestión de usuarios', icon: Users, permission: 'team.read' },
     ],
   },
@@ -62,26 +59,26 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'Seguridad',
     items: [
       { id: 'security-profile', label: 'Seguridad del perfil', icon: ShieldCheck },
-      { id: 'security-workspace', label: 'Seguridad del espacio', icon: Shield, roles: WORKSPACE_ROLES },
+      { id: 'security-workspace', label: 'Seguridad del espacio', icon: Shield, permission: 'settings.manage' },
     ],
   },
   {
     label: 'IA',
     items: [
-      { id: 'ai', label: 'Configuraciones de IA', icon: Brain, roles: WORKSPACE_ROLES },
-      { id: 'knowledge', label: 'Fuentes de conocimiento', icon: BookOpen, roles: WORKSPACE_ROLES },
+      { id: 'ai', label: 'Configuraciones de IA', icon: Brain, permission: 'ai.use' },
+      { id: 'knowledge', label: 'Fuentes de conocimiento', icon: BookOpen, permission: 'knowledge.read' },
     ],
   },
   {
     label: 'Integraciones y canales',
-    items: [{ id: 'integrations', label: 'Centro de integraciones', icon: PlugZap, roles: WORKSPACE_ROLES }],
+    items: [{ id: 'integrations', label: 'Centro de integraciones', icon: PlugZap, permission: 'integrations.read' }],
   },
   {
     label: 'Administración',
     items: [
-      { id: 'organizations', label: 'Organizaciones', icon: ShieldAlert, roles: WORKSPACE_ROLES },
-      { id: 'roles-permissions', label: 'Roles y Permisos', icon: Lock, roles: WORKSPACE_ROLES },
-      { id: 'audit-logs', label: 'Auditoría', icon: History, roles: WORKSPACE_ROLES },
+      { id: 'organizations', label: 'Organizaciones', icon: ShieldAlert, permission: 'platform.manage' },
+      { id: 'roles-permissions', label: 'Roles y Permisos', icon: Lock, permission: 'team.read' },
+      { id: 'audit-logs', label: 'Auditoría', icon: History, permission: 'settings.manage' },
     ],
   },
 ];
@@ -734,10 +731,8 @@ const IntegrationsSection = () => {
 export const Settings = () => {
   const { user, organizationId, permissions } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const role = user?.role || 'agent';
-  const canManageWorkspace = WORKSPACE_ROLES.includes(role);
   const navGroups = NAV_GROUPS
-    .map((group) => ({ ...group, items: group.items.filter((item) => (!item.roles || item.roles.includes(role)) || Boolean(item.permission && permissions.includes(item.permission))) }))
+    .map((group) => ({ ...group, items: group.items.filter((item) => !item.permission || permissions.includes(item.permission)) }))
     .filter((group) => group.items.length > 0);
   const requested = searchParams.get('tab') as SectionId | null;
   const active: SectionId = navGroups.some((g) => g.items.some((i) => i.id === requested)) ? requested! : 'profile';

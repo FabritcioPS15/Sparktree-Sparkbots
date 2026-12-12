@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Trash2,
   CheckCircle,
@@ -20,6 +21,9 @@ import { PageBody } from '../../../components/layout/PageBody';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { CountBadge } from '../../../components/ui/CountBadge';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { queryKeys } from '../../../services/queryKeys';
 
 interface CloudConnection {
   id: string;
@@ -35,10 +39,29 @@ interface CloudConnection {
   created_at: string;
 }
 
+const EMPTY_CONNECTIONS: CloudConnection[] = [];
+
 export const WhatsAppAPI = () => {
   const { addNotification } = useNotifications();
-  const [cloudConnections, setCloudConnections] = useState<CloudConnection[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { organizationId } = useAuth();
+  const { can } = usePermissions();
+  const canManageIntegrations = can('integrations.manage');
+  const queryClient = useQueryClient();
+  const cloudKey = queryKeys.channels.whatsappCloud(organizationId);
+
+  // Conexiones Cloud API (objeto crudo: se necesita config.waba_id, phoneNumberId, etc.)
+  const connectionsQuery = useQuery({
+    queryKey: cloudKey,
+    queryFn: async () => {
+      const response = await api.get('/platform/connections');
+      return (Array.isArray(response.data) ? response.data : [])
+        .filter((c: any) => c.platform_type === 'whatsapp');
+    },
+    enabled: !!organizationId,
+  });
+  const cloudConnections: CloudConnection[] = connectionsQuery.data ?? EMPTY_CONNECTIONS;
+  const loading = connectionsQuery.isLoading;
+
   const [cloudForm, setCloudForm] = useState({
     displayName: '',
     phoneNumberId: '',
@@ -47,7 +70,6 @@ export const WhatsAppAPI = () => {
     phoneNumber: '',
     wabaId: '',
   });
-  const [savingCloud, setSavingCloud] = useState(false);
   const [cloudSuccess, setCloudSuccess] = useState<string | null>(null);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
   const [eligibility, setEligibility] = useState<Record<string, any>>({});
@@ -57,31 +79,17 @@ export const WhatsAppAPI = () => {
 
   const WEBHOOK_URL = `${window.location.protocol}//${window.location.hostname.replace('5173', '3001')}/api/webhook`;
 
+  // MM API for WhatsApp: elegibilidad por conexión (best-effort, no bloquea)
   useEffect(() => {
-    loadCloudConnections();
-  }, []);
-
-  const loadCloudConnections = async () => {
-    try {
-      const response = await api.get('/platform/connections');
-      const filtered = (response.data || []).filter((c: any) => c.platform_type === 'whatsapp');
-      setCloudConnections(filtered);
-
-      // MM API for WhatsApp: obtener estado de elegibilidad de cada conexión (best-effort)
-      filtered.forEach(async (c: any) => {
-        try {
-          const el = await getMarketingMessagesEligibility(c.id);
-          setEligibility(prev => ({ ...prev, [c.id]: el }));
-        } catch {
-          // endpoint puede no estar disponible (no-WABA) — ignorar
-        }
-      });
-    } catch {
-      // tabla puede no existir aún
-    } finally {
-      setLoading(false);
-    }
-  };
+    cloudConnections.forEach(async (c: any) => {
+      try {
+        const el = await getMarketingMessagesEligibility(c.id);
+        setEligibility(prev => ({ ...prev, [c.id]: el }));
+      } catch {
+        // endpoint puede no estar disponible (no-WABA) — ignorar
+      }
+    });
+  }, [cloudConnections]);
 
   const eligibilityBadge = (el: any) => {
     if (!el || el.status === 'UNKNOWN') {
@@ -96,14 +104,8 @@ export const WhatsAppAPI = () => {
     return { label: `MM API: ${el.status}`, cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' };
   };
 
-  const saveCloudConnection = async () => {
-    if (!cloudForm.displayName.trim() || !cloudForm.phoneNumberId.trim() || !cloudForm.accessToken.trim()) {
-      setError('Nombre, Phone Number ID y Access Token son obligatorios');
-      return;
-    }
-    setSavingCloud(true);
-    setError(null);
-    try {
+  const saveCloudMutation = useMutation({
+    mutationFn: async () => {
       await api.post('/platform/whatsapp-cloud', {
         displayName: cloudForm.displayName.trim(),
         phoneNumberId: cloudForm.phoneNumberId.trim(),
@@ -112,26 +114,42 @@ export const WhatsAppAPI = () => {
         phoneNumber: cloudForm.phoneNumber.trim() || null,
         wabaId: cloudForm.wabaId.trim() || undefined,
       });
+    },
+    onSuccess: () => {
       setCloudSuccess('Conexión Cloud API guardada exitosamente.');
       addNotification({ type: 'success', title: 'Cloud API Guardada', message: 'Configura el webhook en Meta Developers.' });
       setCloudForm({ displayName: '', phoneNumberId: '', accessToken: '', webhookVerifyToken: '', phoneNumber: '', wabaId: '' });
-      loadCloudConnections();
-    } catch (err: any) {
-      const msg = err.response?.data?.error || err.message || 'Error al guardar';
-      setError(msg);
-    } finally {
-      setSavingCloud(false);
+      setError(null);
+      queryClient.invalidateQueries({ queryKey: cloudKey });
+    },
+    onError: (err: any) => {
+      setError(err.response?.data?.error || err.message || 'Error al guardar');
+    },
+  });
+  const savingCloud = saveCloudMutation.isPending;
+
+  const saveCloudConnection = () => {
+    if (!cloudForm.displayName.trim() || !cloudForm.phoneNumberId.trim() || !cloudForm.accessToken.trim()) {
+      setError('Nombre, Phone Number ID y Access Token son obligatorios');
+      return;
     }
+    saveCloudMutation.mutate();
   };
 
-  const deleteCloudConnection = async (id: string) => {
-    try {
-      await api.post(`/platform/connections/${id}/delete`);
-      setCloudConnections(prev => prev.filter(c => c.id !== id));
+  const deleteCloudMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/platform/connections/${id}/delete`),
+    onSuccess: () => {
       addNotification({ type: 'success', title: 'Conexión eliminada', message: 'La conexión Cloud API fue eliminada.' });
-    } catch (err: any) {
+      setError(null);
+      queryClient.invalidateQueries({ queryKey: cloudKey });
+    },
+    onError: (err: any) => {
       setError(err.response?.data?.error || err.message);
-    }
+    },
+  });
+
+  const deleteCloudConnection = (id: string) => {
+    deleteCloudMutation.mutate(id);
   };
 
   const copyWebhookUrl = () => {
@@ -141,19 +159,27 @@ export const WhatsAppAPI = () => {
     });
   };
 
-  const saveWabaId = async (id: string) => {
-    const trimmed = wabaIdDraft.trim();
-    if (!trimmed) return;
-    try {
-      await api.patch(`/platform/connections/${id}/waba`, { wabaId: trimmed });
-      setCloudConnections(prev => prev.map(c => c.id === id ? { ...c, config: { ...c.config, waba_id: trimmed } } : c));
+  const wabaMutation = useMutation({
+    mutationFn: ({ id, wabaId }: { id: string; wabaId: string }) =>
+      api.patch(`/platform/connections/${id}/waba`, { wabaId }),
+    onSuccess: () => {
       addNotification({ type: 'success', title: 'WABA ID guardado', message: 'Los templates de Meta usarán este WABA ID.' });
-    } catch (err: any) {
+      setError(null);
+      queryClient.invalidateQueries({ queryKey: cloudKey });
+    },
+    onError: (err: any) => {
       setError(err.response?.data?.error || err.message || 'Error al guardar WABA ID');
-    } finally {
+    },
+    onSettled: () => {
       setEditingWabaId(null);
       setWabaIdDraft('');
-    }
+    },
+  });
+
+  const saveWabaId = (id: string) => {
+    const trimmed = wabaIdDraft.trim();
+    if (!trimmed) return;
+    wabaMutation.mutate({ id, wabaId: trimmed });
   };
 
   if (loading) {
@@ -194,7 +220,7 @@ export const WhatsAppAPI = () => {
                       <p className="font-semibold text-gray-900 dark:text-white text-sm">{conn.display_name}</p>
                       <p className="text-xs text-gray-500 dark:text-gray-400">{conn.config?.phone_number || conn.config?.phoneNumberId || conn.platform_account_id || '—'}</p>
                       <div className="flex items-center gap-1.5 mt-1">
-                        {editingWabaId === conn.id ? (
+                        {canManageIntegrations && (editingWabaId === conn.id ? (
                           <>
                             <input
                               type="text"
@@ -230,7 +256,7 @@ export const WhatsAppAPI = () => {
                             <Key className="w-3 h-3" />
                             {conn.config?.waba_id ? `WABA: ${conn.config.waba_id}` : 'Añadir WABA ID'}
                           </button>
-                        )}
+                        ))}
                       </div>
                     </div>
                   </div>
@@ -245,12 +271,14 @@ export const WhatsAppAPI = () => {
                       }`}>
                       {conn.status}
                     </span>
+                    {canManageIntegrations && (
                     <button
                       onClick={() => deleteCloudConnection(conn.id)}
                       className="p-1.5 text-red-400 hover:text-red-600 hover:bg-red-500/10 rounded-lg transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -301,6 +329,7 @@ export const WhatsAppAPI = () => {
           </div>
 
           {/* Cloud API Credentials Form */}
+          {canManageIntegrations && (
           <div className="bg-white dark:bg-slate-800/60 rounded-xl border border-gray-200 dark:border-slate-700/60 p-6">
             <div className="flex items-center gap-2 mb-5">
               <Key className="w-5 h-5 text-accent-500" />
@@ -401,6 +430,7 @@ export const WhatsAppAPI = () => {
               </button>
             </div>
           </div>
+          )}
 
           {/* Steps guide */}
           <div className="bg-gray-50 dark:bg-gray-800/50 rounded-xl border border-gray-200 dark:border-gray-700 p-5">

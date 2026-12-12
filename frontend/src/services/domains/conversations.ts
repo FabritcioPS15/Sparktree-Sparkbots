@@ -116,6 +116,16 @@ export const getConversations = async (options?: { all?: boolean; limit?: number
   }
 };
 
+export const getConversationById = async (id: string) => {
+  try {
+    const response = await api.get(`/conversations/${id}`);
+    return response.data;
+  } catch (error: any) {
+    if (error?.response?.status !== 429) console.error('Error fetching conversation:', error);
+    throw error;
+  }
+};
+
 export const getConversationMessages = async (id: string) => {
   try {
     const response = await api.get(`/conversations/${id}/messages`);

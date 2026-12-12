@@ -7,6 +7,7 @@ import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } fr
 import { IoShareSocialSharp } from "react-icons/io5";
 import { useConnections } from '../../../contexts/ConnectionsContext';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 import { cn } from '../../../utils/cn';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { PageContainer } from '../../../components/layout/PageContainer';
@@ -24,6 +25,8 @@ const platforms = [
 export const Connections = () => {
   const { connections, removeConnection, isConnecting } = useConnections();
   const { addNotification } = useNotifications();
+  const { can } = usePermissions();
+  const canManageIntegrations = can('integrations.manage');
   const [disconnectTarget, setDisconnectTarget] = useState<{ id: string; name: string } | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
 
@@ -138,16 +141,18 @@ export const Connections = () => {
                 <div className="relative z-10">
                   {connection?.status === 'connected' ? (
                     <div className="flex gap-2">
-                      <button onClick={() => setDisconnectTarget({ id: connection.id, name: connection.display_name || platform.name })}
-                        className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 rounded-xl text-sm font-bold text-red-500 transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">
-                        Desconectar
-                      </button>
+                      {canManageIntegrations && (
+                        <button onClick={() => setDisconnectTarget({ id: connection.id, name: connection.display_name || platform.name })}
+                          className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 rounded-xl text-sm font-bold text-red-500 transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">
+                          Desconectar
+                        </button>
+                      )}
                       <Link to={platform.route}
                         className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 rounded-xl text-sm font-bold text-slate-900 dark:text-white transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">
                         Gestionar <ArrowRight className="w-4 h-4" />
                       </Link>
                     </div>
-                  ) : (
+                  ) : canManageIntegrations ? (
                     <button onClick={() => handleConnect(platform.id)} disabled={isConnecting(platform.id as any)}
                       className="flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-gradient-to-r from-slate-900 to-slate-800 hover:from-slate-800 hover:to-slate-700 dark:from-white dark:hover:from-gray-100 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-sm font-bold text-white dark:text-black transition-all duration-300 shadow-md hover:shadow-lg hover:scale-[1.02] active:scale-[0.98]">
                       {isConnecting(platform.id as any) ? (
@@ -156,6 +161,11 @@ export const Connections = () => {
                         <><Plus className="w-4 h-4" /> Conectar {platform.name}</>
                       )}
                     </button>
+                  ) : (
+                    <Link to={platform.route}
+                      className="flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 rounded-xl text-sm font-bold text-slate-900 dark:text-white transition-all duration-300">
+                      Ver estado <ArrowRight className="w-4 h-4" />
+                    </Link>
                   )}
                 </div>
               </div>

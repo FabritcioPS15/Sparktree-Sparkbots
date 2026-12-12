@@ -10,6 +10,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { getPlans, getSubscription, createSubscription, cancelSubscription } from '../../../services/api';
 import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { cn } from '../../../utils/cn';
 import { LIST_SECONDARY } from '../../../components/ui/listStyles';
@@ -67,6 +68,8 @@ export const Plans = () => {
   const [showConfirm, setShowConfirm] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const { user, organizationId } = useAuth();
+  const { can } = usePermissions();
+  const canManageBilling = can('billing.manage');
   const { addNotification } = useNotifications();
   const queryClient = useQueryClient();
   const tenantId = user?.organization_id || organizationId || '';
@@ -198,12 +201,14 @@ export const Plans = () => {
                   </p>
                   </div>
                 </div>
+                {canManageBilling && (
                 <div className="flex gap-3">
                   <button onClick={() => setShowCancelConfirm(true)}
                     className="h-10 px-5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all">
                     Cancelar Suscripción
                   </button>
                 </div>
+                )}
               </div>
             </div>
           )}
@@ -278,8 +283,8 @@ export const Plans = () => {
                     </div>
 
                     <button
-                      onClick={() => handleSelectPlan(plan)}
-                      disabled={isCurrent || actionLoading}
+                      onClick={() => canManageBilling && handleSelectPlan(plan)}
+                      disabled={!canManageBilling || isCurrent || actionLoading}
                       className={cn(
                         'w-full h-11 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all disabled:opacity-50 disabled:cursor-not-allowed',
                         isCurrent
@@ -287,7 +292,7 @@ export const Plans = () => {
                           : 'bg-gradient-to-r from-accent-500 to-accent-600 hover:from-accent-600 hover:to-accent-700 text-black shadow-md hover:shadow-lg'
                       )}
                     >
-                      {isCurrent ? 'Plan Actual' : 'Seleccionar'}
+                      {isCurrent ? 'Plan Actual' : canManageBilling ? 'Seleccionar' : 'Solo lectura'}
                     </button>
                   </div>
                 </div>

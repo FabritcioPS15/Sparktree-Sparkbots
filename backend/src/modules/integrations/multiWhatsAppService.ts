@@ -73,15 +73,15 @@ export class MultiWhatsAppService {
     }, 60000);
   }
 
-  // Initialize all connections for a user
-  async initializeUserConnections(userId: string) {
+  // Initialize all connections for an organization
+  async initializeOrganizationConnections(organizationId: string) {
     const { data: connections, error } = await supabase
       .from('whatsapp_connections')
       .select('*')
-      .eq('user_id', userId);
+      .eq('organization_id', organizationId);
 
     if (error) {
-      console.error('Error fetching user connections:', error);
+      console.error('Error fetching organization connections:', error);
       return;
     }
 
@@ -143,24 +143,30 @@ export class MultiWhatsAppService {
     await this.connectSocket(connection);
   }
 
-  // Create new WhatsApp connection for user
-  async createConnection(userId: string, displayName: string) {
-    // Get organization ID and limit from organization
-    const { data: orgUser, error: userError } = await supabase
-      .from('users')
-      .select('organization_id')
-      .eq('id', userId)
-      .single();
+  // Create new WhatsApp connection for an organization.
+  // `organizationId` debe ser la organización activa validada por el middleware
+  // de autenticación (req.organizationId); userId queda como creador/auditoría.
+  async createConnection(userId: string, displayName: string, organizationId?: string) {
+    let orgId = organizationId;
+    if (!orgId) {
+      // Fallback legacy: organización principal del usuario
+      const { data: orgUser, error: userError } = await supabase
+        .from('users')
+        .select('organization_id')
+        .eq('id', userId)
+        .single();
 
-    if (userError || !orgUser) {
-      throw new Error('Usuario no encontrado en organización');
+      if (userError || !orgUser) {
+        throw new Error('Usuario no encontrado en organización');
+      }
+      orgId = orgUser.organization_id;
     }
 
     // Check connection limit from organization
     const { data: org } = await supabase
       .from('organizations')
       .select('max_whatsapp_connections')
-      .eq('id', orgUser.organization_id)
+      .eq('id', orgId)
       .single();
 
     const connectionsLimit = org?.max_whatsapp_connections ?? 3;
@@ -169,7 +175,7 @@ export class MultiWhatsAppService {
     const { count: activeConnections } = await supabase
       .from('whatsapp_connections')
       .select('*', { count: 'exact', head: true })
-      .eq('organization_id', orgUser.organization_id);
+      .eq('organization_id', orgId);
 
     if ((activeConnections ?? 0) >= connectionsLimit) {
       throw new Error('Has alcanzado tu límite de conexiones WhatsApp');
@@ -180,7 +186,7 @@ export class MultiWhatsAppService {
       .from('whatsapp_connections')
       .insert({
         user_id: userId,
-        organization_id: orgUser.organization_id,
+        organization_id: orgId,
         display_name: displayName,
         status: 'disconnected'
       })
@@ -917,6 +923,24 @@ export class MultiWhatsAppService {
     // primer mensaje del cliente nunca aparecía.
     const dbType = normalizeMessageType(message.type, message.media?.type);
 
+    // Dedup: Baileys puede re-emitir messages.upsert en reconexiones/replays.
+    // Mismo patrón check-then-insert que el webhook de Cloud API; el constraint
+    // único propuesto en la migración 013 lo hará atómico.
+    if (message.id) {
+      const { data: existingMsg } = await supabase
+        .from('messages')
+        .select('id')
+        .eq('conversation_id', conversation.id)
+        .eq('whatsapp_message_id', message.id)
+        .limit(1)
+        .maybeSingle();
+
+      if (existingMsg) {
+        console.log('[MultiWhatsApp] Duplicate message', message.id, '— skipping');
+        return { contact, conversation };
+      }
+    }
+
     const { error: messageError } = await supabase.from('messages').insert({
       organization_id: connection.organizationId,
       conversation_id: conversation.id,
@@ -1093,9 +1117,9 @@ export class MultiWhatsAppService {
   }
 
   // Public methods
-  async getConnectionQR(connectionId: string, userId: string) {
+  async getConnectionQR(connectionId: string, organizationId: string) {
     const connection = this.connections.get(connectionId);
-    if (!connection || connection.userId !== userId) {
+    if (!connection || connection.organizationId !== organizationId) {
       throw new Error('Conexión no encontrada');
     }
 
@@ -1115,11 +1139,18 @@ export class MultiWhatsAppService {
     return null;
   }
 
-  async deleteConnection(connectionId: string, userId: string) {
+  async deleteConnection(connectionId: string, organizationId: string) {
     const connection = this.connections.get(connectionId);
 
+    // Aislamiento por organización: la conexión en memoria debe pertenecer
+    // a la organización activa. Si no está en memoria se valida contra la DB.
+    if (connection && connection.organizationId !== organizationId) {
+      throw new Error('Conexión no encontrada');
+    }
+
     // Even if not in memory, we should try to delete from DB
-    // But we need the userId to be sure we're deleting the right one
+    // Scoped by organization_id (no por user_id) para cubrir conexiones
+    // creadas por cualquier miembro de la organización.
 
     if (connection) {
       // Disconnect socket if exists
@@ -1146,29 +1177,41 @@ export class MultiWhatsAppService {
       this.connections.delete(connectionId);
     }
 
-    // Always attempt to delete from database if we have the userId
+    // Always attempt to delete from database, acotado a la organización.
+    // Se obtiene user_id antes de borrar para mantener el contador legacy.
+    const { data: dbRow } = await supabase
+      .from('whatsapp_connections')
+      .select('user_id')
+      .eq('id', connectionId)
+      .eq('organization_id', organizationId)
+      .maybeSingle();
+
+    const ownerUserId = connection?.userId || dbRow?.user_id;
+
     const { error: dbError } = await supabase
       .from('whatsapp_connections')
       .delete()
       .eq('id', connectionId)
-      .eq('user_id', userId);
+      .eq('organization_id', organizationId);
 
     if (dbError) {
       console.error('Error deleting connection from DB:', dbError);
     }
 
-    // Update user's active connections count
-    const { data: user } = await supabase
-      .from('users')
-      .select('active_whatsapp_connections')
-      .eq('id', userId)
-      .single();
-
-    if (user && user.active_whatsapp_connections !== undefined) {
-      await supabase
+    // Update owner's active connections count (legacy counter)
+    if (ownerUserId) {
+      const { data: user } = await supabase
         .from('users')
-        .update({ active_whatsapp_connections: Math.max(0, user.active_whatsapp_connections - 1) })
-        .eq('id', userId);
+        .select('active_whatsapp_connections')
+        .eq('id', ownerUserId)
+        .single();
+
+      if (user && user.active_whatsapp_connections !== undefined) {
+        await supabase
+          .from('users')
+          .update({ active_whatsapp_connections: Math.max(0, user.active_whatsapp_connections - 1) })
+          .eq('id', ownerUserId);
+      }
     }
 
     this.connections.delete(connectionId);
