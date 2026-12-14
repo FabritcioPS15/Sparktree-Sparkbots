@@ -35,7 +35,7 @@ router.get('/plans', async (_req: Request, res: Response) => {
         name: plan.name,
         type,
         price: Number(plan.price) || 0,
-        currency: plan.currency || 'USD',
+        currency: 'PEN', // el sistema opera solo en soles
         interval: plan.cycle || 'monthly',
         features: Array.isArray(plan.features) ? plan.features : [],
         limits: normalizePlanLimits(type, plan.limits),

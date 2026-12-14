@@ -53,7 +53,7 @@ export class AnalyticsService extends EventEmitter {
         description: 'Total revenue',
         category: 'revenue',
         aggregation: 'sum',
-        unit: 'USD',
+        unit: 'PEN',
       },
     ];
 

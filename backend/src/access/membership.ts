@@ -68,6 +68,35 @@ export function selectMembership(
   return memberships[0] || null;
 }
 
+/**
+ * Verifica que un usuario sea miembro activo de la organización.
+ * Usa organization_members cuando existe; si la relación no está
+ * migrada (PGRST205/42P01), cae a users.organization_id — el mismo
+ * criterio que getUserMemberships. Otros errores se propagan.
+ */
+export async function isActiveOrgMember(organizationId: string, userId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('organization_members')
+    .select('user_id')
+    .eq('organization_id', organizationId)
+    .eq('user_id', userId)
+    .eq('status', 'active')
+    .maybeSingle();
+
+  if (error) {
+    if (!isMissingRelation(error)) throw error;
+    const { data: user, error: userError } = await supabase
+      .from('users')
+      .select('id')
+      .eq('id', userId)
+      .eq('organization_id', organizationId)
+      .maybeSingle();
+    if (userError) throw userError;
+    return Boolean(user);
+  }
+  return Boolean(data);
+}
+
 export async function organizationExists(organizationId: string): Promise<boolean> {
   const { data, error } = await supabase
     .from('organizations')

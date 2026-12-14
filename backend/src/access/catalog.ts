@@ -15,6 +15,9 @@ export type Permission =
   | 'leads.assign'
   | 'crm.read'
   | 'crm.manage'
+  | 'tasks.read'
+  | 'tasks.manage'
+  | 'tasks.assign'
   | 'catalogs.read'
   | 'catalogs.manage'
   | 'orders.read'
@@ -56,6 +59,8 @@ export type Permission =
   | 'notifications.manage'
   | 'reports.read'
   | 'reports.advanced'
+  | 'sla.read'
+  | 'sla.manage'
   | 'platform.manage';
 
 export const PERMISSIONS: readonly Permission[] = [
@@ -73,6 +78,9 @@ export const PERMISSIONS: readonly Permission[] = [
   'leads.assign',
   'crm.read',
   'crm.manage',
+  'tasks.read',
+  'tasks.manage',
+  'tasks.assign',
   'catalogs.read',
   'catalogs.manage',
   'orders.read',
@@ -114,6 +122,8 @@ export const PERMISSIONS: readonly Permission[] = [
   'notifications.manage',
   'reports.read',
   'reports.advanced',
+  'sla.read',
+  'sla.manage',
   'platform.manage',
 ];
 
@@ -132,6 +142,9 @@ const STAFF_PERMISSIONS: Permission[] = [
   'leads.assign',
   'crm.read',
   'crm.manage',
+  'tasks.read',
+  'tasks.manage',
+  'tasks.assign',
   'catalogs.read',
   'catalogs.manage',
   'orders.read',
@@ -162,6 +175,7 @@ const STAFF_PERMISSIONS: Permission[] = [
   'settings.profile.update',
   'notifications.read',
   'reports.read',
+  'sla.read',
 ];
 
 const AGENT_PERMISSIONS: Permission[] = [
@@ -176,6 +190,8 @@ const AGENT_PERMISSIONS: Permission[] = [
   'integrations.read',
   'catalogs.read',
   'templates.read',
+  'tasks.read',
+  'tasks.manage',
   'settings.profile.read',
   'settings.profile.update',
   'notifications.read',

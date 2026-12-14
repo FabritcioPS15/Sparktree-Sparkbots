@@ -4,6 +4,7 @@ import { Menu } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { PageLoader } from './PageLoader';
+import { AnnouncementPopup } from '../AnnouncementPopup';
 import { useTheme } from '../../contexts/ThemeContext';
 import { cn } from '../../utils/cn';
 
@@ -155,6 +156,7 @@ export const Layout = ({ children, fullWidth = false, noPadding = false, noHeade
               )}
             </div>
           </main>
+          <AnnouncementPopup />
         </div>
       </div>
     </LayoutContext.Provider>

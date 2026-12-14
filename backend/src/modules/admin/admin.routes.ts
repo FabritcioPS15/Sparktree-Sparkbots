@@ -1,5 +1,6 @@
 import express from 'express';
 import { adminService } from './adminService';
+import { orgProfileService } from './orgProfile.service';
 import { sendQuotaError } from '../../billing/quota';
 
 const router = express.Router();
@@ -143,13 +144,27 @@ router.put('/organizations/:id/payment', isSuperAdmin, async (req, res) => {
 // PUT /api/admin/organizations/:id/notification
 router.put('/organizations/:id/notification', isSuperAdmin, async (req, res) => {
   try {
-    const { notification, showPopup } = req.body;
+    const { notification, showPopup, title, imageUrl, ctaLabel, ctaUrl } = req.body;
     const org = await adminService.updateOrganizationNotification(
       req.params.id,
       notification || null,
-      showPopup || false
+      showPopup || false,
+      (req as any).userId || null,
+      { title, imageUrl, ctaLabel, ctaUrl }
     );
     res.json(org);
+  } catch (error: any) {
+    if (sendQuotaError(res, error)) return;
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// GET /api/admin/organizations/:id/profile — perfil 360 de la empresa
+router.get('/organizations/:id/profile', isSuperAdmin, async (req, res) => {
+  try {
+    const profile = await orgProfileService.getProfile(req.params.id);
+    if (!profile) return res.status(404).json({ error: 'Organización no encontrada' });
+    res.json(profile);
   } catch (error: any) {
     if (sendQuotaError(res, error)) return;
     res.status(500).json({ error: error.message });

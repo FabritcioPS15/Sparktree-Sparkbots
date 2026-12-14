@@ -7,6 +7,13 @@ import { auditLogService } from '../audit/auditLogService';
 import { sendQuotaError } from '../../billing/quota';
 import { sanitizeSearchTerm } from '../../shared/utils/sanitizeSearch';
 import { requirePermission } from '../../access/access.middleware';
+import { onConversationMessage } from '../sla/slaEngine.service';
+import {
+  insertOutboundMessage,
+  getActivePlatformConnection,
+  getActiveCloudConnection,
+  resolveActiveBaileysConnection,
+} from './conversationMessenger.service';
 
 const router = express.Router();
 
@@ -14,58 +21,6 @@ const router = express.Router();
 // conversations.read, así que esto documenta el contrato sin cambiar acceso.
 // Las mutaciones sensible llevan gates adicionales por ruta.
 router.use(requirePermission('conversations.read'));
-
-async function getActivePlatformConnection(
-  connectionId: string,
-  organizationId: string,
-  platformTypes: string[]
-) {
-  const { data, error } = await supabase
-    .from('platform_connections')
-    .select('*')
-    .eq('id', connectionId)
-    .eq('organization_id', organizationId)
-    .eq('status', 'connected')
-    .in('platform_type', platformTypes)
-    .maybeSingle();
-
-  if (error) throw error;
-  return data;
-}
-
-async function getActiveCloudConnection(connectionId: string, organizationId: string) {
-  const data = await getActivePlatformConnection(connectionId, organizationId, ['whatsapp', 'whatsapp_cloud']);
-  if (!data) return null;
-
-  await whatsappCloudService.initializeConnection(data);
-  const connection = whatsappCloudService.getConnection(data.id);
-  if (!connection || connection.organizationId !== organizationId || connection.status !== 'connected') {
-    return null;
-  }
-  return connection;
-}
-
-async function resolveActiveBaileysConnection(connectionId: string | undefined, organizationId: string) {
-  const connections = multiWhatsAppService.getOrganizationConnections(organizationId);
-  const selectedConnectionId = connectionId || connections.find((connection: any) => connection.status === 'connected')?.id;
-
-  if (!selectedConnectionId) return { record: null, connection: null };
-
-  const { data: record, error } = await supabase
-    .from('whatsapp_connections')
-    .select('*')
-    .eq('id', selectedConnectionId)
-    .eq('organization_id', organizationId)
-    .eq('status', 'connected')
-    .maybeSingle();
-
-  if (error) throw error;
-
-  const connection = record
-    ? connections.find((item: any) => item.id === record.id && item.status === 'connected')
-    : null;
-  return { record, connection };
-}
 
 // Fetch the most recent message per conversation without N+1 queries:
 // repeatedly batch-fetch ordered messages for the still-uncovered ids.
@@ -663,37 +618,38 @@ router.post('/:id/send', requirePermission('conversations.respond'), async (req,
         }
       : null;
 
-    const { data: msg } = await supabase
-      .from('messages')
-      .insert({
-        organization_id: orgId,
-        conversation_id: id,
-        contact_id: conversation.contact_id,
-        direction: 'outbound',
-        type: hasLocation ? 'location' : mediaUrl ? dbMediaType : 'text',
-        platform_type: conversation.platform_type,
-        platform_connection_id: isMetaPlatform ? conversation.platform_connection_id : null,
-        whatsapp_message_id: isMetaPlatform ? null : msgId,
-        platform_message_id: isMetaPlatform ? msgId : null,
-        content: hasLocation
-          ? JSON.stringify({
-              type: 'location',
-              location: {
-                latitude: Number(location.latitude),
-                longitude: Number(location.longitude),
-                name: location.name || undefined,
-                address: location.address || undefined,
-              },
-            })
-          : mediaContent
-          ? JSON.stringify(mediaContent)
-          : (text || '').trim(),
-        status: 'sent'
-      })
-      .select()
-      .single();
+    const { data: msg, error: msgInsertError } = await insertOutboundMessage({
+      organization_id: orgId,
+      conversation_id: id,
+      contact_id: conversation.contact_id,
+      direction: 'outbound',
+      type: hasLocation ? 'location' : mediaUrl ? dbMediaType : 'text',
+      platform_type: conversation.platform_type,
+      platform_connection_id: isMetaPlatform ? conversation.platform_connection_id : null,
+      whatsapp_message_id: isMetaPlatform ? null : msgId,
+      platform_message_id: isMetaPlatform ? msgId : null,
+      content: hasLocation
+        ? JSON.stringify({
+            type: 'location',
+            location: {
+              latitude: Number(location.latitude),
+              longitude: Number(location.longitude),
+              name: location.name || undefined,
+              address: location.address || undefined,
+            },
+          })
+        : mediaContent
+        ? JSON.stringify(mediaContent)
+        : (text || '').trim(),
+      status: 'sent',
+      sent_by: (req as any).userId || null,
+    }, true);
+    if (msgInsertError) console.error('[Conversations] message insert error:', msgInsertError.message);
 
     savedMessage = msg;
+
+    // Motor SLA: la respuesta del agente puede cerrar primera/respuesta SLA
+    void onConversationMessage(orgId, id).catch(() => {});
 
     // Update conversation last_message_at
     await supabase
@@ -845,7 +801,7 @@ router.post('/start', requirePermission('conversations.respond'), async (req, re
 
     // Guardar el mensaje enviado
     if (conversation) {
-      await supabase.from('messages').insert({
+      const { error: startMsgErr } = await insertOutboundMessage({
         organization_id: orgId,
         conversation_id: conversation.id,
         contact_id: contact.id,
@@ -855,7 +811,11 @@ router.post('/start', requirePermission('conversations.respond'), async (req, re
         platform_connection_id: platformConnectionId,
         content: messageContent,
         status: 'sent',
-      });
+        sent_by: (req as any).userId || null,
+      }, true);
+      if (startMsgErr) console.error('[Conversations/start] message insert error:', startMsgErr.message);
+
+      void onConversationMessage(orgId, conversation.id).catch(() => {});
 
       await supabase
         .from('conversations')

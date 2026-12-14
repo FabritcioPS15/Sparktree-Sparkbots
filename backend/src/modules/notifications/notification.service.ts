@@ -70,6 +70,30 @@ async function getRecipients(organizationId: string): Promise<Recipient[]> {
   return users || [];
 }
 
+/**
+ * H5 — IDs de destinatarios que silenciaron `category` en sus preferencias.
+ * Devuelve set vacío si la tabla user_notification_preferences no existe.
+ */
+async function getMutedRecipientIds(organizationId: string, category: string, userIds: string[]): Promise<Set<string>> {
+  const muted = new Set<string>();
+  if (!userIds.length) return muted;
+  const { data, error } = await supabase
+    .from('user_notification_preferences')
+    .select('user_id, muted_categories')
+    .eq('organization_id', organizationId)
+    .in('user_id', userIds);
+  if (error) {
+    if (isMissingRelation(error)) return muted;
+    throw error;
+  }
+  for (const row of data || []) {
+    if (Array.isArray(row.muted_categories) && row.muted_categories.includes(category)) {
+      muted.add(row.user_id);
+    }
+  }
+  return muted;
+}
+
 function matchesAudience(recipient: Recipient, audience: NotificationAudience): boolean {
   if (audience.userIds && !audience.userIds.includes(recipient.id)) return false;
   if (audience.roles && !audience.roles.some((role) => normalizeRole(role) === normalizeRole(recipient.role))) return false;
@@ -125,6 +149,14 @@ export const notificationService = {
       dedupedRecipients = recipients.filter((recipient) => !delivered.has(recipient.id));
     }
     if (dedupedRecipients.length === 0) return [];
+
+    // H5 — Preferencias por usuario: quien silenció la categoría no la recibe.
+    // Si la tabla no existe aún (pre-017) se omite el filtro.
+    const mutedIds = await getMutedRecipientIds(organizationId, input.category, dedupedRecipients.map((r) => r.id));
+    if (mutedIds.size > 0) {
+      dedupedRecipients = dedupedRecipients.filter((r) => !mutedIds.has(r.id));
+      if (dedupedRecipients.length === 0) return [];
+    }
 
     const now = new Date().toISOString();
     const metadata = {

@@ -14,7 +14,7 @@ import {
   Activity, Globe, DollarSign,
   Mail, Calendar as CalendarIcon, Plus, Minus,
   FileText, Megaphone, Cloud, Settings, HelpCircle,
-  PanelLeftClose, PanelLeftOpen, Kanban, Goal
+  PanelLeftClose, PanelLeftOpen, Kanban, Goal, ListTodo, Timer, Sun, Star
 } from 'lucide-react';
 import { SiDialogflow } from 'react-icons/si';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } from 'react-icons/fa';
@@ -55,6 +55,7 @@ const sidebarGroups: SidebarGroup[] = [
     icon: LayoutDashboard,
     items: [
       { icon: LayoutDashboard, label: 'Dashboard', path: '/', permission: 'dashboard.read' },
+      { icon: Sun, label: 'Mi día', path: '/my-day', permission: 'conversations.read' },
       { icon: MessageSquare, label: 'Conversaciones', path: '/conversations', permission: 'conversations.read' },
       { icon: Mail, label: 'Correo', path: '/email', permission: 'settings.read' },
       { icon: CalendarIcon, label: 'Calendario', path: '/calendar', permission: 'calendar.read' },
@@ -67,6 +68,7 @@ const sidebarGroups: SidebarGroup[] = [
     icon: Kanban,
     items: [
       { icon: Goal, label: 'Embudo de ventas', path: '/pipeline', permission: 'crm.read' },
+      { icon: ListTodo, label: 'Tareas', path: '/tasks', permission: 'tasks.read' },
       { icon: TrendingUp, label: 'Todos los leads', path: '/leads', permission: 'leads.read' },
     ]
   },
@@ -78,6 +80,8 @@ const sidebarGroups: SidebarGroup[] = [
       { icon: Users, label: 'Clientes', path: '/clients', permission: 'contacts.read' },
       { icon: Sparkles, label: 'Clientes potenciales', path: '/clients/potentials', permission: 'leads.read' },
       { icon: Bell, label: 'Recordatorios', path: '/reminders', permission: 'reminders.read' },
+      { icon: Timer, label: 'SLA', path: '/sla', permission: 'sla.read' },
+      { icon: Star, label: 'Encuestas', path: '/surveys', permission: 'reports.read' },
     ]
   },
   {
@@ -138,6 +142,7 @@ const sidebarGroups: SidebarGroup[] = [
     roles: ['super_admin'],
     items: [
       { icon: Globe, label: 'Todas las Empresas', path: '/superadmin/companies', permission: 'platform.manage' },
+      { icon: Users, label: 'Usuarios y Roles', path: '/admin/staff', permission: 'platform.manage' },
       { icon: DollarSign, label: 'Métricas del Negocio', path: '/superadmin/business-metrics', permission: 'platform.manage' },
       { icon: Activity, label: 'Logs del Sistema', path: '/superadmin/system-logs', permission: 'platform.manage' },
     ]

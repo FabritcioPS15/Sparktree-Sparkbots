@@ -19,6 +19,8 @@ export interface SystemUser {
     name: string;
   };
   password_hash?: string;
+  /** Solo UI: nueva contraseña al editar (no persiste en backend). */
+  newPassword?: string;
 }
 
 export interface CreateUserDTO {

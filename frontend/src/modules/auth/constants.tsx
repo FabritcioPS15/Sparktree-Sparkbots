@@ -22,14 +22,15 @@ export const ROLE_ALLOWED_PREFIXES: Record<string, string[]> = {
     '/knowledge-base', '/knowledge-bases', '/notifications', '/settings',
     // Módulos con permisos de staff en el catálogo RBAC (I1)
     '/catalogs', '/pipeline', '/crm', '/orders', '/promotions', '/campaigns',
+    '/tasks',
     '/reminders', '/cotizaciones', '/message-templates', '/whatsapp-templates',
     '/flows', '/flow-manager', '/business-hours', '/assignment-rules',
-    '/analytics', '/reports',
+    '/analytics', '/reports', '/sla', '/my-day', '/surveys',
     '/whatsapp-qr', '/whatsapp', '/whatsapp-api', '/connections',
     '/telegram-config', '/instagram-config', '/facebook-config', '/tiktok-config',
     '/webhooks',
   ],
-  agent: ['/conversations', '/clients', '/catalogs', '/message-templates', '/knowledge-base', '/notifications', '/settings'],
+  agent: ['/conversations', '/my-day', '/clients', '/catalogs', '/message-templates', '/knowledge-base', '/notifications', '/settings', '/tasks'],
 };
 
 export const ROLE_FALLBACK: Record<string, string> = {
@@ -60,6 +61,7 @@ export const ROUTE_PERMISSIONS: Array<[string, Permission]> = [
   ['/billing', 'billing.read'],
   ['/crm', 'crm.read'],
   ['/pipeline', 'crm.read'],
+  ['/tasks', 'tasks.read'],
   ['/calendar', 'calendar.read'],
   ['/orders', 'orders.read'],
   ['/promotions', 'promotions.read'],
@@ -81,6 +83,9 @@ export const ROUTE_PERMISSIONS: Array<[string, Permission]> = [
   ['/knowledge-bases', 'knowledge.read'],
   ['/knowledge-base', 'knowledge.read'],
   ['/assignment-rules', 'conversations.assign'],
+  ['/sla', 'sla.read'],
+  ['/surveys', 'reports.read'],
+  ['/my-day', 'conversations.read'],
   ['/agents', 'team.read'],
   ['/support', 'conversations.read'],
   ['/notifications', 'notifications.read'],

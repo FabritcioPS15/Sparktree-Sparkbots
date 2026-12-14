@@ -55,6 +55,8 @@ const Orders = lazy(() => import('./modules/orders/pages/Orders').then(module =>
 const Promotions = lazy(() => import('./modules/promotions/pages/Promotions').then(module => ({ default: module.Promotions })));
 const MessageTemplates = lazy(() => import('./modules/automation/pages/MessageTemplates').then(module => ({ default: module.MessageTemplates })));
 const AssignmentRules = lazy(() => import('./modules/automation/pages/AssignmentRules').then(module => ({ default: module.AssignmentRules })));
+const Sla = lazy(() => import('./modules/sla/pages/Sla').then(module => ({ default: module.Sla })));
+const MyDay = lazy(() => import('./modules/workqueue/pages/MyDay').then(module => ({ default: module.MyDay })));
 const BusinessHours = lazy(() => import('./modules/automation/pages/BusinessHours').then(module => ({ default: module.BusinessHours })));
 const Agents = lazy(() => import('./modules/support/pages/Agents').then(module => ({ default: module.Agents })));
 const KnowledgeBases = lazy(() => import('./modules/automation/pages/KnowledgeBases').then(module => ({ default: module.KnowledgeBases })));
@@ -72,12 +74,15 @@ const BusinessMetrics = lazy(() => import('./modules/superadmin/pages/BusinessMe
 const SystemLogs = lazy(() => import('./modules/superadmin/pages/SystemLogs').then(module => ({ default: module.SystemLogs })));
 const Email = lazy(() => import('./modules/email/pages/Email').then(module => ({ default: module.Email })));
 const Calendar = lazy(() => import('./modules/calendar/pages/Calendar').then(module => ({ default: module.Calendar })));
+const Tasks = lazy(() => import('./modules/tasks/pages/Tasks').then(module => ({ default: module.Tasks })));
 const WhatsAppAPI = lazy(() => import('./modules/inbox/pages/WhatsAppAPI').then(module => ({ default: module.WhatsAppAPI })));
 const WhatsAppLines = lazy(() => import('./modules/inbox/pages/WhatsAppLines').then(module => ({ default: module.WhatsAppLines })));
 const WhatsAppTemplates = lazy(() => import('./modules/inbox/pages/WhatsAppTemplates').then(module => ({ default: module.WhatsAppTemplates })));
 const Cotizaciones = lazy(() => import('./modules/crm/pages/Cotizaciones').then(module => ({ default: module.Cotizaciones })));
 const Campaigns = lazy(() => import('./modules/campaigns/pages/Campaigns').then(module => ({ default: module.Campaigns })));
 const Reminders = lazy(() => import('./modules/reminders/pages/Reminders').then(module => ({ default: module.Reminders })));
+const Surveys = lazy(() => import('./modules/surveys/pages/Surveys').then(module => ({ default: module.Surveys })));
+const CsatSurvey = lazy(() => import('./modules/surveys/pages/CsatSurvey').then(module => ({ default: module.CsatSurvey })));
 
 function AppContent() {
   return (
@@ -88,11 +93,14 @@ function AppContent() {
         <Route path="/recover-password" element={null} />
         <Route path="/accept-invitation" element={null} />
       </Route>
+      {/* Encuesta CSAT pública — sin sesión (el cliente final califica desde el link) */}
+      <Route path="/survey/:token" element={<Suspense fallback={<PageLoader sectionName="Encuesta" isInitial />}><CsatSurvey /></Suspense>} />
       <Route path="/" element={<Suspense fallback={<PageLoader sectionName="Dashboard" />}><ProtectedRoute><Layout><Dashboard /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/clients" element={<Suspense fallback={<PageLoader sectionName="Clientes" />}><ProtectedRoute><Layout><Users /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/clients/potentials" element={<Suspense fallback={<PageLoader sectionName="Clientes potenciales" />}><ProtectedRoute><Layout><Users defaultTab="potentials" /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/conversations" element={<Suspense fallback={<PageLoader sectionName="Conversaciones" />}><ProtectedRoute><Layout fullWidth noPadding noHeader><Conversations /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/conversations/:id" element={<Suspense fallback={<PageLoader sectionName="Conversación" />}><ProtectedRoute><Layout fullWidth noPadding noHeader><Conversations /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/my-day" element={<Suspense fallback={<PageLoader sectionName="Mi día" />}><ProtectedRoute><Layout><MyDay /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/catalogs" element={<Suspense fallback={<PageLoader sectionName="Catálogos" />}><ProtectedRoute><Layout><Catalogs /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/leads" element={<Suspense fallback={<PageLoader sectionName="Todos los leads" />}><ProtectedRoute><Layout><Leads /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/flows" element={<Suspense fallback={<PageLoader sectionName="Flujos" />}><ProtectedRoute><Layout><FlowManager /></Layout></ProtectedRoute></Suspense>} />
@@ -116,6 +124,7 @@ function AppContent() {
       <Route path="/pipeline" element={<Suspense fallback={<PageLoader sectionName="Embudo de ventas" />}><ProtectedRoute><Layout><Pipeline /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/email" element={<Suspense fallback={<PageLoader sectionName="Correo" />}><ProtectedRoute><Layout><Email /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/calendar" element={<Suspense fallback={<PageLoader sectionName="Calendario" />}><ProtectedRoute><Layout><Calendar /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/tasks" element={<Suspense fallback={<PageLoader sectionName="Tareas" />}><ProtectedRoute><Layout><Tasks /></Layout></ProtectedRoute></Suspense>} />
       
       {/* New modules - Negocio */}
       <Route path="/orders" element={<Suspense fallback={<PageLoader sectionName="Pedidos" />}><ProtectedRoute><Layout><Orders /></Layout></ProtectedRoute></Suspense>} />
@@ -127,6 +136,8 @@ function AppContent() {
       {/* New modules - Automatización */}
       <Route path="/message-templates" element={<Suspense fallback={<PageLoader sectionName="Plantillas" />}><ProtectedRoute><Layout><MessageTemplates /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/assignment-rules" element={<Suspense fallback={<PageLoader sectionName="Reglas de Asignación" />}><ProtectedRoute><Layout><AssignmentRules /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/sla" element={<Suspense fallback={<PageLoader sectionName="SLA" />}><ProtectedRoute><Layout><Sla /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/surveys" element={<Suspense fallback={<PageLoader sectionName="Encuestas" />}><ProtectedRoute><Layout><Surveys /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/business-hours" element={<Suspense fallback={<PageLoader sectionName="Horarios de Atención" />}><ProtectedRoute><Layout><BusinessHours /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/knowledge-bases" element={<Suspense fallback={<PageLoader sectionName="Knowledge Bases" />}><ProtectedRoute><Layout><KnowledgeBases /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/whatsapp-templates" element={<Suspense fallback={<PageLoader sectionName="Templates WhatsApp" />}><ProtectedRoute><Layout><WhatsAppTemplates /></Layout></ProtectedRoute></Suspense>} />

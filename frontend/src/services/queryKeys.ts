@@ -45,6 +45,32 @@ export const queryKeys = {
   },
   assignment: {
     agents: (orgId: OrgId) => tenantKey(orgId, 'assignment', 'agents'),
+    rules: (orgId: OrgId) => tenantKey(orgId, 'assignment', 'rules'),
+    departments: (orgId: OrgId) => tenantKey(orgId, 'assignment', 'departments'),
+    history: (orgId: OrgId, params?: unknown) => tenantKey(orgId, 'assignment', 'history', params ?? null),
+  },
+  sla: {
+    policies: (orgId: OrgId, includeInactive?: boolean) => tenantKey(orgId, 'sla', 'policies', includeInactive ?? false),
+    states: (orgId: OrgId, ids?: string[]) => tenantKey(orgId, 'sla', 'states', ids ?? 'all'),
+    summary: (orgId: OrgId, filters?: unknown) => tenantKey(orgId, 'sla', 'summary', filters ?? null),
+    compliance: (orgId: OrgId, days?: number, filters?: unknown) => tenantKey(orgId, 'sla', 'compliance', days ?? 30, filters ?? null),
+    breakdown: (orgId: OrgId, groupBy?: string, filters?: unknown) => tenantKey(orgId, 'sla', 'breakdown', groupBy ?? 'agent', filters ?? null),
+    attention: (orgId: OrgId, filters?: unknown) => tenantKey(orgId, 'sla', 'attention', filters ?? null),
+    intervals: (orgId: OrgId) => tenantKey(orgId, 'sla', 'intervals'),
+    exceptions: (orgId: OrgId) => tenantKey(orgId, 'sla', 'exceptions'),
+    schedule: (orgId: OrgId) => tenantKey(orgId, 'sla', 'schedule'),
+  },
+  workQueue: {
+    mine: (orgId: OrgId) => tenantKey(orgId, 'workQueue', 'mine'),
+  },
+  surveys: {
+    list: (orgId: OrgId, params?: unknown) => tenantKey(orgId, 'surveys', 'list', params ?? null),
+    stats: (orgId: OrgId, days?: number) => tenantKey(orgId, 'surveys', 'stats', days ?? 30),
+  },
+  aiAssistant: {
+    status: (orgId: OrgId) => tenantKey(orgId, 'aiAssistant', 'status'),
+    autoReply: (orgId: OrgId, conversationId: string) => tenantKey(orgId, 'aiAssistant', 'autoReply', conversationId),
+    prompt: (orgId: OrgId) => tenantKey(orgId, 'aiAssistant', 'prompt'),
   },
   conversations: {
     list: (orgId: OrgId, params?: unknown) => tenantKey(orgId, 'conversations', 'list', params ?? null),
@@ -72,6 +98,14 @@ export const queryKeys = {
   reminders: {
     list: (orgId: OrgId) => tenantKey(orgId, 'reminders', 'list'),
   },
+  tasks: {
+    list: (orgId: OrgId, filters?: unknown) => tenantKey(orgId, 'tasks', 'list', filters ?? null),
+    mine: (orgId: OrgId, filters?: unknown) => tenantKey(orgId, 'tasks', 'mine', filters ?? null),
+    detail: (orgId: OrgId, id: string) => tenantKey(orgId, 'tasks', 'detail', id),
+  },
+  activities: {
+    list: (orgId: OrgId, filters?: unknown) => tenantKey(orgId, 'activities', 'list', filters ?? null),
+  },
   campaigns: {
     list: (orgId: OrgId) => tenantKey(orgId, 'campaigns', 'list'),
   },
@@ -84,6 +118,10 @@ export const queryKeys = {
   },
   notifications: {
     list: (orgId: OrgId, filters?: unknown) => tenantKey(orgId, 'notifications', 'list', filters ?? null),
+    preferences: (orgId: OrgId) => tenantKey(orgId, 'notifications', 'preferences'),
+  },
+  announcements: {
+    current: (orgId: OrgId) => tenantKey(orgId, 'announcements', 'current'),
   },
   flows: {
     list: (orgId: OrgId) => tenantKey(orgId, 'flows', 'list'),
@@ -113,5 +151,6 @@ export const queryKeys = {
   organizations: {
     list: (orgId: OrgId) => tenantKey(orgId, 'organizations', 'list'),
     admin: (orgId: OrgId) => tenantKey(orgId, 'organizations', 'admin'),
+    adminProfile: (orgId: OrgId, companyId: string) => tenantKey(orgId, 'organizations', 'admin-profile', companyId),
   },
 } as const;

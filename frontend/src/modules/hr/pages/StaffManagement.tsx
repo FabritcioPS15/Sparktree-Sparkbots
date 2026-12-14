@@ -105,7 +105,7 @@ export const StaffManagement = () => {
         full_name: editingUser.full_name || undefined,
         role: editingUser.role,
         organization_id: editingUser.organization_id,
-        password: editingUser.password_hash
+        password: editingUser.newPassword || undefined
       });
       addNotification({ type: 'success', title: 'Usuario actualizado', message: `"${editingUser.full_name}" fue actualizado correctamente.` });
       setEditingUser(null);
@@ -337,7 +337,17 @@ export const StaffManagement = () => {
               />
             </div>
           </div>
-          {!editingUser && (
+          {editingUser ? (
+            <div>
+              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Nueva Contraseña <span className="text-slate-300 normal-case font-medium">(opcional)</span></label>
+              <div className="relative">
+                <input type="password" value={editingUser.newPassword || ''} onChange={e => setEditingUser({ ...editingUser, newPassword: e.target.value })}
+                  className="w-full h-10 px-3.5 bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all placeholder:text-slate-400"
+                  placeholder="Dejar vacío para no cambiar" />
+                <Lock className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              </div>
+            </div>
+          ) : (
             <div>
               <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Contraseña Temporal <span className="text-red-400">*</span></label>
               <div className="relative">

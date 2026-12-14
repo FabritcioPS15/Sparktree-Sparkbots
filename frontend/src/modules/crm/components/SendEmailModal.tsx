@@ -55,8 +55,8 @@ export const SendEmailModal = ({ open, onClose, catalog }: SendEmailModalProps) 
         const discountPct = parseFloat(quoteDiscount) || 0;
         const final = price * (1 - discountPct / 100);
         body += `\n${idx + 1}. ${item.title || 'Sin nombre'}`;
-        if (item.price) body += ` — $${price.toFixed(2)}`;
-        if (discountPct > 0) body += ` (${discountPct}% dto. → $${final.toFixed(2)})`;
+        if (item.price) body += ` — S/. ${price.toFixed(2)}`;
+        if (discountPct > 0) body += ` (${discountPct}% dto. → S/. ${final.toFixed(2)})`;
         if (item.description) body += `\n   ${item.description}`;
       });
       body += `\n\nValidez: ${quoteValidDays} días`;
@@ -262,11 +262,11 @@ export const SendEmailModal = ({ open, onClose, catalog }: SendEmailModalProps) 
                         <>
                           {final !== null ? (
                             <>
-                              <span className="line-through text-slate-400">${price.toFixed(2)}</span>
-                              <span className="font-black text-green-600">${final.toFixed(2)}</span>
+                              <span className="line-through text-slate-400">S/. {price.toFixed(2)}</span>
+                              <span className="font-black text-green-600">S/. {final.toFixed(2)}</span>
                             </>
                           ) : (
-                            <span className="font-bold text-slate-600 dark:text-slate-400">${price.toFixed(2)}</span>
+                            <span className="font-bold text-slate-600 dark:text-slate-400">S/. {price.toFixed(2)}</span>
                           )}
                         </>
                       )}

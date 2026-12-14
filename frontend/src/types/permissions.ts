@@ -18,6 +18,9 @@ export type Permission =
   | 'leads.assign'
   | 'crm.read'
   | 'crm.manage'
+  | 'tasks.read'
+  | 'tasks.manage'
+  | 'tasks.assign'
   | 'catalogs.read'
   | 'catalogs.manage'
   | 'orders.read'
@@ -59,6 +62,8 @@ export type Permission =
   | 'notifications.manage'
   | 'reports.read'
   | 'reports.advanced'
+  | 'sla.read'
+  | 'sla.manage'
   | 'platform.manage';
 
 export const PERMISSIONS: readonly Permission[] = [
@@ -76,6 +81,9 @@ export const PERMISSIONS: readonly Permission[] = [
   'leads.assign',
   'crm.read',
   'crm.manage',
+  'tasks.read',
+  'tasks.manage',
+  'tasks.assign',
   'catalogs.read',
   'catalogs.manage',
   'orders.read',
@@ -117,6 +125,8 @@ export const PERMISSIONS: readonly Permission[] = [
   'notifications.manage',
   'reports.read',
   'reports.advanced',
+  'sla.read',
+  'sla.manage',
   'platform.manage',
 ];
 
@@ -124,6 +134,7 @@ export const PERMISSIONS: readonly Permission[] = [
 // consistente. El backend sigue siendo la autoridad final.
 export const PERMISSION_MODULES = {
   crm: ['crm.read', 'crm.manage'],
+  tasks: ['tasks.read', 'tasks.manage', 'tasks.assign'],
   catalogs: ['catalogs.read', 'catalogs.manage'],
   orders: ['orders.read', 'orders.manage'],
   quotes: ['quotes.read', 'quotes.manage'],
@@ -145,5 +156,6 @@ export const PERMISSION_MODULES = {
   settings: ['settings.read', 'settings.manage'],
   notifications: ['notifications.read', 'notifications.manage'],
   reports: ['reports.read', 'reports.advanced'],
+  sla: ['sla.read', 'sla.manage'],
   platform: ['platform.manage'],
 } as const;

@@ -261,7 +261,7 @@ router.post('/send-template', async (req: any, res: any) => {
       }
 
       if (conversation) {
-        await supabase.from('messages').insert({
+        const tplPayload: Record<string, any> = {
           organization_id: orgId,
           conversation_id: conversation.id,
           contact_id: contact.id,
@@ -271,7 +271,21 @@ router.post('/send-template', async (req: any, res: any) => {
           platform_connection_id: cloudConn.id,
           content: `[Template: ${templateName}]`,
           status: 'sent',
-        });
+          sender_type: 'agent',
+          sent_by: (req as any).userId || null,
+        };
+        let { error: tplMsgErr } = await supabase.from('messages').insert(tplPayload);
+        if (tplMsgErr?.code === '42703') {
+          const { sender_type, sent_by, ...rest } = tplPayload;
+          void sender_type; void sent_by;
+          ({ error: tplMsgErr } = await supabase.from('messages').insert(rest));
+        }
+        if (tplMsgErr) console.error('[MessageTemplates] message insert error:', tplMsgErr.message);
+
+        try {
+          const { onConversationMessage } = await import('../sla/slaEngine.service');
+          void onConversationMessage(orgId, conversation.id).catch(() => {});
+        } catch { /* SLA opcional */ }
 
         await supabase
           .from('conversations')

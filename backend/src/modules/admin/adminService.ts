@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { supabase } from '../../core/config/supabase';
 import { isMissingRelation } from '../../access/membership';
+import { notificationService } from '../notifications/notification.service';
 
 export const adminService = {
   // --- ORGANIZATIONS ---
@@ -60,7 +61,13 @@ export const adminService = {
     return org;
   },
 
-  async updateOrganizationNotification(id: string, notification: string | null, showPopup: boolean) {
+  async updateOrganizationNotification(
+    id: string,
+    notification: string | null,
+    showPopup: boolean,
+    actorUserId?: string | null,
+    rich?: { title?: string | null; imageUrl?: string | null; ctaLabel?: string | null; ctaUrl?: string | null },
+  ) {
     const { data: org, error } = await supabase
       .from('organizations')
       .update({
@@ -72,6 +79,57 @@ export const adminService = {
       .single();
 
     if (error) throw error;
+
+    // Entrega real: crea el anuncio enriquecido (popup con imagen/CTA, visto
+    // por usuario vía org_announcement_views) y publica la notificación in-app
+    // a todos los usuarios de la organización.
+    const message = (notification || '').trim();
+    const title = (rich?.title || '').trim() || null;
+    const imageUrl = (rich?.imageUrl || '').trim() || null;
+    const ctaLabel = (rich?.ctaLabel || '').trim() || null;
+    const ctaUrl = (rich?.ctaUrl || '').trim() || null;
+    let announcementId: string | null = null;
+
+    if (message) {
+      const { data: announcement, error: annError } = await supabase
+        .from('org_announcements')
+        .insert({
+          organization_id: id,
+          title,
+          message,
+          image_url: imageUrl,
+          cta_label: ctaLabel,
+          cta_url: ctaUrl,
+          show_popup: Boolean(showPopup),
+          created_by: actorUserId || null,
+        })
+        .select('id')
+        .single();
+
+      if (annError) {
+        // Pre-021 la tabla no existe: el aviso igual se publica in-app.
+        if (!isMissingRelation(annError)) {
+          console.error('[Admin] No se pudo crear el anuncio:', annError);
+        }
+      } else {
+        announcementId = announcement?.id || null;
+      }
+
+      try {
+        await notificationService.publish(id, actorUserId || 'system', {
+          category: 'system',
+          severity: 'warning',
+          scope: 'organization',
+          title: title || 'Aviso del equipo SparkBots',
+          message,
+          dedupeKey: announcementId ? `announcement:${announcementId}` : undefined,
+        });
+      } catch (notifyError) {
+        // La notificación no debe impedir guardar el aviso en la organización.
+        console.error('[Admin] No se pudo publicar la notificación a la organización:', notifyError);
+      }
+    }
+
     return org;
   },
 

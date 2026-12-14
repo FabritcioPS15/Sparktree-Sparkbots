@@ -246,7 +246,7 @@ export const RegisterForm = () => {
           {!loadingPlans && plans.length === 0 && <option value="">No hay planes disponibles</option>}
           {plans.map((plan) => (
             <option key={plan.id} value={plan.id}>
-              {plan.name} · {plan.price === 0 ? 'Gratis' : `${plan.currency} ${plan.price}/mes`}
+              {plan.name} · {plan.price === 0 ? 'Gratis' : `S/. ${plan.price}/mes`}
             </option>
           ))}
         </select>

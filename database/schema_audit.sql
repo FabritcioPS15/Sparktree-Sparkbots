@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
   organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
   user_id uuid REFERENCES public.users(id) ON DELETE SET NULL,
   user_email text,
-  action text NOT NULL CHECK (action IN ('CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'ASSIGN', 'UNASSIGN', 'TRANSFER', 'REACTIVATE_BOT', 'EXPORT', 'OTHER')),
+  action text NOT NULL CHECK (action IN ('CREATE', 'REGISTER', 'UPDATE', 'DELETE', 'LOGIN', 'ASSIGN', 'UNASSIGN', 'TRANSFER', 'REACTIVATE_BOT', 'EXPORT', 'OTHER')),
   resource_type text,
   resource_id text,
   details text,

@@ -27,7 +27,7 @@ export class BillingService extends EventEmitter {
         name: 'Free',
         type: 'free',
         price: 0,
-        currency: 'USD',
+        currency: 'PEN',
         cycle: 'monthly',
         features: ['Basic messaging', '1 channel', '100 messages/month'],
         limits: {
@@ -44,7 +44,7 @@ export class BillingService extends EventEmitter {
         name: 'Starter',
         type: 'starter',
         price: 29,
-        currency: 'USD',
+        currency: 'PEN',
         cycle: 'monthly',
         features: ['Unlimited messaging', '3 channels', '10,000 messages/month', 'Basic workflows', 'AI assistant'],
         limits: {
@@ -61,7 +61,7 @@ export class BillingService extends EventEmitter {
         name: 'Professional',
         type: 'professional',
         price: 99,
-        currency: 'USD',
+        currency: 'PEN',
         cycle: 'monthly',
         features: ['Unlimited messaging', 'Unlimited channels', '100,000 messages/month', 'Advanced workflows', 'AI assistant', 'Priority support'],
         limits: {
@@ -78,7 +78,7 @@ export class BillingService extends EventEmitter {
         name: 'Enterprise',
         type: 'enterprise',
         price: 299,
-        currency: 'USD',
+        currency: 'PEN',
         cycle: 'monthly',
         features: ['Everything in Professional', 'Unlimited users', 'Unlimited workflows', 'Custom integrations', 'Dedicated support', 'SLA'],
         limits: {

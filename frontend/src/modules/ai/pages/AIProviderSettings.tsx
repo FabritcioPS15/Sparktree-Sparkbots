@@ -10,7 +10,7 @@ import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
 import { cn } from '../../../utils/cn';
 import { Dropdown } from '../../../components/ui/Dropdown';
-import { getAIProviders, saveAIProvider, deleteAIProvider, testAIProvider } from '../../../services/api';
+import { getAIProviders, saveAIProvider, deleteAIProvider, testAIProvider, getAssistantPrompt, setAssistantPrompt } from '../../../services/api';
 import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -122,6 +122,10 @@ export const AIProviderSettings = () => {
   const [showKey, setShowKey] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState<LLMProvider | null>(null);
   const [globalError, setGlobalError] = useState('');
+  const [assistantPrompt, setAssistantPromptText] = useState('');
+  const [assistantPromptSaved, setAssistantPromptSaved] = useState('');
+  const [savingPrompt, setSavingPrompt] = useState(false);
+  const [promptMessage, setPromptMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const { can } = usePermissions();
   const canConfigure = can('ai.configure');
   const queryClient = useQueryClient();
@@ -156,6 +160,35 @@ export const AIProviderSettings = () => {
 
   const refreshProviders = () =>
     queryClient.invalidateQueries({ queryKey: queryKeys.ai.providers(organizationId) });
+
+  const promptQuery = useQuery({
+    queryKey: queryKeys.aiAssistant.prompt(organizationId),
+    queryFn: getAssistantPrompt,
+    enabled: !!organizationId && can('ai.use'),
+    staleTime: 60 * 1000,
+    retry: 1,
+  });
+
+  useEffect(() => {
+    if (promptQuery.data && promptQuery.data.prompt !== assistantPromptSaved) {
+      setAssistantPromptText(promptQuery.data.prompt || '');
+      setAssistantPromptSaved(promptQuery.data.prompt || '');
+    }
+  }, [promptQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleSavePrompt = async () => {
+    setSavingPrompt(true);
+    setPromptMessage(null);
+    try {
+      const res = await setAssistantPrompt(assistantPrompt.trim());
+      setAssistantPromptSaved(res.prompt || '');
+      setPromptMessage({ type: 'success', text: 'Instrucciones guardadas. La IA las aplicará en las próximas respuestas.' });
+      queryClient.invalidateQueries({ queryKey: queryKeys.aiAssistant.prompt(organizationId) });
+    } catch (err: any) {
+      setPromptMessage({ type: 'error', text: err?.response?.data?.error || 'No se pudo guardar. Requiere la migración 020 aplicada.' });
+    }
+    setSavingPrompt(false);
+  };
 
   const updateProvider = (provider: LLMProvider, patch: Partial<ProviderState>) => {
     setProviders(prev => ({
@@ -462,6 +495,49 @@ export const AIProviderSettings = () => {
                 </div>
               );
             })}
+          </div>
+
+          {/* Asistente IA en conversaciones (H7) */}
+          <div className="rounded-2xl border border-violet-200/70 dark:border-violet-500/20 bg-violet-50/40 dark:bg-violet-500/5 p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <Bot className="w-4 h-4 text-violet-500" />
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">Asistente IA en conversaciones</h3>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Instrucciones que la IA aplicará al sugerir respuestas, resumir y auto-responder en el Inbox.
+              Se combinan con el nombre de tu organización y el tono de tu chatbot de flujos.
+            </p>
+            {promptQuery.data && !promptQuery.data.available && (
+              <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                Las instrucciones personalizadas requieren la migración 020 aplicada en la base de datos.
+              </p>
+            )}
+            <textarea
+              value={assistantPrompt}
+              onChange={(e) => setAssistantPromptText(e.target.value.slice(0, 2000))}
+              rows={4}
+              maxLength={2000}
+              disabled={!canConfigure}
+              placeholder="Ej: Responde siempre en español neutro, ofrece descuentos solo hasta 10%, menciona que entregamos en 24h…"
+              className="w-full px-3.5 py-3 bg-white dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500/40 resize-y disabled:opacity-60"
+            />
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[10px] text-slate-400">{assistantPrompt.length}/2000</span>
+              {canConfigure && (
+                <button
+                  onClick={handleSavePrompt}
+                  disabled={savingPrompt || assistantPrompt.trim() === assistantPromptSaved}
+                  className="h-9 px-4 flex items-center gap-2 bg-gradient-to-r from-violet-500 to-violet-600 hover:opacity-90 text-white rounded-xl font-black text-[10px] uppercase tracking-widest transition-all disabled:opacity-50 shadow-md"
+                >
+                  {savingPrompt ? <><Loader size="xs" /> Guardando...</> : 'Guardar instrucciones'}
+                </button>
+              )}
+            </div>
+            {promptMessage && (
+              <p className={`text-xs font-semibold ${promptMessage.type === 'success' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+                {promptMessage.text}
+              </p>
+            )}
           </div>
 
           <p className="text-[10px] text-slate-400 text-center">

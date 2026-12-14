@@ -54,7 +54,7 @@ interface Quote {
   history: HistoryEntry[];
 }
 
-const fmt = (n: number) => n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = (n: number) => `S/. ${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const calcSubtotal = (items: QuoteItem[]) => items.reduce((s, i) => s + i.quantity * i.unitPrice, 0);
 const calcTax = (sub: number, rate: number) => sub * (rate / 100);
 const calcTotal = (sub: number, tax: number, disc: number) => sub + tax - disc;
@@ -396,7 +396,7 @@ export const Cotizaciones = () => {
         )}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
           {[
-            { label: 'Total Cotizado', value: `$${fmt(totals.totalAmount)}`, icon: DollarSign, color: 'text-accent-500', bg: 'bg-accent-500/10' },
+            { label: 'Total Cotizado', value: fmt(totals.totalAmount), icon: DollarSign, color: 'text-accent-500', bg: 'bg-accent-500/10' },
             { label: 'Borrador', value: totals.draftCount, icon: FileText, color: 'text-slate-500', bg: 'bg-slate-500/10' },
             { label: 'Enviadas', value: totals.sentCount, icon: Send, color: 'text-sky-500', bg: 'bg-sky-500/10' },
             { label: 'Aceptadas', value: totals.acceptedCount, icon: ClipboardList, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },

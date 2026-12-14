@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
   Building2, Users, CreditCard, AlertTriangle,
-  CheckCircle, Clock, Bell, Eye, Crown, TrendingUp, Send, LogIn
+  CheckCircle, Clock, Bell, Eye, Crown, TrendingUp, Send, LogIn,
+  Image as ImageIcon, Link2, BarChart3
 } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
@@ -20,6 +21,7 @@ import { useNotifications } from '../../../contexts/NotificationContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { getAdminOrganizations, updateOrganizationPayment, updateOrganizationNotification } from '../../../services/api';
 import { queryKeys } from '../../../services/queryKeys';
+import { CompanyProfileModal } from '../components/CompanyProfileModal';
 
 interface Company {
   id: string;
@@ -52,7 +54,12 @@ export const Companies = () => {
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [showNotifyModal, setShowNotifyModal] = useState(false);
   const [notificationMsg, setNotificationMsg] = useState('');
+  const [notificationTitle, setNotificationTitle] = useState('');
+  const [notificationImage, setNotificationImage] = useState('');
+  const [notificationCtaLabel, setNotificationCtaLabel] = useState('');
+  const [notificationCtaUrl, setNotificationCtaUrl] = useState('');
   const [showPopup, setShowPopup] = useState(false);
+  const [profileCompanyId, setProfileCompanyId] = useState<string | null>(null);
   const [switchingCompanyId, setSwitchingCompanyId] = useState<string | null>(null);
   const { addNotification } = useNotifications();
   const { switchOrganization } = useAuth();
@@ -105,14 +112,37 @@ export const Companies = () => {
     }
   };
 
+  const resetNotifyForm = () => {
+    setNotificationMsg('');
+    setNotificationTitle('');
+    setNotificationImage('');
+    setNotificationCtaLabel('');
+    setNotificationCtaUrl('');
+    setShowPopup(false);
+  };
+
+  const openNotifyModal = (org: Company) => {
+    setSelectedCompany(org);
+    setNotificationMsg(org.admin_notification || '');
+    setShowPopup(org.show_overdue_popup || false);
+    setShowNotifyModal(true);
+  };
+
   const handleSendNotification = async () => {
     if (!selectedCompany || !notificationMsg.trim()) return;
     try {
-      await updateOrganizationNotification(selectedCompany.id, notificationMsg, showPopup);
-      patchCompany(selectedCompany.id, { admin_notification: notificationMsg, show_overdue_popup: showPopup });
-      addNotification({ type: 'success', title: 'Notificación enviada', message: `Mensaje enviado a ${selectedCompany.name}` });
+      await updateOrganizationNotification(selectedCompany.id, {
+        notification: notificationMsg.trim(),
+        showPopup,
+        title: notificationTitle.trim() || undefined,
+        imageUrl: notificationImage.trim() || undefined,
+        ctaLabel: notificationCtaLabel.trim() || undefined,
+        ctaUrl: notificationCtaUrl.trim() || undefined,
+      });
+      patchCompany(selectedCompany.id, { admin_notification: notificationMsg.trim(), show_overdue_popup: showPopup });
+      addNotification({ type: 'success', title: 'Anuncio enviado', message: `Aviso${showPopup ? ' con popup' : ''} entregado a los usuarios de ${selectedCompany.name}` });
       setShowNotifyModal(false);
-      setNotificationMsg('');
+      resetNotifyForm();
     } catch {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo enviar la notificación' });
     }
@@ -259,7 +289,7 @@ export const Companies = () => {
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">MRR Total</p>
               <TrendingUp className="w-4 h-4 text-accent-500" />
             </div>
-            <p className="text-2xl font-black text-accent-500">${stats.mrr}</p>
+            <p className="text-2xl font-black text-accent-500">S/. {stats.mrr}</p>
           </div>
         </div>
 
@@ -298,9 +328,10 @@ export const Companies = () => {
               {
                 element: (
                   <KebabMenu actions={[
-                    { label: switchingCompanyId === org.id ? 'Entrando...' : 'Entrar como empresa', icon: <LogIn className="w-3.5 h-3.5" />, onClick: () => handleEnterCompany(org), disabled: Boolean(switchingCompanyId) },
+                    { label: 'Entrar como empresa', icon: <LogIn className="w-3.5 h-3.5" />, onClick: () => handleEnterCompany(org), disabled: Boolean(switchingCompanyId) },
                     { label: 'Ver detalle', icon: <Eye className="w-3.5 h-3.5" />, onClick: () => setSelectedCompany(org) },
-                    { label: 'Enviar notificación', icon: <Bell className="w-3.5 h-3.5" />, onClick: () => { setSelectedCompany(org); setNotificationMsg(org.admin_notification || ''); setShowPopup(org.show_overdue_popup || false); setShowNotifyModal(true); } },
+                    { label: 'Perfil 360°', icon: <BarChart3 className="w-3.5 h-3.5" />, onClick: () => setProfileCompanyId(org.id) },
+                    { label: 'Enviar notificación', icon: <Bell className="w-3.5 h-3.5" />, onClick: () => openNotifyModal(org) },
                   ]} />
                 )
               }
@@ -330,7 +361,7 @@ export const Companies = () => {
                 <Badge variant={planVariant(selectedCompany.plan)} size="sm" shape="rounded" icon={<Crown className="w-3 h-3" />}>
                   {planLabel(selectedCompany.plan)}
                 </Badge>
-                <p className="text-[10px] text-slate-400 mt-1 font-medium">${getPlanPrice(selectedCompany.plan)}/mes</p>
+                <p className="text-[10px] text-slate-400 mt-1 font-medium">S/. {getPlanPrice(selectedCompany.plan)}/mes</p>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700/50">
                 <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Estado de Pago</p>
@@ -361,7 +392,10 @@ export const Companies = () => {
             )}
 
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" leftIcon={<Bell className="w-4 h-4" />} onClick={() => { setNotificationMsg(selectedCompany.admin_notification || ''); setShowPopup(selectedCompany.show_overdue_popup || false); setShowNotifyModal(true); }} className="flex-1">
+              <Button variant="outline" size="sm" leftIcon={<BarChart3 className="w-4 h-4" />} onClick={() => setProfileCompanyId(selectedCompany.id)} className="flex-1">
+                Perfil 360°
+              </Button>
+              <Button variant="outline" size="sm" leftIcon={<Bell className="w-4 h-4" />} onClick={() => openNotifyModal(selectedCompany)} className="flex-1">
                 Enviar Notificación
               </Button>
               <Button variant={selectedCompany.payment_status === 'overdue' ? 'danger' : 'outline'} size="sm" leftIcon={<CreditCard className="w-4 h-4" />} onClick={() => handlePaymentStatus(selectedCompany, selectedCompany.payment_status === 'paid' ? 'overdue' : 'paid')} className="flex-1">
@@ -376,12 +410,23 @@ export const Companies = () => {
       <Modal
         open={showNotifyModal}
         onClose={() => setShowNotifyModal(false)}
-        title="Enviar Notificación"
+        title="Enviar Anuncio"
         subtitle={selectedCompany?.name || ''}
         icon={<Bell className="w-5 h-5 text-accent-500" />}
-        size="sm"
+        size="md"
       >
         <div className="space-y-4">
+          <div>
+            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Título (opcional)</p>
+            <input
+              type="text"
+              value={notificationTitle}
+              onChange={(e) => setNotificationTitle(e.target.value)}
+              placeholder="Ej. Mantenimiento programado"
+              className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-accent-500/30 focus:border-accent-500"
+            />
+          </div>
+
           <div>
             <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Mensaje</p>
             <textarea
@@ -393,6 +438,47 @@ export const Companies = () => {
             />
           </div>
 
+          <div>
+            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1">
+              <ImageIcon className="w-3 h-3" /> URL de imagen (opcional)
+            </p>
+            <input
+              type="url"
+              value={notificationImage}
+              onChange={(e) => setNotificationImage(e.target.value)}
+              placeholder="https://..."
+              className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-accent-500/30 focus:border-accent-500"
+            />
+            {notificationImage.trim() && (
+              <img src={notificationImage.trim()} alt="Vista previa" className="mt-2 w-full max-h-32 object-cover rounded-lg border border-slate-200 dark:border-slate-700" />
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1">
+                <Link2 className="w-3 h-3" /> Texto del botón
+              </p>
+              <input
+                type="text"
+                value={notificationCtaLabel}
+                onChange={(e) => setNotificationCtaLabel(e.target.value)}
+                placeholder="Ver más"
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-accent-500/30 focus:border-accent-500"
+              />
+            </div>
+            <div>
+              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Enlace del botón</p>
+              <input
+                type="url"
+                value={notificationCtaUrl}
+                onChange={(e) => setNotificationCtaUrl(e.target.value)}
+                placeholder="https://... o /ruta"
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-accent-500/30 focus:border-accent-500"
+              />
+            </div>
+          </div>
+
           <label className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 cursor-pointer">
             <input
               type="checkbox"
@@ -402,18 +488,24 @@ export const Companies = () => {
             />
             <div>
               <p className="text-xs font-bold text-slate-700 dark:text-slate-300">Mostrar popup al iniciar sesión</p>
-              <p className="text-[9px] text-slate-400">La empresa verá este mensaje como un popup cuando accedan al sistema</p>
+              <p className="text-[9px] text-slate-400">Los usuarios verán el anuncio como popup una sola vez (con imagen y botón si los agregaste)</p>
             </div>
           </label>
 
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setShowNotifyModal(false)} className="flex-1">Cancelar</Button>
+            <Button variant="outline" size="sm" onClick={() => { setShowNotifyModal(false); resetNotifyForm(); }} className="flex-1">Cancelar</Button>
             <Button variant="primary" size="sm" leftIcon={<Send className="w-4 h-4" />} onClick={handleSendNotification} disabled={!notificationMsg.trim()} className="flex-1">
               Enviar
             </Button>
           </div>
         </div>
       </Modal>
+
+      <CompanyProfileModal
+        companyId={profileCompanyId}
+        companyName={companies.find(c => c.id === profileCompanyId)?.name}
+        onClose={() => setProfileCompanyId(null)}
+      />
     </PageContainer>
   );
 };

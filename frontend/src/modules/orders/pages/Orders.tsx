@@ -132,7 +132,7 @@ export const Orders = () => {
     { key: 'id', header: 'Orden ID' },
     { key: 'customer', header: 'Cliente' },
     { key: 'items', header: 'Items' },
-    { key: 'total', header: 'Total', render: (v: number) => `$${v.toFixed(2)}` },
+    { key: 'total', header: 'Total', render: (v: number) => `S/. ${v.toFixed(2)}` },
     { key: 'status', header: 'Estado', render: (v: string) => <StatusBadge status={v} /> },
     { key: 'date', header: 'Fecha' },
     { key: 'channel', header: 'Canal' },
@@ -200,7 +200,7 @@ export const Orders = () => {
                   <p className={`${LIST_SECONDARY} font-mono mb-2`}>{order.id}</p>
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-xs text-slate-500">{order.items} items · {order.channel}</span>
-                    <span className="text-sm font-black text-slate-900 dark:text-white">${order.total.toFixed(2)}</span>
+                    <span className="text-sm font-black text-slate-900 dark:text-white">S/. {order.total.toFixed(2)}</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className={LIST_SECONDARY}>{order.date}</span>

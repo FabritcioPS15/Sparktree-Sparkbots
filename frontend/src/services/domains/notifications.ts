@@ -29,3 +29,27 @@ export const clearNotifications = async () => {
   const response = await api.delete('/notifications');
   return response.data;
 };
+
+// ---------- H5: Preferencias de notificación ----------
+
+export interface NotificationPreferences {
+  mutedCategories: string[];
+  desktopEnabled: boolean;
+  soundEnabled: boolean;
+  quietHours: { start: string; end: string } | null;
+}
+
+export interface NotificationCategory {
+  id: string;
+  label: string;
+}
+
+export const getNotificationPreferences = async (): Promise<{ preferences: NotificationPreferences; categories: NotificationCategory[] }> => {
+  const response = await api.get('/notifications/preferences');
+  return response.data;
+};
+
+export const updateNotificationPreferences = async (data: Partial<NotificationPreferences>) => {
+  const response = await api.put('/notifications/preferences', data);
+  return response.data as { preferences: NotificationPreferences };
+};

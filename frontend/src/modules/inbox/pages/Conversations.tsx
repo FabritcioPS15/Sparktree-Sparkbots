@@ -2,10 +2,10 @@
 import type { CSSProperties } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { getConversations, getConversationById, getConversationMessages, deleteConversation, getCatalogs, getTeamUsers, assignAgentToConversation } from '../../../services/api';
+import { getConversations, getConversationById, getConversationMessages, deleteConversation, getCatalogs, getTeamUsers, assignAgentToConversation, getAiStatus, suggestReply, summarizeConversation, getAutoReply, setAutoReply, sendSurveyLink } from '../../../services/api';
 import api from '../../../services/api';
 import {
-  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, CheckCircle2, XCircle, BookmarkPlus, Tag, RotateCcw
+  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, CheckCircle2, XCircle, BookmarkPlus, Tag, RotateCcw, Sparkles, ClipboardList
 } from 'lucide-react';
 import { TbMessages, TbMessageCirclePlus, TbPlugConnected } from "react-icons/tb";
 
@@ -87,6 +87,63 @@ const formatWindowDateTime = (date: Date) => {
 };
 
 const CONVERSATIONS_PAGE_SIZE = 100;
+
+const formatSlaRemaining = (seconds: number | null) => {
+  if (seconds == null) return '';
+  if (seconds >= 3600) return `${Math.floor(seconds / 3600)} h`;
+  if (seconds >= 60) return `${Math.floor(seconds / 60)} min`;
+  return `${Math.max(0, seconds)} s`;
+};
+
+type SlaView = {
+  conversationId: string;
+  status: string;
+  policyName?: string | null;
+  firstResponse?: { remainingSeconds: number | null; breached: boolean; done: boolean; targetSeconds: number | null; elapsedSeconds: number };
+  resolution?: { remainingSeconds: number | null; breached: boolean; done: boolean; targetSeconds: number | null; elapsedSeconds: number };
+  paused?: boolean;
+  pauseReason?: string | null;
+};
+
+const SlaBadge = ({ sla }: { sla: SlaView | undefined }) => {
+  if (!sla || ['completed', 'cancelled'].includes(sla.status)) return null;
+
+  const breached = sla.status === 'breached'
+    || sla.firstResponse?.breached
+    || sla.resolution?.breached;
+  const firstPending = !sla.firstResponse?.done && sla.firstResponse?.remainingSeconds != null;
+  const activeMetric = firstPending ? sla.firstResponse! : sla.resolution;
+  const remaining = activeMetric?.remainingSeconds ?? null;
+
+  let label = 'SLA';
+  let cls = 'bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300';
+  let tooltip = sla.policyName ? `Política: ${sla.policyName}` : 'Sin política SLA';
+
+  if (sla.paused) {
+    label = 'SLA · pausado';
+    cls = 'bg-gray-100 text-gray-500 dark:bg-gray-500/15 dark:text-gray-400';
+    tooltip = `SLA en pausa${sla.pauseReason ? `: ${sla.pauseReason}` : ''}`;
+  } else if (breached) {
+    label = 'SLA · vencido';
+    cls = 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300';
+    tooltip = 'Se incumplió el objetivo SLA de esta conversación';
+  } else if (sla.status === 'warning' || (remaining != null && sla.firstResponse?.targetSeconds && remaining <= sla.firstResponse.targetSeconds * 0.2)) {
+    label = `SLA · ${formatSlaRemaining(remaining) || 'pronto'}`;
+    cls = 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300';
+    tooltip = `SLA próximo a vencer${remaining != null ? ` (quedan ${formatSlaRemaining(remaining)})` : ''}`;
+  } else if (remaining != null) {
+    label = `SLA · ${formatSlaRemaining(remaining)}`;
+    tooltip = `Tiempo restante estimado del SLA (tiempo hábil)`;
+  }
+
+  return (
+    <Tooltip content={tooltip}>
+      <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider shrink-0 ${cls}`}>
+        {label}
+      </span>
+    </Tooltip>
+  );
+};
 const CONVERSATIONS_LIST_PARAMS = { limit: CONVERSATIONS_PAGE_SIZE } as const;
 
 const QUICK_REPLIES_STORAGE_KEY = 'sparkbot_quick_replies';
@@ -399,6 +456,121 @@ export const Conversations = () => {
     retry: 2,
   });
   const pendingReplyCount = pendingCountQuery.data?.count ?? 0;
+
+  // ============ Asistente IA (H7) ============
+  // Estado del provider (cacheado 5 min) + toggle de auto-respuesta por conversación.
+  const aiStatusQuery = useQuery({
+    queryKey: queryKeys.aiAssistant.status(organizationId),
+    queryFn: getAiStatus,
+    enabled: !!organizationId,
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+  });
+  const aiAvailable = aiStatusQuery.data?.available === true;
+
+  const autoReplyQuery = useQuery({
+    queryKey: queryKeys.aiAssistant.autoReply(organizationId, selectedConv?._id || ''),
+    queryFn: () => getAutoReply(selectedConv!._id),
+    enabled: !!organizationId && !!selectedConv?._id && aiAvailable,
+    retry: 1,
+  });
+  const autoReplyEnabled = autoReplyQuery.data?.enabled === true;
+
+  const [aiAction, setAiAction] = useState<'suggest' | 'summary' | 'survey' | 'auto' | null>(null);
+  const [aiSummary, setAiSummary] = useState<string | null>(null);
+
+  const handleAiSuggest = async () => {
+    if (!selectedConv || aiAction) return;
+    setAiAction('suggest');
+    try {
+      const res = await suggestReply(selectedConv._id);
+      setMessageText(res.suggestion);
+      addNotification({ type: 'success', title: 'Sugerencia generada', message: 'Revisa y edita antes de enviar.' });
+    } catch (err: any) {
+      addNotification({ type: 'error', title: 'IA no disponible', message: err?.response?.data?.error || 'No se pudo generar la sugerencia.' });
+    } finally {
+      setAiAction(null);
+      setIsChatMenuOpen(false);
+    }
+  };
+
+  const handleAiSummary = async () => {
+    if (!selectedConv || aiAction) return;
+    setAiAction('summary');
+    try {
+      const res = await summarizeConversation(selectedConv._id);
+      setAiSummary(res.summary);
+    } catch (err: any) {
+      addNotification({ type: 'error', title: 'IA no disponible', message: err?.response?.data?.error || 'No se pudo resumir la conversación.' });
+    } finally {
+      setAiAction(null);
+      setIsChatMenuOpen(false);
+    }
+  };
+
+  const handleToggleAutoReply = async () => {
+    if (!selectedConv || aiAction) return;
+    setAiAction('auto'); // flag "busy" genérico para el toggle
+    try {
+      await setAutoReply(selectedConv._id, !autoReplyEnabled);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.aiAssistant.autoReply(organizationId, selectedConv._id) });
+      addNotification({
+        type: 'success',
+        title: autoReplyEnabled ? 'Auto-respuesta IA desactivada' : 'Auto-respuesta IA activada',
+        message: autoReplyEnabled ? 'La IA dejará de responder esta conversación.' : 'La IA responderá cuando el bot esté en pausa o no haya flujo activo.',
+      });
+    } catch (err: any) {
+      addNotification({ type: 'error', title: 'No se pudo cambiar el ajuste', message: err?.response?.data?.error || 'Inténtalo de nuevo.' });
+    } finally {
+      setAiAction(null);
+      setIsChatMenuOpen(false);
+    }
+  };
+
+  const handleSendSurvey = async () => {
+    if (!selectedConv || aiAction) return;
+    setAiAction('survey');
+    try {
+      await sendSurveyLink(selectedConv._id);
+      await queryClient.invalidateQueries({ queryKey: messagesKey });
+      addNotification({ type: 'success', title: 'Encuesta enviada', message: 'El link de calificación se envió por el canal de la conversación.' });
+    } catch (err: any) {
+      addNotification({ type: 'error', title: 'No se pudo enviar la encuesta', message: err?.response?.data?.error || 'Inténtalo de nuevo.' });
+    } finally {
+      setAiAction(null);
+      setIsChatMenuOpen(false);
+    }
+  };
+
+  // Estados SLA de las conversaciones visibles (una sola llamada batch; el
+  // backend recalcula con tiempo hábil). Refetch lento para no penalizar el Inbox.
+  const slaConversationIds = useMemo(
+    () => allConversations.map((c: any) => c._id).filter(Boolean).slice(0, 200),
+    [allConversations]
+  );
+  const slaStatesQuery = useQuery({
+    queryKey: queryKeys.sla.states(organizationId, slaConversationIds),
+    queryFn: async () => {
+      const res = await api.get('/sla/conversations', { params: { ids: slaConversationIds.join(',') } });
+      return (res.data?.states || []) as Array<{
+        conversationId: string;
+        status: string;
+        policyName?: string | null;
+        firstResponse?: { remainingSeconds: number | null; breached: boolean; done: boolean; targetSeconds: number | null; elapsedSeconds: number };
+        resolution?: { remainingSeconds: number | null; breached: boolean; done: boolean; targetSeconds: number | null; elapsedSeconds: number };
+        paused?: boolean;
+        pauseReason?: string | null;
+      }>;
+    },
+    enabled: !!organizationId && slaConversationIds.length > 0,
+    refetchInterval: (_data, query) => (query.state.status === 'error' ? 120000 : 60000),
+    retry: 1,
+  });
+  const slaStatesByConv = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof slaStatesQuery.data>[number]>();
+    (slaStatesQuery.data || []).forEach((s) => map.set(s.conversationId, s));
+    return map;
+  }, [slaStatesQuery.data]);
 
   // Líneas de WhatsApp (Baileys + Cloud API), mismo merge que antes.
   const whatsappLinesQuery = useQuery({
@@ -2583,6 +2755,7 @@ export const Conversations = () => {
                           <Star className="w-2.5 h-2.5 fill-current" /> Potencial
                         </span>
                       )}
+                      <SlaBadge sla={slaStatesByConv.get(conv._id)} />
                       {conv.tags?.map((tag: string, i: number) => (
                         <span key={i} className={`px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider shrink-0 ${getTagColor(tag)}`}>
                           {tag}
@@ -3014,40 +3187,69 @@ export const Conversations = () => {
                         {isChatMenuOpen && (
                           <>
                             <div className="fixed inset-0 z-40" onClick={() => setIsChatMenuOpen(false)} />
-                            <div className="absolute right-0 top-full mt-1 w-44 bg-white dark:bg-dark-card border border-gray-100 dark:border-white/5 rounded-xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-                              <button onClick={handleSearchInChat} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
-                                <Search className="w-4 h-4 text-gray-400" /> Buscar
+                            <div className="absolute right-0 top-full mt-1 w-60 bg-white dark:bg-dark-card border border-gray-100 dark:border-white/5 rounded-xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+                              {/* Conversación */}
+                              <button onClick={handleSearchInChat} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors whitespace-nowrap">
+                                <Search className="w-4 h-4 shrink-0 text-gray-400" /> Buscar en el chat
                               </button>
-                              <button onClick={() => handleMuteConversation(selectedConv._id)} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
-                                <Bell className={`w-4 h-4 ${mutedConversations.has(selectedConv._id) ? 'text-accent-500' : 'text-gray-400'}`} /> {mutedConversations.has(selectedConv._id) ? 'Silenciado' : 'Silenciar'}
+                              <button onClick={() => handleMuteConversation(selectedConv._id)} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors whitespace-nowrap">
+                                <Bell className={`w-4 h-4 shrink-0 ${mutedConversations.has(selectedConv._id) ? 'text-accent-500' : 'text-gray-400'}`} /> {mutedConversations.has(selectedConv._id) ? 'Conversación silenciada' : 'Silenciar conversación'}
                               </button>
-                              <button onClick={() => { handleTogglePotential(); setIsChatMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
-                                <Star className={`w-4 h-4 ${selectedConv.isPotential ? 'text-amber-500 fill-amber-500' : 'text-gray-400'}`} /> {selectedConv.isPotential ? 'Quitar potencial' : 'Marcar como potencial'}
+                              <button onClick={() => { handleTogglePotential(); setIsChatMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors whitespace-nowrap">
+                                <Star className={`w-4 h-4 shrink-0 ${selectedConv.isPotential ? 'text-amber-500 fill-amber-500' : 'text-gray-400'}`} /> {selectedConv.isPotential ? 'Quitar marca de potencial' : 'Marcar como potencial'}
                               </button>
-                              <button onClick={() => { setIsChatMenuOpen(false); setShowProfileModal(true); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
-                                <User className="w-4 h-4 text-violet-500" /> Perfil 360°
+                              <button onClick={() => { setIsTagEditorOpen(true); setIsChatMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors whitespace-nowrap">
+                                <Tag className="w-4 h-4 shrink-0 text-gray-400" /> Gestionar etiquetas
                               </button>
-                              <button onClick={() => { setIsTagEditorOpen(true); setIsChatMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
-                                <Tag className="w-4 h-4 text-gray-400" /> Etiquetas
+                              <button onClick={() => { setIsChatMenuOpen(false); setShowProfileModal(true); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors whitespace-nowrap">
+                                <User className="w-4 h-4 shrink-0 text-gray-400" /> Perfil 360°
                               </button>
-                              <button onClick={() => handleBlockContact(selectedConv.contactId?._id)} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
-                                <Shield className={`w-4 h-4 ${blockedContacts.has(selectedConv.contactId?._id || '') ? 'text-red-500' : 'text-gray-400'}`} /> {blockedContacts.has(selectedConv.contactId?._id || '') ? 'Bloqueado' : 'Bloquear'}
-                              </button>
-                              {isBotPaused(selectedConv) && (
-                                <button onClick={handleReactivateBot} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors">
-                                  <Bot className="w-4 h-4 text-emerald-500" /> Reactivar bot
+
+                              {/* Asistente IA */}
+                              {aiAvailable && (
+                                <>
+                                  <div className="border-t border-gray-100 dark:border-white/5" />
+                                  <div className="px-4 py-1.5 text-[9px] font-black uppercase tracking-widest text-violet-500 dark:text-violet-400 bg-violet-50/60 dark:bg-violet-500/5">
+                                    Asistente IA
+                                  </div>
+                                  <button onClick={handleAiSuggest} disabled={!!aiAction} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-500/10 transition-colors disabled:opacity-50 whitespace-nowrap">
+                                    <Sparkles className="w-4 h-4 shrink-0" /> {aiAction === 'suggest' ? 'Generando…' : 'Sugerir respuesta'}
+                                  </button>
+                                  <button onClick={handleAiSummary} disabled={!!aiAction} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-500/10 transition-colors disabled:opacity-50 whitespace-nowrap">
+                                    <ClipboardList className="w-4 h-4 shrink-0" /> {aiAction === 'summary' ? 'Resumiendo…' : 'Resumir conversación'}
+                                  </button>
+                                  <button onClick={handleToggleAutoReply} disabled={!!aiAction || autoReplyQuery.isLoading} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-50 whitespace-nowrap">
+                                    <Bot className={`w-4 h-4 shrink-0 ${autoReplyEnabled ? 'text-emerald-500' : 'text-gray-400'}`} /> {autoReplyEnabled ? 'Auto-respuesta IA: activa' : 'Auto-respuesta IA: inactiva'}
+                                  </button>
+                                </>
+                              )}
+
+                              {/* Encuesta y bot */}
+                              {(selectedConv as any).status === 'closed' && (
+                                <button onClick={handleSendSurvey} disabled={!!aiAction} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition-colors disabled:opacity-50 whitespace-nowrap">
+                                  <Star className="w-4 h-4 shrink-0" /> {aiAction === 'survey' ? 'Enviando…' : 'Enviar encuesta CSAT'}
                                 </button>
                               )}
-                              <button onClick={() => { setIsChatMenuOpen(false); setIsChatThemeOpen(true); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
-                                <Palette className="w-4 h-4 text-gray-400" /> Fondo del chat
-                              </button>
-                              {canAssignConversations && (
-                                <div className="border-t border-gray-100 dark:border-white/5" />
+                              {isBotPaused(selectedConv) && (
+                                <button onClick={handleReactivateBot} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors whitespace-nowrap">
+                                  <Bot className="w-4 h-4 shrink-0 text-emerald-500" /> Reactivar bot de flujos
+                                </button>
                               )}
-                              {canAssignConversations && (
-                              <button onClick={(e) => { setIsChatMenuOpen(false); handleDeleteConversation(e as any, selectedConv._id, selectedConv.contactId?._id); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors">
-                                <Trash2 className="w-4 h-4" /> Eliminar
+                              <button onClick={() => { setIsChatMenuOpen(false); setIsChatThemeOpen(true); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors whitespace-nowrap">
+                                <Palette className="w-4 h-4 shrink-0 text-gray-400" /> Fondo del chat
                               </button>
+                              <button onClick={() => handleBlockContact(selectedConv.contactId?._id)} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors whitespace-nowrap">
+                                <Shield className={`w-4 h-4 shrink-0 ${blockedContacts.has(selectedConv.contactId?._id || '') ? 'text-red-500' : 'text-gray-400'}`} /> {blockedContacts.has(selectedConv.contactId?._id || '') ? 'Contacto bloqueado' : 'Bloquear contacto'}
+                              </button>
+
+                              {/* Zona de peligro */}
+                              {canAssignConversations && (
+                                <>
+                                  <div className="border-t border-gray-100 dark:border-white/5" />
+                                  <button onClick={(e) => { setIsChatMenuOpen(false); handleDeleteConversation(e as any, selectedConv._id, selectedConv.contactId?._id); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors whitespace-nowrap">
+                                    <Trash2 className="w-4 h-4 shrink-0" /> Eliminar conversación
+                                  </button>
+                                </>
                               )}
                             </div>
                           </>
@@ -3358,7 +3560,7 @@ export const Conversations = () => {
                                 </div>
                                 <div className="flex-1 min-w-0">
                                   <p className="text-xs font-bold text-gray-900 dark:text-white truncate">{item.title}</p>
-                                  <p className="text-[10px] font-black text-accent-500 uppercase tracking-widest">{item.price ? `$${item.price}` : 'Sin precio'}</p>
+                                  <p className="text-[10px] font-black text-accent-500 uppercase tracking-widest">{item.price ? `S/. ${item.price}` : 'Sin precio'}</p>
                                 </div>
                               </button>
                             ))}
@@ -3976,6 +4178,38 @@ export const Conversations = () => {
               className="flex-1 py-3 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-xs font-bold rounded-xl hover:from-accent-600 hover:to-accent-700 transition-all shadow-md disabled:opacity-50"
             >
               {sending ? 'Enviando...' : 'Enviar ubicación'}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Modal Resumen IA (H7) */}
+      <Modal
+        open={aiSummary !== null}
+        onClose={() => setAiSummary(null)}
+        title="Resumen de la conversación"
+        subtitle="Generado por IA a partir del historial reciente"
+        icon={<ClipboardList className="w-5 h-5 text-violet-500" />}
+        size="md"
+      >
+        <div className="space-y-4">
+          <div className="bg-violet-50 dark:bg-violet-500/10 border border-violet-100 dark:border-violet-500/20 rounded-xl p-4">
+            <p className="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap leading-relaxed">{aiSummary}</p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => { navigator.clipboard?.writeText(aiSummary || ''); addNotification({ type: 'success', title: 'Copiado', message: 'Resumen copiado al portapapeles.' }); }}
+              className="flex-1 py-2.5 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
+            >
+              Copiar
+            </button>
+            <button
+              type="button"
+              onClick={() => setAiSummary(null)}
+              className="flex-1 py-2.5 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-xs font-bold rounded-xl hover:opacity-90 transition-all"
+            >
+              Cerrar
             </button>
           </div>
         </div>

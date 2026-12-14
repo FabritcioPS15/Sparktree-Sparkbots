@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Bell, Inbox, CheckCheck, Trash2, MailOpen, Mail, ExternalLink,
   ChevronLeft, ChevronRight, ListFilter, Info, AlertTriangle,
-  CheckCircle2, XCircle, Send, Users, Link2, Clock3,
+  CheckCircle2, XCircle, Send, Users, Link2, Clock3, Settings2,
 } from 'lucide-react';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
@@ -21,6 +21,7 @@ import { LIST_HEADER, LIST_CELL, LIST_PRIMARY, LIST_SECONDARY } from '../../../c
 import { useAuth } from '../../../contexts/AuthContext';
 import { useNotifications, type Notification, type NotificationKind } from '../../../contexts/NotificationContext';
 import { publishNotification } from '../../../services/api';
+import { NotificationPreferencesPanel } from '../components/NotificationPreferencesPanel';
 import { queryKeys } from '../../../services/queryKeys';
 
 const PAGE_SIZE = 10;
@@ -223,7 +224,7 @@ export const Notifications = () => {
   const queryClient = useQueryClient();
   const canManageNotifications = permissions.includes('notifications.manage');
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'recent' | 'all'>('recent');
+  const [activeTab, setActiveTab] = useState<'recent' | 'all' | 'preferences'>('recent');
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterType, setFilterType] = useState('all');
@@ -471,7 +472,7 @@ export const Notifications = () => {
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900/95">
           <div className="border-b border-slate-200 px-4 pt-4 dark:border-slate-700 sm:px-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-              <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800 sm:inline-flex" role="tablist" aria-label="Historial de notificaciones">
+              <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800 sm:inline-flex" role="tablist" aria-label="Historial de notificaciones">
                 <button
                   type="button"
                   role="tab"
@@ -490,6 +491,15 @@ export const Notifications = () => {
                 >
                   Todas <span className="ml-1 opacity-70">{notifications.length}</span>
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'preferences'}
+                  onClick={() => setActiveTab('preferences')}
+                  className={`rounded-lg px-4 py-2 text-sm font-bold transition-all ${activeTab === 'preferences' ? 'bg-white text-accent-600 shadow-sm dark:bg-slate-700 dark:text-accent-400' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'}`}
+                >
+                  <span className="inline-flex items-center gap-1.5"><Settings2 className="h-3.5 w-3.5" /> Preferencias</span>
+                </button>
               </div>
               <p className={`${LIST_SECONDARY} pb-2`}>
                 {activeTab === 'recent' ? 'Alertas de los últimos 7 días' : 'Historial completo de alertas'}
@@ -497,6 +507,10 @@ export const Notifications = () => {
             </div>
           </div>
 
+          {activeTab === 'preferences' ? (
+            <NotificationPreferencesPanel />
+          ) : (
+          <>
           <div className="grid gap-3 border-b border-slate-200 p-4 dark:border-slate-700 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_12rem_12rem_12rem_12rem] sm:p-6">
             <SearchBar
               value={searchTerm}
@@ -707,6 +721,8 @@ export const Notifications = () => {
                 </div>
               </div>
             </div>
+          )}
+          </>
           )}
         </div>
       </PageBody>

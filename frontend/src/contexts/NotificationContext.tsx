@@ -2,7 +2,8 @@ import React, { createContext, useContext, useState, useEffect, useRef, useCallb
 import { createPortal } from 'react-dom';
 import { Bell, AlertTriangle, CheckCircle, Info, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { clearNotifications as clearStoredNotifications, deleteNotification as deleteStoredNotification, getConversations, getLeads, getNotifications, markAllNotificationsRead, setNotificationRead } from '../services/api';
+import { clearNotifications as clearStoredNotifications, deleteNotification as deleteStoredNotification, getConversations, getLeads, getNotificationPreferences, getNotifications, markAllNotificationsRead, setNotificationRead } from '../services/api';
+import type { NotificationPreferences } from '../services/domains/notifications';
 import { useNotifications as useReapopNotifications } from 'reapop';
 import { useAuth } from './AuthContext';
 import { LIST_CELL, LIST_PRIMARY, LIST_SECONDARY } from '../components/ui/listStyles';
@@ -39,6 +40,8 @@ export type NotificationInput = Omit<Notification, 'id' | 'timestamp' | 'read' |
 
 interface NotificationContextType {
   notifications: Notification[];
+  notificationPreferences: NotificationPreferences;
+  refreshNotificationPreferences: () => Promise<void>;
   refreshNotifications: () => Promise<void>;
   addNotification: (notification: NotificationInput) => void;
   markAsRead: (id: string) => void;
@@ -135,8 +138,30 @@ interface NotificationProviderProps {
   children: ReactNode;
 }
 
+const DEFAULT_PREFS: NotificationPreferences = {
+  mutedCategories: [],
+  desktopEnabled: true,
+  soundEnabled: true,
+  quietHours: null,
+};
+
+/** true si la hora local actual cae dentro de la ventana quietHours (soporta cruce de medianoche). */
+const isQuietHoursNow = (quietHours: { start: string; end: string } | null): boolean => {
+  if (!quietHours) return false;
+  const now = new Date();
+  const cur = now.getHours() * 60 + now.getMinutes();
+  const [sh, sm] = quietHours.start.split(':').map(Number);
+  const [eh, em] = quietHours.end.split(':').map(Number);
+  const start = sh * 60 + sm;
+  const end = eh * 60 + em;
+  if (start === end) return false;
+  return start < end ? cur >= start && cur < end : cur >= start || cur < end;
+};
+
 export const NotificationProvider: React.FC<NotificationProviderProps> = ({ children }) => {
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>(DEFAULT_PREFS);
+  const prefsRef = useRef<NotificationPreferences>(DEFAULT_PREFS);
   const notificationsRef = useRef<Notification[]>([]);
   const loadedStorageKey = useRef<string | null>(null);
   const skipNextPersist = useRef(false);
@@ -153,10 +178,48 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
     setNotifications(next);
   }, []);
 
+  // Preferencias de notificación del usuario (H5). Se recargan al cambiar de
+  // usuario/organización y bajo demanda desde la página de notificaciones.
+  const refreshNotificationPreferences = useCallback(async () => {
+    if (!user) {
+      prefsRef.current = DEFAULT_PREFS;
+      setNotificationPreferences(DEFAULT_PREFS);
+      return;
+    }
+    try {
+      const res = await getNotificationPreferences();
+      const prefs = res?.preferences || DEFAULT_PREFS;
+      prefsRef.current = prefs;
+      setNotificationPreferences(prefs);
+    } catch {
+      // Si el endpoint no existe aún (pre-migración), mantener defaults.
+      prefsRef.current = DEFAULT_PREFS;
+      setNotificationPreferences(DEFAULT_PREFS);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    void refreshNotificationPreferences();
+  }, [refreshNotificationPreferences, organizationId]);
+
+  const isCategoryMuted = useCallback(
+    (category?: string) => Boolean(category) && prefsRef.current.mutedCategories.includes(category!),
+    []
+  );
+
+  const shouldFireDesktop = useCallback((n: { category?: string; type?: string }): boolean => {
+    const prefs = prefsRef.current;
+    if (!prefs.desktopEnabled) return false;
+    if (isCategoryMuted(n.category)) return false;
+    if (n.type !== 'error' && isQuietHoursNow(prefs.quietHours)) return false;
+    return true;
+  }, [isCategoryMuted]);
+
   // Notificaciones de escritorio (Notification API del navegador)
-  const fireDesktopNotification = useCallback((notification: Pick<Notification, 'id' | 'dedupeKey' | 'type' | 'title' | 'message' | 'action'>) => {
+  const fireDesktopNotification = useCallback((notification: Pick<Notification, 'id' | 'dedupeKey' | 'type' | 'title' | 'message' | 'action' | 'category'>) => {
     if (typeof window === 'undefined' || !('Notification' in window)) return;
     if (Notification.permission !== 'granted') return;
+    if (!shouldFireDesktop(notification)) return;
     try {
       const desktop = new Notification(notification.title, {
         body: notification.message,
@@ -174,7 +237,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
     } catch (error) {
       console.error('No se pudo mostrar la notificación de escritorio:', error);
     }
-  }, []);
+  }, [shouldFireDesktop]);
 
   // Pedir permiso de notificaciones con el primer gesto del usuario
   useEffect(() => {
@@ -277,18 +340,25 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
     };
     replaceNotifications([newNotification, ...notificationsRef.current].slice(0, MAX_STORED_NOTIFICATIONS));
 
-    notify({
-      title: notification.title,
-      message: notification.message,
-      status: notification.type,
-      dismissible: true,
-      dismissAfter: 6000,
-      buttons: notification.action ? [{
-        name: notification.action.label,
-        primary: true,
-        onClick: () => { window.location.href = notification.action!.path; },
-      }] : [],
-    });
+    // H5 — Preferencias: categoría silenciada u horario silencioso suprimen el
+    // toast (la notificación igual queda en la campana). 'error' siempre avisa.
+    const prefs = prefsRef.current;
+    const muted = isCategoryMuted(notification.category);
+    const quiet = notification.type !== 'error' && isQuietHoursNow(prefs.quietHours);
+    if (!muted && !quiet) {
+      notify({
+        title: notification.title,
+        message: notification.message,
+        status: notification.type,
+        dismissible: true,
+        dismissAfter: 6000,
+        buttons: notification.action ? [{
+          name: notification.action.label,
+          primary: true,
+          onClick: () => { window.location.href = notification.action!.path; },
+        }] : [],
+      });
+    }
 
     // Las de tipo 'success' son confirmaciones de acciones propias: no van al escritorio.
     if (notification.type !== 'success') {
@@ -454,6 +524,8 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
   return (
     <NotificationContext.Provider value={{
       notifications,
+      notificationPreferences,
+      refreshNotificationPreferences,
       refreshNotifications: syncNotifications,
       addNotification,
       markAsRead,

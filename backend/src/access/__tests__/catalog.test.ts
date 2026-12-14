@@ -33,4 +33,15 @@ describe('access catalog', () => {
     expect(hasPermission('admin', 'team.manage')).toBe(true);
     expect(hasPermission('admin', 'campaigns.manage')).toBe(true);
   });
+
+  it('scopes task permissions by role (H1)', () => {
+    expect(hasPermission('agent', 'tasks.read')).toBe(true);
+    expect(hasPermission('agent', 'tasks.manage')).toBe(true);
+    expect(hasPermission('agent', 'tasks.assign')).toBe(false);
+    expect(hasPermission('staff', 'tasks.read')).toBe(true);
+    expect(hasPermission('staff', 'tasks.manage')).toBe(true);
+    expect(hasPermission('staff', 'tasks.assign')).toBe(true);
+    expect(hasPermission('admin', 'tasks.assign')).toBe(true);
+    expect(hasPermission('super_admin', 'tasks.assign')).toBe(true);
+  });
 });

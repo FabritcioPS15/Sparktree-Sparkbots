@@ -130,8 +130,8 @@ export const Promotions = () => {
 
   const columns = [
     { key: 'code', header: 'Código' },
-    { key: 'discount', header: 'Descuento', render: (v: number, row: Promotion) => `${v}${row.type === 'percentage' ? '%' : '$'}` },
-    { key: 'minPurchase', header: 'Compra Mín.', render: (v: number) => `$${v}` },
+    { key: 'discount', header: 'Descuento', render: (v: number, row: Promotion) => `${v} ${row.type === 'percentage' ? '%' : 'S/.'}` },
+    { key: 'minPurchase', header: 'Compra Mín.', render: (v: number) => `S/. ${v}` },
     { key: 'usage', header: 'Uso', render: (_v: unknown, row: Promotion) => `${row.used}/${row.usageLimit}` },
     { key: 'status', header: 'Estado', render: (v: string) => <StatusBadge status={v} /> },
     { key: 'expiresAt', header: 'Expira' },
@@ -195,12 +195,12 @@ export const Promotions = () => {
                   </div>
                   <h3 className={`${LIST_PRIMARY} mb-1 tracking-widest font-mono`}>{promo.code}</h3>
                   <p className="text-2xl font-black text-accent-500 mb-3">
-                    {promo.discount}{promo.type === 'percentage' ? '%' : '$'} <span className="text-xs font-normal text-slate-400">descuento</span>
+                    {promo.discount} {promo.type === 'percentage' ? '%' : 'S/.'} <span className="text-xs font-normal text-slate-400">descuento</span>
                   </p>
                   <div className="space-y-1 mb-3">
                     <div className="flex justify-between text-xs">
                       <span className="text-slate-500">Compra mín.</span>
-                      <span className="font-bold text-slate-900 dark:text-white">${promo.minPurchase}</span>
+                      <span className="font-bold text-slate-900 dark:text-white">S/. {promo.minPurchase}</span>
                     </div>
                     <div className="flex justify-between text-xs">
                       <span className="text-slate-500">Usos</span>

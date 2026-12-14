@@ -22,7 +22,7 @@ const mapPlan = (plan: any): any => {
     name: plan.name,
     type,
     price: Number(plan.price) || 0,
-    currency: plan.currency || 'USD',
+    currency: 'PEN', // el sistema opera solo en soles
     interval: plan.cycle || 'monthly',
     features: plan.features || [],
     entitlements: PLAN_ENTITLEMENTS[type],

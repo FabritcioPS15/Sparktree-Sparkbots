@@ -89,7 +89,7 @@ export async function handleIncomingMessage(
 
   const saveOutgoingMessage = async (type: string, content: any, waResponse: any) => {
     if (organizationConfig.conversationId && organizationConfig.contactId) {
-      const { error } = await supabase.from('messages').insert({
+      const msgPayload: Record<string, any> = {
         organization_id: organizationConfig.organizationId,
         conversation_id: organizationConfig.conversationId,
         contact_id: organizationConfig.contactId,
@@ -97,8 +97,16 @@ export async function handleIncomingMessage(
         type: normalizeMessageType(type, typeof content === 'object' ? content?.type : undefined),
         content: typeof content === 'string' ? content : JSON.stringify(content),
         status: 'sent',
-        whatsapp_message_id: waResponse?.key?.id || waResponse?.messages?.[0]?.id || null
-      });
+        whatsapp_message_id: waResponse?.key?.id || waResponse?.messages?.[0]?.id || null,
+        sender_type: 'bot',
+      };
+      let { error } = await supabase.from('messages').insert(msgPayload);
+      if (error && error.code === '42703') {
+        // Migración 016 pendiente: reintentar sin sender_type
+        const { sender_type, ...rest } = msgPayload;
+        void sender_type;
+        ({ error } = await supabase.from('messages').insert(rest));
+      }
       if (error) console.error('[Flow Engine] Error saving outbound message:', error);
 
       await supabase

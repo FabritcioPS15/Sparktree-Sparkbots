@@ -3,8 +3,25 @@ import * as XLSX from 'xlsx';
 import { remindersService } from './reminders.service';
 import { authenticateToken } from '../../core/middleware/auth';
 import { tenantMiddleware } from '../../shared/middleware/tenant.middleware';
+import { auditLogService, AuditLogEntry } from '../audit/auditLogService';
 
 const router = express.Router();
+
+const clientIp = (req: any): string =>
+  (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim()
+  || req.socket?.remoteAddress
+  || 'localhost';
+
+const audit = (req: any, entry: Omit<AuditLogEntry, 'organizationId' | 'userId' | 'userEmail' | 'ip'>): void => {
+  if (!req.organizationId) return;
+  void auditLogService.log({
+    organizationId: req.organizationId,
+    userId: req.userId,
+    userEmail: req.user?.email,
+    ip: clientIp(req),
+    ...entry,
+  });
+};
 
 // Apply auth + tenant middleware to all routes
 router.use(authenticateToken);
@@ -246,6 +263,12 @@ router.post('/', async (req: any, res: any) => {
       metaTemplateLanguage: metaTemplateLanguage || 'es',
     });
 
+    audit(req, {
+      action: 'CREATE',
+      resourceType: 'reminder',
+      resourceId: reminder?.id,
+      details: `Recordatorio creado: ${name.trim()} (${contacts.length} contactos)`,
+    });
     res.status(201).json(reminder);
   } catch (err: any) {
     console.error('[Reminders] Error creating reminder:', err);
@@ -269,6 +292,13 @@ router.put('/:id', async (req: any, res: any) => {
     if (req.body.delayMs !== undefined) updates.delay_ms = Math.max(Number(req.body.delayMs) || 3000, 500);
 
     const reminder = await remindersService.updateReminder(req.params.id, orgId, updates);
+    audit(req, {
+      action: 'UPDATE',
+      resourceType: 'reminder',
+      resourceId: req.params.id,
+      details: 'Recordatorio actualizado',
+      metadata: { updatedFields: Object.keys(updates) },
+    });
     res.json(reminder);
   } catch (err: any) {
     console.error('[Reminders] Error updating reminder:', err);
@@ -283,6 +313,12 @@ router.post('/:id/send', async (req: any, res: any) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const result = await remindersService.startSending(req.params.id, orgId);
+    audit(req, {
+      action: 'OTHER',
+      resourceType: 'reminder',
+      resourceId: req.params.id,
+      details: 'Envío de recordatorio iniciado',
+    });
     res.json(result);
   } catch (err: any) {
     console.error('[Reminders] Error starting send:', err);
@@ -297,6 +333,12 @@ router.post('/:id/pause', async (req: any, res: any) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const result = await remindersService.pauseSending(req.params.id, orgId);
+    audit(req, {
+      action: 'OTHER',
+      resourceType: 'reminder',
+      resourceId: req.params.id,
+      details: 'Envío de recordatorio pausado',
+    });
     res.json(result);
   } catch (err: any) {
     console.error('[Reminders] Error pausing send:', err);
@@ -311,6 +353,12 @@ router.post('/:id/resume', async (req: any, res: any) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const result = await remindersService.resumeSending(req.params.id, orgId);
+    audit(req, {
+      action: 'OTHER',
+      resourceType: 'reminder',
+      resourceId: req.params.id,
+      details: 'Envío de recordatorio reanudado',
+    });
     res.json(result);
   } catch (err: any) {
     console.error('[Reminders] Error resuming send:', err);
@@ -325,6 +373,12 @@ router.post('/:id/cancel', async (req: any, res: any) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const result = await remindersService.cancelReminder(req.params.id, orgId);
+    audit(req, {
+      action: 'OTHER',
+      resourceType: 'reminder',
+      resourceId: req.params.id,
+      details: 'Recordatorio cancelado',
+    });
     res.json(result);
   } catch (err: any) {
     console.error('[Reminders] Error cancelling reminder:', err);
@@ -339,6 +393,12 @@ router.delete('/:id', async (req: any, res: any) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const result = await remindersService.deleteReminder(req.params.id, orgId);
+    audit(req, {
+      action: 'DELETE',
+      resourceType: 'reminder',
+      resourceId: req.params.id,
+      details: 'Recordatorio eliminado',
+    });
     res.json(result);
   } catch (err: any) {
     console.error('[Reminders] Error deleting reminder:', err);

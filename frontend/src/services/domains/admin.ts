@@ -50,12 +50,38 @@ export const updateOrganizationPayment = async (id: string, paymentStatus: strin
   }
 };
 
-export const updateOrganizationNotification = async (id: string, notification: string | null, showPopup: boolean) => {
+export interface OrganizationAnnouncementPayload {
+  notification: string;
+  showPopup: boolean;
+  title?: string;
+  imageUrl?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+}
+
+export const updateOrganizationNotification = async (id: string, payload: OrganizationAnnouncementPayload) => {
   try {
-    const response = await api.put(`/admin/organizations/${id}/notification`, { notification, showPopup });
+    const response = await api.put(`/admin/organizations/${id}/notification`, {
+      notification: payload.notification,
+      showPopup: payload.showPopup,
+      title: payload.title || null,
+      imageUrl: payload.imageUrl || null,
+      ctaLabel: payload.ctaLabel || null,
+      ctaUrl: payload.ctaUrl || null,
+    });
     return response.data;
   } catch (error) {
     console.error('Error updating notification:', error);
+    throw error;
+  }
+};
+
+export const getOrganizationProfile = async (id: string) => {
+  try {
+    const response = await api.get(`/admin/organizations/${id}/profile`);
+    return response.data;
+  } catch (error) {
+    console.error('Error fetching organization profile:', error);
     throw error;
   }
 };

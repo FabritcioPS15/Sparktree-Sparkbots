@@ -1,7 +1,24 @@
 import express from 'express';
 import { campaignsService } from './campaigns.service';
+import { auditLogService, AuditLogEntry } from '../audit/auditLogService';
 
 const router = express.Router();
+
+const clientIp = (req: any): string =>
+  (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim()
+  || req.socket?.remoteAddress
+  || 'localhost';
+
+const audit = (req: any, entry: Omit<AuditLogEntry, 'organizationId' | 'userId' | 'userEmail' | 'ip'>): void => {
+  if (!req.organizationId) return;
+  void auditLogService.log({
+    organizationId: req.organizationId,
+    userId: req.userId,
+    userEmail: req.user?.email,
+    ip: clientIp(req),
+    ...entry,
+  });
+};
 
 // POST /api/campaigns/parse-excel - Parsear Excel y devolver contactos
 router.post('/parse-excel', async (req: any, res: any) => {
@@ -85,6 +102,12 @@ router.post('/', async (req: any, res: any) => {
       useMarketingApi: useMarketingApi === true,
     });
 
+    audit(req, {
+      action: 'CREATE',
+      resourceType: 'campaign',
+      resourceId: campaign?.id,
+      details: `Campaña creada: ${name.trim()} (${contacts.length} contactos)`,
+    });
     res.status(201).json(campaign);
   } catch (err: any) {
     console.error('[Campaigns] Error creating campaign:', err);
@@ -108,6 +131,13 @@ router.put('/:id', async (req: any, res: any) => {
     if (req.body.metaTemplateLanguage !== undefined) updates.meta_template_language = req.body.metaTemplateLanguage;
 
     const campaign = await campaignsService.updateCampaign(req.params.id, orgId, updates);
+    audit(req, {
+      action: 'UPDATE',
+      resourceType: 'campaign',
+      resourceId: req.params.id,
+      details: 'Campaña actualizada',
+      metadata: { updatedFields: Object.keys(updates) },
+    });
     res.json(campaign);
   } catch (err: any) {
     console.error('[Campaigns] Error updating campaign:', err);
@@ -122,6 +152,12 @@ router.post('/:id/send', async (req: any, res: any) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const result = await campaignsService.startSending(req.params.id, orgId);
+    audit(req, {
+      action: 'OTHER',
+      resourceType: 'campaign',
+      resourceId: req.params.id,
+      details: 'Envío de campaña iniciado',
+    });
     res.json(result);
   } catch (err: any) {
     console.error('[Campaigns] Error starting send:', err);
@@ -136,6 +172,12 @@ router.post('/:id/pause', async (req: any, res: any) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const result = await campaignsService.pauseSending(req.params.id, orgId);
+    audit(req, {
+      action: 'OTHER',
+      resourceType: 'campaign',
+      resourceId: req.params.id,
+      details: 'Envío de campaña pausado',
+    });
     res.json(result);
   } catch (err: any) {
     console.error('[Campaigns] Error pausing send:', err);
@@ -150,6 +192,12 @@ router.post('/:id/resume', async (req: any, res: any) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const result = await campaignsService.resumeSending(req.params.id, orgId);
+    audit(req, {
+      action: 'OTHER',
+      resourceType: 'campaign',
+      resourceId: req.params.id,
+      details: 'Envío de campaña reanudado',
+    });
     res.json(result);
   } catch (err: any) {
     console.error('[Campaigns] Error resuming send:', err);
@@ -164,6 +212,12 @@ router.delete('/:id', async (req: any, res: any) => {
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
     const result = await campaignsService.deleteCampaign(req.params.id, orgId);
+    audit(req, {
+      action: 'DELETE',
+      resourceType: 'campaign',
+      resourceId: req.params.id,
+      details: 'Campaña eliminada',
+    });
     res.json(result);
   } catch (err: any) {
     console.error('[Campaigns] Error deleting campaign:', err);

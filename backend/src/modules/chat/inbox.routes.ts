@@ -1,6 +1,8 @@
 import { Router, Response } from 'express';
 import { supabase } from '../../core/config/supabase';
 import { tenantMiddleware, TenantRequest } from '../../core/middleware/tenant';
+import { onConversationStatusChange } from '../sla/slaEngine.service';
+import { csatService } from '../surveys/csat.service';
 
 const router = Router();
 
@@ -242,15 +244,41 @@ router.patch('/:conversationId/status', tenantMiddleware, async (req: TenantRequ
       return res.status(404).json({ error: 'Conversation not found' });
     }
 
+    const nowIso = new Date().toISOString();
+    const resolved = status === 'closed' || status === 'archived';
     const { data: updatedConversation, error: updateError } = await supabase
       .from('conversations')
-      .update({ status })
+      .update({
+        status,
+        // Columnas de la migración 016; si no existen el update fallaría,
+        // por eso se envían en un segundo update tolerante a error.
+      })
       .eq('id', conversationId)
       .eq('organization_id', orgId)
       .select()
       .single();
 
     if (updateError) throw updateError;
+
+    // Timestamps de ciclo SLA (best-effort: la migración 016 puede no estar aplicada)
+    void supabase.from('conversations')
+      .update({
+        status_changed_at: nowIso,
+        ...(resolved ? { resolved_at: nowIso } : {}),
+      })
+      .eq('id', conversationId)
+      .eq('organization_id', orgId)
+      .then(({ error }) => { if (error) void 0; });
+
+    // Motor SLA: resolver ciclo o crear nuevo ciclo si fue reapertura
+    void onConversationStatusChange(orgId, conversationId, status, conversation.status)
+      .catch(() => {});
+
+    // Encuesta CSAT: solo al cerrar (archivar no cuenta como resuelto)
+    if (status === 'closed' && conversation.status !== 'closed') {
+      void csatService.createSurveyForConversation(orgId, conversationId)
+        .catch(() => {});
+    }
 
     res.json({ message: 'Status updated successfully', conversation: updatedConversation });
   } catch (error: any) {

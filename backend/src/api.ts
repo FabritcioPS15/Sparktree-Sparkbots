@@ -28,6 +28,12 @@ import platformRoutes from './modules/integrations/platform.routes';
 import webhookRoutes from './modules/system/webhooks.routes';
 import { verifyWebhook, handleIncomingWebhook } from './modules/system/webhookController';
 import assignmentRoutes from './modules/chat/assignment.routes';
+import assignmentAdminRoutes from './modules/chat/assignmentAdmin.routes';
+import slaRoutes from './modules/sla/sla.routes';
+import workQueueRoutes from './modules/workqueue/workQueue.routes';
+import csatRoutes from './modules/surveys/csat.routes';
+import aiAssistantRoutes from './modules/chat/aiAssistant.routes';
+import publicSurveyRoutes from './modules/surveys/csatPublic.routes';
 import internalNotesRoutes from './modules/chat/internalNotes.routes';
 import inboxRoutes from './modules/chat/inbox.routes';
 import catalogsRoutes from './modules/catalogs/catalogs.routes';
@@ -41,10 +47,13 @@ import quotesRoutes from './modules/crm/quotes.routes';
 import ordersRoutes from './modules/orders/orders.routes';
 import campaignRoutes from './modules/campaigns/campaigns.routes';
 import reminderRoutes from './modules/reminders/reminders.routes';
+import taskRoutes from './modules/tasks/tasks.routes';
+import activityRoutes from './modules/tasks/activities.routes';
 import messageTemplateRoutes from './modules/templates/messageTemplates.routes';
 import auditRoutes from './modules/audit/audit.routes';
 import accessRoutes from './access/access.routes';
 import notificationRoutes from './modules/notifications/notification.routes';
+import announcementRoutes from './modules/announcements/announcements.routes';
 import organizationRoutes from './modules/onboarding/organization.routes';
 import publicOrganizationRoutes from './modules/onboarding/public.routes';
 import metaOAuthRoutes, { metaOAuthCallback } from './modules/integrations/meta/oauth.routes';
@@ -315,6 +324,9 @@ app.post('/api/webhook', handleIncomingWebhook);
 app.use('/api/webhooks', webhookRoutes);
 app.get('/api/meta/oauth/callback', metaOAuthCallback);
 
+// Encuestas CSAT públicas (sin auth — el cliente final califica desde un link)
+app.use('/api/public/surveys', publicSurveyRoutes);
+
 // Enforce authentication + tenant isolation + API rate limit on every /api request
 app.use('/api', apiRateLimit);
 app.use('/api', authenticateToken);
@@ -333,6 +345,12 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/organizations', organizationRoutes);
 app.use('/api/multi-whatsapp', multiWhatsAppRoutes);
 app.use('/api/assignment', assignmentRoutes);
+app.use('/api/assignment', assignmentAdminRoutes);
+app.use('/api/sla', slaRoutes);
+app.use('/api/work-queue', workQueueRoutes);
+app.use('/api/surveys', csatRoutes);
+app.use('/api/ai-assistant', aiAssistantRoutes);
+app.use('/api/announcements', announcementRoutes);
 
 // Routers con gate por módulo (GET → read, mutaciones → manage)
 app.use('/api/analytics', requirePermission('reports.read'), analyticsRoutes);
@@ -356,6 +374,8 @@ app.use('/api/quotes', requireModuleAccess('quotes.read', 'quotes.manage'), quot
 app.use('/api/orders', requireModuleAccess('orders.read', 'orders.manage'), ordersRoutes);
 app.use('/api/campaigns', requireModuleAccess('campaigns.read', 'campaigns.manage'), campaignRoutes);
 app.use('/api/reminders', requireModuleAccess('reminders.read', 'reminders.manage'), reminderRoutes);
+app.use('/api/tasks', requireModuleAccess('tasks.read', 'tasks.manage'), taskRoutes);
+app.use('/api/activities', requireModuleAccess('tasks.read', 'tasks.manage'), activityRoutes);
 app.use('/api/message-templates', requireModuleAccess('templates.read', 'templates.manage'), messageTemplateRoutes);
 
 // Administración de plataforma: exclusivo de super_admin
@@ -489,6 +509,22 @@ httpServer.listen(PORT, async () => {
 
   // Iniciar scheduler de recordatorios programados/recurrentes
   remindersService.startScheduler();
+
+  // Iniciar scheduler de evaluación SLA (advertencias, incumplimientos, pausas)
+  try {
+    const { startSlaScheduler } = await import('./modules/sla/slaEngine.service');
+    startSlaScheduler();
+  } catch (error) {
+    console.error('Failed to start SLA scheduler:', error);
+  }
+
+  // Iniciar scheduler de auto-respuesta IA (conversaciones con ai_auto_reply)
+  try {
+    const { startAiAutoReplyScheduler } = await import('./modules/chat/aiAssistant.service');
+    startAiAutoReplyScheduler();
+  } catch (error) {
+    console.error('Failed to start AI auto-reply scheduler:', error);
+  }
 
   console.log(`📊 API Documentation: http://localhost:${PORT}/api`);
   console.log(`🔗 Health Check: http://localhost:${PORT}/health`);

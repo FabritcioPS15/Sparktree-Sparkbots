@@ -1,4 +1,5 @@
 import { supabase } from '../../core/config/supabase';
+import { isActiveOrgMember, isMissingRelation } from '../../access/membership';
 
 export class AssignmentValidationError extends Error {
   readonly statusCode = 404;
@@ -11,16 +12,9 @@ export class AssignmentValidationError extends Error {
 
 export class AssignmentService {
   private async requireUserInOrganization(userId: string, organizationId: string): Promise<void> {
-    const { data: membership, error } = await supabase
-      .from('organization_members')
-      .select('user_id')
-      .eq('organization_id', organizationId)
-      .eq('user_id', userId)
-      .eq('status', 'active')
-      .maybeSingle();
-
-    if (error) throw error;
-    if (!membership) throw new AssignmentValidationError('User not found in organization');
+    if (!(await isActiveOrgMember(organizationId, userId))) {
+      throw new AssignmentValidationError('User not found in organization');
+    }
   }
 
   private async requireDepartmentInOrganization(departmentId: string, organizationId: string): Promise<void> {
@@ -42,7 +36,16 @@ export class AssignmentService {
       .eq('organization_id', organizationId)
       .eq('status', 'active');
 
-    if (error) throw error;
+    if (error) {
+      if (!isMissingRelation(error)) throw error;
+      // Fallback legacy: usuarios cuya organización primaria es esta
+      const { data: users, error: usersError } = await supabase
+        .from('users')
+        .select('id')
+        .eq('organization_id', organizationId);
+      if (usersError) throw usersError;
+      return (users || []).map(u => u.id);
+    }
     return (memberships || []).map(membership => membership.user_id);
   }
 
@@ -457,21 +460,82 @@ export class AssignmentService {
   // Set agent online status
   async setAgentOnlineStatus(userId: string, organizationId: string, isOnline: boolean) {
     try {
-      const { data: workload, error } = await supabase
+      const base = { is_online: isOnline };
+      let { data: workload, error } = await supabase
         .from('agent_workload')
-        .update({ is_online: isOnline })
+        .update({ ...base, availability_status: isOnline ? 'online' : 'offline' })
         .eq('user_id', userId)
         .eq('organization_id', organizationId)
         .select()
         .single();
 
+      // availability_status existe desde la migración 015; sin ella se
+      // reintenta solo con el booleano legado.
+      if (error && /column|schema cache|does not exist/i.test(error.message || '')) {
+        const retry = await supabase
+          .from('agent_workload')
+          .update(base)
+          .eq('user_id', userId)
+          .eq('organization_id', organizationId)
+          .select()
+          .single();
+        workload = retry.data;
+        error = retry.error;
+      }
       if (error) throw error;
-
       return workload;
     } catch (error) {
       console.error('Error setting agent online status:', error);
       throw error;
     }
+  }
+
+  /**
+   * Disponibilidad de 4 estados del motor H2.
+   * Mantiene sincronizados los booleanos legados is_online/is_available
+   * para no romper la lógica anterior ni el frontend actual.
+   * Si la columna availability_status aún no existe (migración 015
+   * pendiente), se actualizan solo los booleanos.
+   */
+  async setAgentAvailabilityStatus(userId: string, organizationId: string, status: 'online' | 'busy' | 'away' | 'offline') {
+    const flags: Record<string, { is_online: boolean; is_available: boolean }> = {
+      online: { is_online: true, is_available: true },
+      busy: { is_online: true, is_available: false },
+      away: { is_online: true, is_available: true },
+      offline: { is_online: false, is_available: false },
+    };
+    const { is_online, is_available } = flags[status];
+
+    let { data, error } = await supabase
+      .from('agent_workload')
+      .upsert({
+        organization_id: organizationId,
+        user_id: userId,
+        availability_status: status,
+        is_online,
+        is_available,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'organization_id,user_id' })
+      .select()
+      .single();
+
+    if (error && /column|schema cache|does not exist/i.test(error.message || '')) {
+      const retry = await supabase
+        .from('agent_workload')
+        .upsert({
+          organization_id: organizationId,
+          user_id: userId,
+          is_online,
+          is_available,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'organization_id,user_id' })
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+    if (error) throw error;
+    return data;
   }
 }
 

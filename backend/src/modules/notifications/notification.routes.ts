@@ -3,6 +3,8 @@ import { PERMISSIONS, ROLE_PERMISSIONS } from '../../access/catalog';
 import { requirePermission } from '../../access/access.middleware';
 import { PLAN_ENTITLEMENTS } from '../../billing/plan.catalog';
 import { notificationService } from './notification.service';
+import { notificationPreferencesService } from './notificationPreferences.service';
+import { NOTIFICATION_CATEGORIES } from './notification.categories';
 import { NotificationInput } from './notification.types';
 
 const router = Router();
@@ -35,6 +37,40 @@ router.get('/', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Error listing notifications:', error);
     res.status(500).json({ error: 'No se pudieron obtener las notificaciones' });
+  }
+});
+
+// H5 — Preferencias de notificación del usuario autenticado.
+// Cualquier usuario puede gestionar sus propias preferencias (notifications.read).
+router.get('/preferences', async (req: Request, res: Response) => {
+  try {
+    const { organizationId, userId } = getContext(req);
+    const preferences = await notificationPreferencesService.get(organizationId, userId);
+    res.json({ preferences, categories: NOTIFICATION_CATEGORIES });
+  } catch (error) {
+    console.error('Error getting notification preferences:', error);
+    res.status(500).json({ error: 'No se pudieron obtener las preferencias' });
+  }
+});
+
+router.put('/preferences', async (req: Request, res: Response) => {
+  try {
+    const { organizationId, userId } = getContext(req);
+    const body = req.body || {};
+    const result = await notificationPreferencesService.update(organizationId, userId, {
+      mutedCategories: body.mutedCategories,
+      desktopEnabled: body.desktopEnabled,
+      soundEnabled: body.soundEnabled,
+      quietHours: body.quietHours,
+    });
+    if (result === null) {
+      return res.status(501).json({ error: 'Las preferencias de notificación aún no están disponibles en esta base de datos' });
+    }
+    res.json({ preferences: result });
+  } catch (error: any) {
+    if (error?.statusCode === 400) return res.status(400).json({ error: error.message });
+    console.error('Error updating notification preferences:', error);
+    res.status(500).json({ error: 'No se pudieron guardar las preferencias' });
   }
 });
 
