@@ -222,7 +222,7 @@ export const Orders = () => {
         open={showCreateModal}
         onClose={() => setShowCreateModal(false)}
         title="Nuevo Pedido"
-        icon={<ShoppingCart className="w-5 h-5 text-accent-500" />}
+        icon={<div className="w-11 h-11 rounded-2xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center"><ShoppingCart className="w-5 h-5 text-accent-600" /></div>}
       >
         <form onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; const name = (form.elements.namedItem('name') as HTMLInputElement).value; const product = (form.elements.namedItem('product') as HTMLInputElement).value; const amount = (form.elements.namedItem('amount') as HTMLInputElement).value; handleCreate(name, product, amount); }} className="space-y-4">
           <input type="text" name="name" placeholder="Nombre del cliente" required className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-2xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all font-bold text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />

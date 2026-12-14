@@ -695,7 +695,7 @@ export const Reminders = () => {
       {/* ===== DETAIL POPUP ===== */}
       {!!detail && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-[90] flex items-center justify-center p-4 animate-in fade-in duration-200"
           role="dialog"
           aria-modal="true"
           aria-labelledby="detail-popup-title"

@@ -30,6 +30,7 @@
     --accent-800: 4 120 87;
     --accent-900: 6 95 70;
     --accent-950: 2 44 34;
+    --accent-contrast: 0 0 0;
     --radius: 16px;
     --table-cell-padding: 12px 16px;
     --font-family: 'Outfit', 'Plus Jakarta Sans', 'Inter', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
@@ -73,6 +74,28 @@
 
   /* Accent utility classes (for non-Tailwind usage) */
   .accent-glow { box-shadow: 0 0 20px rgba(var(--accent-500), 0.15); }
+
+  /* Contraste automático sobre acentos oscuros:
+     si --accent-contrast es blanco, text-black sobre fondos de acento
+     saturados se vuelve texto claro para mantener legibilidad. */
+  .bg-accent-500.text-black,
+  .bg-accent-600.text-black,
+  .bg-accent-700.text-black,
+  .from-accent-500.text-black,
+  .to-accent-600.text-black,
+  .to-accent-500.text-black {
+    color: rgb(var(--accent-contrast, 0 0 0));
+  }
+
+  /* Transición suave al cambiar de tema (se activa ~500ms vía ThemeContext) */
+  html.theme-animating,
+  html.theme-animating *,
+  html.theme-animating *::before,
+  html.theme-animating *::after {
+    transition-property: background-color, color, border-color, fill, stroke, outline-color !important;
+    transition-duration: 0.3s !important;
+    transition-timing-function: ease !important;
+  }
 
   /* Premium Studio Loader */
   .loader {

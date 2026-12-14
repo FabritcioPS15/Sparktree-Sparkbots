@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, ReactNode, useEffect, useMemo } from 'react';
+import { createContext, useContext, useState, ReactNode, useEffect, useMemo, useRef } from 'react';
 
 export const STATUS_KEYS = [
   'pending', 'paid', 'cancelled', 'refunded', 'overdue',
@@ -56,6 +56,7 @@ interface CustomizationContextType {
   setRadiusSize: (v: string) => void;
   setStatusColor: (status: string, variant: string) => void;
   setIsCustomizeOpen: (v: boolean) => void;
+  resetCustomization: () => void;
 }
 
 const CustomizationContext = createContext<CustomizationContextType>(null!);
@@ -196,6 +197,15 @@ export const CustomizationProvider = ({ children }: { children: ReactNode }) => 
     catch { return defaultStatusColors; }
   });
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
+  const accentAnimTimer = useRef<number | undefined>(undefined);
+
+  // Mismo fundido que el cambio de tema, pero para el color de acento.
+  const animateAccentChange = () => {
+    const root = document.documentElement;
+    root.classList.add('theme-animating');
+    window.clearTimeout(accentAnimTimer.current);
+    accentAnimTimer.current = window.setTimeout(() => root.classList.remove('theme-animating'), 500);
+  };
 
   const fontFamilyMap: Record<string, string> = {
     outfit: "'Outfit', 'Plus Jakarta Sans', 'Inter', sans-serif",
@@ -211,12 +221,24 @@ export const CustomizationProvider = ({ children }: { children: ReactNode }) => 
     return accentShades[accentColor] || accentShades.emerald;
   }, [accentColor, customAccentHex]);
 
+  // Color de texto legible sobre el acento (negro o blanco) según luminancia.
+  const accentContrast = useMemo(() => {
+    const [r = 0, g = 0, b = 0] = (activeShades['500'] || '0 0 0').split(' ').map(Number);
+    const lin = (c: number) => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    return (lum + 0.05) / 0.05 >= 1.05 / (lum + 0.05) ? '0 0 0' : '255 255 255';
+  }, [activeShades]);
+
   useEffect(() => {
     const root = document.documentElement;
 
     Object.entries(activeShades).forEach(([shade, rgb]) => {
       root.style.setProperty(`--accent-${shade}`, rgb);
     });
+    root.style.setProperty('--accent-contrast', accentContrast);
 
     root.style.setProperty('--radius', radiusMap[radiusSize] || radiusMap.normal);
     root.style.setProperty('--table-cell-padding', densityPaddingMap[tableDensity] || densityPaddingMap.normal);
@@ -232,6 +254,25 @@ export const CustomizationProvider = ({ children }: { children: ReactNode }) => 
     else if (fontSize === 'large') root.style.fontSize = '16px';
     else root.style.fontSize = '';
   }, [activeShades, accentColor, customAccentHex, tableDensity, layoutMode, cardStyle, fontSize, fontFamily, radiusSize]);
+
+  const resetCustomization = () => {
+    const defaults: [string, string, (v: string) => void][] = [
+      ['accent-color', 'emerald', setAccentColor],
+      ['custom-accent-hex', '#10b981', setCustomAccentHex],
+      ['table-density', 'normal', setTableDensity],
+      ['layout-mode', 'fluid', setLayoutMode],
+      ['card-style', 'bordered', setCardStyle],
+      ['font-size', 'normal', setFontSize],
+      ['font-family', 'outfit', setFontFamily],
+      ['radius-size', 'normal', setRadiusSize],
+    ];
+    defaults.forEach(([key, value, setter]) => {
+      setter(value);
+      localStorage.setItem(key, value);
+    });
+    setStatusColors(defaultStatusColors);
+    localStorage.setItem('status-colors', JSON.stringify(defaultStatusColors));
+  };
 
   const update = (key: string, value: string, setter: (v: string) => void) => {
     setter(value);
@@ -260,8 +301,8 @@ export const CustomizationProvider = ({ children }: { children: ReactNode }) => 
       statusColors,
       accentRgb: activeShades,
       isCustomizeOpen,
-      setAccentColor: (v) => update('accent-color', v, setAccentColor),
-      setCustomAccentHex: (v) => update('custom-accent-hex', v, setCustomAccentHex),
+      setAccentColor: (v) => { update('accent-color', v, setAccentColor); animateAccentChange(); },
+      setCustomAccentHex: (v) => { update('custom-accent-hex', v, setCustomAccentHex); animateAccentChange(); },
       setTableDensity: (v) => update('table-density', v, setTableDensity),
       setLayoutMode: (v) => update('layout-mode', v, setLayoutMode),
       setCardStyle: (v) => update('card-style', v, setCardStyle),
@@ -270,6 +311,7 @@ export const CustomizationProvider = ({ children }: { children: ReactNode }) => 
       setRadiusSize: (v) => update('radius-size', v, setRadiusSize),
       setStatusColor,
       setIsCustomizeOpen,
+      resetCustomization,
     }}>
       {children}
     </CustomizationContext.Provider>

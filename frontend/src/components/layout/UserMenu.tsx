@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  LogOut, User, ChevronDown, ChevronLeft, ChevronRight, Building2, Users, CreditCard, Palette,
+  LogOut, User, ChevronDown, Building2, Users, CreditCard, Palette,
 } from 'lucide-react';
-import { useTheme, type Theme } from '../../contexts/ThemeContext';
-import { cn } from '../../utils/cn';
+import type { Theme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCustomization } from '../../contexts/CustomizationContext';
 import { hasRouteAccess } from '../../modules/auth/constants';
@@ -21,14 +20,14 @@ interface UserMenuProps {
   collapsed?: boolean;
 }
 
-const THEME_OPTIONS: { value: Theme; label: string }[] = [
+export const THEME_OPTIONS: { value: Theme; label: string }[] = [
   { value: 'light', label: 'Claro' },
   { value: 'sidebar-dark', label: 'Medio claro' },
   { value: 'sidebar-light', label: 'Medio oscuro' },
   { value: 'dark', label: 'Oscuro' },
 ];
 
-function ThemePreview({ value }: { value: Theme }) {
+export function ThemePreview({ value }: { value: Theme }) {
   const sidebarDark = value === 'dark' || value === 'sidebar-dark';
   const contentDark = value === 'dark' || value === 'sidebar-light';
   return (
@@ -53,7 +52,7 @@ function MenuItem({ icon, label, onClick, disabled }: { icon: React.ReactNode; l
 }
 
 export const UserMenu = ({ collapsed = false }: UserMenuProps) => {
-  const { theme, setTheme } = useTheme();
+
   const { user, logout, activeProfile, clearProfile, organizationId, primaryOrganizationId, switchOrganization } = useAuth();
   const { can } = usePermissions();
   const { setIsCustomizeOpen } = useCustomization();
@@ -111,12 +110,6 @@ export const UserMenu = ({ collapsed = false }: UserMenuProps) => {
     agent: 'Agente',
   }[user.role || ''] || 'Usuario');
 
-  const themeIndex = Math.max(0, THEME_OPTIONS.findIndex((o) => o.value === theme));
-  const currentTheme = THEME_OPTIONS[themeIndex];
-  const cycleTheme = (direction: 1 | -1) => {
-    const next = THEME_OPTIONS[(themeIndex + direction + THEME_OPTIONS.length) % THEME_OPTIONS.length];
-    setTheme(next.value);
-  };
 
   return (
     <div className={`relative ${collapsed ? 'flex justify-center' : ''}`}>
@@ -153,14 +146,14 @@ export const UserMenu = ({ collapsed = false }: UserMenuProps) => {
         <>
           <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
           <div className={`absolute z-50 w-64 bg-white dark:bg-[#1a1a1a] border border-[#E5E7EB] dark:border-[#3a3a3a] rounded-2xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200 ${collapsed ? 'left-full ml-2 bottom-0' : 'left-0 right-0 bottom-full mb-2 w-full'}`}>
-            <div className="px-4 py-4 border-b border-[#E5E7EB] dark:border-[#3a3a3a]">
+            <div className="px-4 py-3 border-b border-[#E5E7EB] dark:border-[#3a3a3a]">
               <div className="flex items-center gap-3">
                 <img
                   src={`https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=random`}
                   alt="avatar"
-                  className="w-10 h-10 rounded-xl object-cover"
+                  className="w-10 h-10 rounded-xl object-cover shrink-0"
                 />
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                     {displayName}
                   </p>
@@ -210,45 +203,6 @@ export const UserMenu = ({ collapsed = false }: UserMenuProps) => {
               )}
               <MenuItem icon={<User className="w-4 h-4" />} label="Mi Perfil y Ajustes" onClick={() => { navigate('/settings'); setIsOpen(false); }} />
 
-              <p className="px-3 pt-2 pb-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Tema</p>
-              <div className="px-3 pb-2">
-                <div className="flex items-center gap-1 rounded-xl border border-[#E5E7EB] dark:border-[#3a3a3a] bg-slate-50/70 dark:bg-white/[0.03] px-1.5 py-1.5">
-                  <button
-                    type="button"
-                    aria-label="Tema anterior"
-                    onClick={(e) => { e.stopPropagation(); cycleTheme(-1); }}
-                    className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-white/10 transition-colors"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <div className="flex flex-1 items-center justify-center gap-2 min-w-0">
-                    <ThemePreview value={currentTheme.value} />
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">{currentTheme.label}</span>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="Tema siguiente"
-                    onClick={(e) => { e.stopPropagation(); cycleTheme(1); }}
-                    className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-white/10 transition-colors"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="mt-1.5 flex items-center justify-center gap-1">
-                  {THEME_OPTIONS.map((option, index) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-label={`Tema ${option.label}`}
-                      onClick={(e) => { e.stopPropagation(); setTheme(option.value); }}
-                      className={cn(
-                        'h-1 rounded-full transition-all duration-200',
-                        index === themeIndex ? 'w-4 bg-accent-500' : 'w-1.5 bg-slate-300 dark:bg-slate-600 hover:bg-slate-400',
-                      )}
-                    />
-                  ))}
-                </div>
-              </div>
               {can('billing.read') && hasRouteAccess(role, '/billing') && <MenuItem icon={<CreditCard className="w-4 h-4" />} label="Facturación" onClick={() => { navigate('/billing'); setIsOpen(false); }} />}
               {can('settings.manage') && (
                 <MenuItem icon={<Palette className="w-4 h-4" />} label="Personalizar" onClick={() => { setIsCustomizeOpen(true); setIsOpen(false); }} />

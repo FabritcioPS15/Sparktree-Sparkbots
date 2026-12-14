@@ -320,7 +320,7 @@ export const MessageTemplates = () => {
         open={showCreateModal}
         onClose={() => setShowCreateModal(false)}
         title={editTemplate ? 'Editar Plantilla' : 'Nueva Plantilla'}
-        icon={<MessageSquare className="w-5 h-5 text-accent-500" />}
+        icon={<div className="w-11 h-11 rounded-2xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center"><MessageSquare className="w-5 h-5 text-accent-600" /></div>}
         footer={
           <div className="flex items-center justify-between">
             <button onClick={() => setShowCreateModal(false)} disabled={saving} className="flex items-center gap-2 px-4 h-10 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5 transition-all">

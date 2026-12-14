@@ -465,7 +465,7 @@ export const Cotizaciones = () => {
       <Modal open={showCreateModal} onClose={() => { setShowCreateModal(false); setEditingQuote(null); }}
         title={editingQuote ? `Editar ${editingQuote.number}` : 'Nueva Cotización'}
         subtitle={editingQuote ? 'Modifica los datos del presupuesto' : 'Completa los datos del presupuesto'}
-        icon={<FileText className="w-5 h-5 text-accent-500" />} size="lg">
+        icon={<div className="w-11 h-11 rounded-2xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center"><FileText className="w-5 h-5 text-accent-600" /></div>} size="lg">
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -541,7 +541,7 @@ export const Cotizaciones = () => {
       {/* Detail Modal */}
       <Modal open={!!showDetailModal} onClose={() => setShowDetailModal(null)}
         title={showDetailModal?.number || ''} subtitle={showDetailModal?.clientName || ''}
-        icon={<FileText className="w-5 h-5 text-accent-500" />} size="lg">
+        icon={<div className="w-11 h-11 rounded-2xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center"><FileText className="w-5 h-5 text-accent-600" /></div>} size="lg">
         {showDetailModal && (() => {
           const sub = calcSubtotal(showDetailModal.items);
           const tax = calcTax(sub, showDetailModal.taxRate);

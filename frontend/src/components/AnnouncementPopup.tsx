@@ -61,7 +61,11 @@ export const AnnouncementPopup = () => {
       onClose={dismiss}
       title={announcement?.title || 'Aviso importante'}
       subtitle="Mensaje del equipo SparkBots"
-      icon={<Megaphone className="w-5 h-5 text-accent-500" />}
+      icon={
+        <div className="w-11 h-11 rounded-2xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center">
+          <Megaphone className="w-5 h-5 text-accent-600" />
+        </div>
+      }
       size="md"
       footer={
         <div className="flex gap-2 w-full">

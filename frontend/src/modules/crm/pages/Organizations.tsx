@@ -367,7 +367,7 @@ export const Organizations = ({ embedded = false }: { embedded?: boolean }) => {
 
         {/* Modal Reusable Structure */}
         {(isModalOpen || editingOrg) && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/40 backdrop-blur-md animate-in fade-in duration-300">
+          <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-black/40 backdrop-blur-md animate-in fade-in duration-300">
             <div className="bg-white dark:bg-[#0f1115] w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-2xl sm:rounded-[2rem] border border-slate-200 dark:border-white/5 shadow-2xl relative">
               {/* Background decoration */}
               <div className="absolute top-0 right-0 w-32 h-32 bg-accent-500/5 blur-3xl rounded-full -mr-16 -mt-16 pointer-events-none" />
@@ -459,7 +459,7 @@ export const Organizations = ({ embedded = false }: { embedded?: boolean }) => {
           onClose={() => setShowPlansInfo(false)}
           title="Planes Disponibles"
           size="lg"
-          icon={<Info className="w-5 h-5 text-accent-500" />}
+          icon={<div className="w-11 h-11 rounded-2xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center"><Info className="w-5 h-5 text-accent-600" /></div>}
         >
           <div className="space-y-2">
             {[

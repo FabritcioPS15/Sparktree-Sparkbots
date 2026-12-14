@@ -3840,7 +3840,7 @@ export const Conversations = () => {
         open={showStartModal}
         onClose={() => setShowStartModal(false)}
         title="Iniciar Nueva Conversación"
-        icon={<Plus className="w-5 h-5 text-accent-500" />}
+        icon={<div className="w-11 h-11 rounded-2xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center"><Plus className="w-5 h-5 text-accent-600" /></div>}
         size="md"
       >
         <div className="space-y-4">
@@ -4006,7 +4006,7 @@ export const Conversations = () => {
         onClose={() => setIsChatThemeOpen(false)}
         title="Fondo del chat"
         subtitle="Elige el fondo que se verá en tus conversaciones"
-        icon={<Palette className="w-5 h-5 text-accent-500" />}
+        icon={<div className="w-11 h-11 rounded-2xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center"><Palette className="w-5 h-5 text-accent-600" /></div>}
         size="sm"
       >
         <div className="grid grid-cols-3 gap-3">
@@ -4102,7 +4102,7 @@ export const Conversations = () => {
         onClose={() => setShowLocationModal(false)}
         title="Enviar ubicación"
         subtitle="Comparte un punto en el mapa con este contacto"
-        icon={<MapPin className="w-5 h-5 text-accent-500" />}
+        icon={<div className="w-11 h-11 rounded-2xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center"><MapPin className="w-5 h-5 text-accent-600" /></div>}
         size="md"
       >
         <div className="space-y-4">
@@ -4218,7 +4218,7 @@ export const Conversations = () => {
       {/* Lightbox Modal para previsualizar imágenes */}
       {previewImage && (
         <div
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-[90] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
           onClick={() => setPreviewImage(null)}
         >
           <button

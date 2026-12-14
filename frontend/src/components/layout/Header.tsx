@@ -3,11 +3,13 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Menu, Search, User, MessageSquare, Loader2,
-  Palette, Lock, ChevronRight, ChevronsLeft, ChevronsRight
+  Palette, Lock, ChevronRight, ChevronsLeft, ChevronsRight, RotateCcw
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useConnections } from '../../contexts/ConnectionsContext';
 import { useCustomization, STATUS_GROUPS, BADGE_VARIANTS, LOCKED_STATUS_VARIANTS, isLockedStatus } from '../../contexts/CustomizationContext';
+import { useTheme } from '../../contexts/ThemeContext';
+import { THEME_OPTIONS, ThemePreview } from './UserMenu';
 import { getRoutePermission, hasRouteAccess } from '../../modules/auth/constants';
 import { usePermissions } from '../../hooks/usePermissions';
 import type { Permission } from '../../types/permissions';
@@ -15,6 +17,8 @@ import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger } from 'react-
 import { SiTiktok } from 'react-icons/si';
 import { IoShareSocialSharp } from 'react-icons/io5';
 import { Modal } from '../ui/Modal';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { ColorPicker } from '../ui/ColorPicker';
 import { StatusBadge } from '../ui/StatusBadge';
 import { getBreadcrumbs } from './breadcrumbs';
 import { searchContactsGlobal, searchConversationsGlobal } from '../../services/api';
@@ -101,7 +105,9 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
     });
   };
   const [customizeTab, setCustomizeTab] = useState('accent');
-  const [openSections, setOpenSections] = useState<Set<string>>(new Set(['Pagos', 'layout']));
+  const [showColorPicker, setShowColorPicker] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [openSections, setOpenSections] = useState<Set<string>>(new Set(['Pagos', 'theme', 'layout']));
   const toggleSection = (key: string) => setOpenSections(prev => { const next = new Set(prev); next.has(key) ? next.delete(key) : next.add(key); return next; });
   const {
     accentColor, setAccentColor,
@@ -114,7 +120,9 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
     radiusSize, setRadiusSize,
     statusColors, setStatusColor,
     isCustomizeOpen, setIsCustomizeOpen,
+    resetCustomization,
   } = useCustomization();
+  const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const breadcrumbs = getBreadcrumbs(location.pathname, location.search);
@@ -459,12 +467,16 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
         onClose={() => setIsCustomizeOpen(false)}
         title="Personalizar"
         subtitle="Adapta la interfaz a tu estilo"
-        icon={<Palette className="w-5 h-5 text-accent-500" />}
-        size="md"
+        icon={
+          <div className="w-11 h-11 rounded-2xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center">
+            <Palette className="w-5 h-5 text-accent-600" />
+          </div>
+        }
+        size="xl"
       >
-        <div className="flex flex-col h-[580px]">
+        <div className="flex flex-col h-[min(600px,calc(100dvh-13rem))]">
           {/* Tab bar */}
-          <div className="flex gap-1 px-4 py-3 border-b border-slate-200 dark:border-slate-700/50 bg-slate-50/50 dark:bg-white/[0.02]">
+          <div className="flex justify-center gap-1 px-4 py-3 border-b border-slate-200 dark:border-slate-700/50 bg-slate-50/50 dark:bg-white/[0.02]">
             {[
               { key: 'accent', label: 'Color Acento', icon: '🎨' },
               { key: 'status', label: 'Estados', icon: '🏷️' },
@@ -488,60 +500,81 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
           </div>
 
           {/* Scrollable content area */}
-          <div className="flex-1 overflow-y-auto px-4 py-4">
+          <div key={customizeTab} className="flex-1 overflow-y-auto px-4 py-4 custom-scrollbar animate-in fade-in slide-in-from-bottom-1 duration-200">
             {/* TAB: Color Acento */}
             {customizeTab === 'accent' && (
               <div className="space-y-5">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
                   <span className="w-4 h-px bg-slate-200 dark:bg-slate-700" />
-                  COLORES PREDETERMINADOS
+                  COLOR DE ACENTO
                 </p>
-                <div className="grid grid-cols-4 gap-3">
+                <div className="grid grid-cols-6 gap-2.5">
                   {[
-                    { key: 'violet', hex: '#8b5cf6', label: 'Violeta' },
-                    { key: 'blue', hex: '#3b82f6', label: 'Azul' },
-                    { key: 'indigo', hex: '#6366f1', label: 'Indigo' },
-                    { key: 'cyan', hex: '#06b6d4', label: 'Cian' },
-                    { key: 'teal', hex: '#14b8a6', label: 'Teal' },
-                    { key: 'emerald', hex: '#10b981', label: 'Esmeralda' },
-                    { key: 'lime', hex: '#84cc16', label: 'Lima' },
-                    { key: 'amber', hex: '#f59e0b', label: 'Ambar' },
-                    { key: 'orange', hex: '#f97316', label: 'Naranja' },
-                    { key: 'rose', hex: '#f43f5e', label: 'Rosa' },
-                    { key: 'pink', hex: '#ec4899', label: 'Rosa Fuerte' },
-                    { key: 'red', hex: '#ef4444', label: 'Rojo' },
-                  ].map(({ key, hex, label }) => (
+                    { key: 'violet', hex: '#8b5cf6' },
+                    { key: 'blue', hex: '#3b82f6' },
+                    { key: 'indigo', hex: '#6366f1' },
+                    { key: 'cyan', hex: '#06b6d4' },
+                    { key: 'teal', hex: '#14b8a6' },
+                    { key: 'emerald', hex: '#10b981' },
+                    { key: 'lime', hex: '#84cc16' },
+                    { key: 'amber', hex: '#f59e0b' },
+                    { key: 'orange', hex: '#f97316' },
+                    { key: 'rose', hex: '#f43f5e' },
+                    { key: 'pink', hex: '#ec4899' },
+                    { key: 'red', hex: '#ef4444' },
+                  ].map(({ key, hex }) => (
                     <button
                       key={key}
+                      type="button"
+                      aria-label={`Color ${key}`}
+                      title={key}
                       onClick={() => setAccentColor(key)}
-                      className={`relative flex flex-col items-center gap-2 p-3 rounded-xl transition-all ${accentColor === key
-                          ? 'ring-2 ring-offset-2 ring-offset-white dark:ring-offset-[#242424] ring-slate-900 dark:ring-white bg-slate-50 dark:bg-white/5 shadow-md'
-                          : 'hover:bg-slate-50 dark:hover:bg-white/5 hover:shadow-sm'
+                      className={`aspect-square rounded-2xl transition-all ${accentColor === key
+                          ? 'ring-[3px] ring-offset-[3px] ring-offset-white dark:ring-offset-[#242424] ring-slate-900 dark:ring-white scale-[1.03] shadow-lg'
+                          : 'hover:scale-[1.03] hover:shadow-md'
                         }`}
-                    >
-                      <span className={`w-10 h-10 rounded-xl shadow-sm transition-transform ${accentColor === key ? 'scale-110' : ''}`} style={{ backgroundColor: hex }} />
-                      <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300 truncate w-full text-center">{label}</span>
-                    </button>
+                      style={{ backgroundColor: hex }}
+                    />
                   ))}
                 </div>
-                <div className="flex items-center gap-3">
-                  <label className="relative cursor-pointer">
-                    <input
-                      type="color"
-                      value={accentColor === 'custom' ? customAccentHex : '#10b981'}
-                      onChange={(e) => { setCustomAccentHex(e.target.value); setAccentColor('custom'); }}
-                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+
+                {/* Otro color */}
+                <div className={`rounded-2xl transition-all ${accentColor === 'custom'
+                    ? 'ring-2 ring-offset-2 ring-offset-white dark:ring-offset-[#242424] ring-slate-900 dark:ring-white bg-slate-50 dark:bg-white/5'
+                    : 'border border-dashed border-slate-300 dark:border-slate-600'
+                  }`}>
+                  <button
+                    type="button"
+                    onClick={() => setShowColorPicker((v) => !v)}
+                    className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
+                  >
+                    <span
+                      className="w-8 h-8 rounded-xl shrink-0 shadow-sm"
+                      style={{ background: 'conic-gradient(from 0deg, #ef4444, #f59e0b, #10b981, #06b6d4, #8b5cf6, #ec4899, #ef4444)' }}
                     />
-                    <span className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all ${accentColor === 'custom'
-                        ? 'ring-2 ring-offset-2 ring-offset-white dark:ring-offset-[#242424] ring-slate-900 dark:ring-white bg-slate-50 dark:bg-white/5 shadow-md'
-                        : 'bg-slate-100/50 dark:bg-white/5 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10'
-                      }`}>
-                      <span className="w-6 h-6 rounded-lg" style={{ backgroundColor: accentColor === 'custom' ? customAccentHex : '#10b981' }} />
-                      Personalizado
-                    </span>
-                  </label>
-                  {accentColor === 'custom' && (
-                    <span className="text-[10px] font-mono text-slate-400 bg-slate-100 dark:bg-white/5 px-2 py-1 rounded-lg">{customAccentHex}</span>
+                    <span className="flex-1 text-left text-[11px] font-bold text-slate-600 dark:text-slate-300">Otro color</span>
+                    {accentColor === 'custom' && (
+                      <span className="flex items-center gap-1.5">
+                        <span className="w-5 h-5 rounded-lg border border-slate-300 dark:border-slate-600" style={{ backgroundColor: customAccentHex }} />
+                        <span className="text-[10px] font-bold tracking-wide text-slate-500 dark:text-slate-400">{customAccentHex}</span>
+                      </span>
+                    )}
+                    <ChevronRight className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${showColorPicker ? 'rotate-90' : ''}`} />
+                  </button>
+                  {showColorPicker && (
+                    <div className="px-4 pb-4 pt-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                      <ColorPicker
+                        value={customAccentHex}
+                        onChange={(hex) => {
+                          if (/^#[0-9a-f]{6}$/.test(hex)) {
+                            setCustomAccentHex(hex);
+                            setAccentColor('custom');
+                          } else {
+                            setCustomAccentHex(hex);
+                          }
+                        }}
+                      />
+                    </div>
                   )}
                 </div>
               </div>
@@ -612,6 +645,33 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
             {/* TAB: Apariencia */}
             {customizeTab === 'appearance' && (
               <div className="space-y-2">
+                {/* Tema */}
+                <div className="border border-slate-200 dark:border-slate-700/50 rounded-xl overflow-hidden">
+                  <button onClick={() => toggleSection('theme')} className="w-full flex items-center justify-between px-4 py-3 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Tema</span>
+                    <svg className={`w-4 h-4 text-slate-400 transition-transform ${openSections.has('theme') ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                  </button>
+                  {openSections.has('theme') && (
+                    <div className="px-4 pb-4 border-t border-slate-100 dark:border-slate-800 pt-3">
+                      <div className="grid grid-cols-2 gap-2">
+                        {THEME_OPTIONS.map(({ value, label }) => (
+                          <button
+                            key={value}
+                            onClick={() => setTheme(value)}
+                            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition-all ${theme === value
+                                ? 'ring-2 ring-offset-2 ring-offset-white dark:ring-offset-[#242424] ring-slate-900 dark:ring-white bg-slate-50 dark:bg-white/5'
+                                : 'bg-slate-100/50 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10'
+                              }`}
+                          >
+                            <ThemePreview value={value} />
+                            <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300">{label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 {/* Layout */}
                 <div className="border border-slate-200 dark:border-slate-700/50 rounded-xl overflow-hidden">
                   <button onClick={() => toggleSection('layout')} className="w-full flex items-center justify-between px-4 py-3 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
@@ -741,6 +801,15 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     </div>
                   )}
                 </div>
+
+                {/* Restablecer */}
+                <button
+                  onClick={() => setShowResetConfirm(true)}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-red-500 dark:hover:text-red-400 hover:border-red-300 dark:hover:border-red-500/50 hover:bg-red-500/5 transition-all"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Restablecer toda la personalización
+                </button>
               </div>
             )}
 
@@ -807,16 +876,37 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
           </div>
 
           {/* Footer */}
-          <div className="border-t border-slate-200 dark:border-slate-700/50 px-4 py-3 bg-slate-50/50 dark:bg-white/[0.02]">
+          <div className="border-t border-slate-200 dark:border-slate-700/50 px-4 pt-3 pb-2 bg-slate-50/50 dark:bg-white/[0.02] flex gap-2">
             <button
               onClick={() => setIsCustomizeOpen(false)}
-              className="w-full py-2.5 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all shadow-md"
+              className="flex-1 py-2.5 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 transition-all"
+            >
+              Cancelar
+            </button>
+            <button
+              onClick={() => setIsCustomizeOpen(false)}
+              className="flex-1 py-2.5 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all shadow-md"
             >
               Hecho
             </button>
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={showResetConfirm}
+        onClose={() => setShowResetConfirm(false)}
+        onConfirm={() => {
+          resetCustomization();
+          setTheme('light');
+          setShowResetConfirm(false);
+        }}
+        title="Restablecer personalización"
+        message="Se revertirán todos los cambios: color de acento, colores de estado, densidad, tarjetas, fuente, tipografía, redondeo, tema y layout. Esta acción no se puede deshacer."
+        confirmText="Restablecer"
+        cancelText="Cancelar"
+        variant="warning"
+      />
     </header>
   );
 };

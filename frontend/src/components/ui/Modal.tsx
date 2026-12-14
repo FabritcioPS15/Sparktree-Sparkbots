@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../../utils/cn';
+import { acquireScrollLock, releaseScrollLock } from '../../utils/scrollLock';
 
 interface ModalProps {
   open: boolean;
@@ -8,6 +9,7 @@ interface ModalProps {
   title?: string;
   subtitle?: string;
   icon?: ReactNode;
+  headerAction?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
@@ -23,7 +25,7 @@ const sizeClasses = {
   full: 'max-w-4xl lg:max-w-5xl',
 };
 
-export const Modal = ({ open, onClose, title, subtitle, icon, children, footer, size = 'md', className, decorated = true }: ModalProps) => {
+export const Modal = ({ open, onClose, title, subtitle, icon, headerAction, children, footer, size = 'md', className, decorated = true }: ModalProps) => {
   const titleId = useId();
   const subtitleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -33,8 +35,7 @@ export const Modal = ({ open, onClose, title, subtitle, icon, children, footer, 
   useEffect(() => {
     if (!open) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    acquireScrollLock(dialogRef.current);
 
     const getFocusableElements = () => [...(dialogRef.current?.querySelectorAll<HTMLElement>(
       'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -79,7 +80,7 @@ export const Modal = ({ open, onClose, title, subtitle, icon, children, footer, 
     return () => {
       cancelAnimationFrame(focusFrame);
       document.removeEventListener('keydown', handler);
-      document.body.style.overflow = previousOverflow;
+      releaseScrollLock();
       previousFocus?.focus();
     };
   }, [open]);
@@ -87,7 +88,7 @@ export const Modal = ({ open, onClose, title, subtitle, icon, children, footer, 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
       <div
         ref={dialogRef}
@@ -144,6 +145,7 @@ export const Modal = ({ open, onClose, title, subtitle, icon, children, footer, 
                   {subtitle && <p id={subtitleId} className="text-xs sm:text-sm text-slate-500 mt-0.5">{subtitle}</p>}
                 </div>
               </div>
+              {headerAction}
               <button type="button" onClick={onClose} aria-label="Cerrar diálogo" className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                 <X className="w-4 h-4" />
               </button>
@@ -168,7 +170,7 @@ export const Modal = ({ open, onClose, title, subtitle, icon, children, footer, 
         {footer && (
           <div className="relative z-10 shrink-0">
             {title && <div className="mx-4 sm:mx-6 h-px bg-gradient-to-r from-accent-500/10 via-slate-200 dark:via-slate-700 to-accent-500/10" />}
-            <div className="p-4 sm:p-6 pt-3 sm:pt-4">
+            <div className="px-4 sm:px-6 pt-3 sm:pt-4 pb-3 sm:pb-4">
               {footer}
             </div>
           </div>

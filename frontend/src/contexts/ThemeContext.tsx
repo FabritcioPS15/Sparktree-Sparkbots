@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 
 export type Theme = 'light' | 'dark' | 'sidebar-dark' | 'sidebar-light';
 
@@ -28,6 +28,7 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
 
   const setTheme = (next: Theme) => setThemeState(next);
 
+  const isFirstThemeEffect = useRef(true);
   useEffect(() => {
     // Aplicar tema al cargar y cuando cambie
     localStorage.setItem('theme', theme);
@@ -36,6 +37,15 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
     // La clase .dark global solo se usa cuando TODO está oscuro;
     // en los temas mixtos cada scope aplica su propia clase .dark.
     root.classList.toggle('dark', theme === 'dark');
+
+    // Animación suave al cambiar de tema (se omite en la carga inicial)
+    if (isFirstThemeEffect.current) {
+      isFirstThemeEffect.current = false;
+      return;
+    }
+    root.classList.add('theme-animating');
+    const timer = setTimeout(() => root.classList.remove('theme-animating'), 500);
+    return () => clearTimeout(timer);
   }, [theme]);
 
   const toggleTheme = () => {
