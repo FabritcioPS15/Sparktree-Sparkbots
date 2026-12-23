@@ -1,17 +1,17 @@
 import { FaInstagram } from 'react-icons/fa6';
-import { MetaConnectionConfig } from '../components/MetaConnectionConfig';
+import { SocialConnectionConfig } from '../components/SocialConnectionConfig';
 
 export const InstagramConfig = () => (
-  <MetaConnectionConfig
+  <SocialConnectionConfig
     platform="instagram"
-    title="Conecta tu cuenta de"
-    highlight="Instagram"
-    description="Autoriza tu cuenta profesional y gestiona mensajes desde el inbox."
+    title="Instagram"
+    accountLabel="Conectar Instagram"
+    description="Recibe los mensajes directos de tu cuenta profesional en la bandeja del CRM."
     icon={FaInstagram}
     requirements={[
-      'Tu cuenta de Instagram debe ser profesional y estar vinculada a una Página de Facebook.',
-      'Debes ser administrador de la Página de Facebook vinculada.',
-      'La aplicación debe tener acceso a mensajes de Instagram.',
+      'Vincula tu cuenta profesional de Instagram a una página de Facebook.',
+      'Inicia sesión en Facebook como administrador de esa página.',
+      'Selecciona la cuenta de Instagram y autoriza el acceso a sus mensajes.',
     ]}
   />
 );

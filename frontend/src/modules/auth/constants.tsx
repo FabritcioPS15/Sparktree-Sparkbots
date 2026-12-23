@@ -30,7 +30,7 @@ export const ROLE_ALLOWED_PREFIXES: Record<string, string[]> = {
     '/telegram-config', '/instagram-config', '/facebook-config', '/tiktok-config',
     '/webhooks',
   ],
-  agent: ['/conversations', '/my-day', '/clients', '/catalogs', '/message-templates', '/knowledge-base', '/notifications', '/settings', '/tasks'],
+  agent: ['/conversations', '/my-day', '/clients', '/catalogs', '/message-templates', '/knowledge-base', '/knowledge-bases', '/notifications', '/settings', '/tasks'],
 };
 
 export const ROLE_FALLBACK: Record<string, string> = {

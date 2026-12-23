@@ -23,10 +23,15 @@ ADD COLUMN IF NOT EXISTS transfer_reason text;
 CREATE TABLE IF NOT EXISTS public.internal_notes (
   id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
   organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
-  conversation_id uuid NOT NULL REFERENCES public.conversations(id) ON DELETE CASCADE,
+  conversation_id uuid REFERENCES public.conversations(id) ON DELETE CASCADE,
   user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
   note text NOT NULL,
   is_visible_to_all boolean DEFAULT false,
+  -- H4 (migración 022): multi-entidad, hilos de un nivel y soft delete
+  parent_id uuid REFERENCES public.internal_notes(id) ON DELETE CASCADE,
+  entity_type text CHECK (entity_type IN ('conversation','contact','client','deal','task')) DEFAULT 'conversation',
+  entity_id uuid,
+  deleted_at timestamp with time zone,
   created_at timestamp with time zone DEFAULT now(),
   updated_at timestamp with time zone DEFAULT now()
 );

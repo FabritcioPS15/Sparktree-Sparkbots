@@ -108,17 +108,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
-    void logoutRequest().catch((error) => {
-      console.warn('No se pudo notificar el cierre de sesión al backend', error);
-    });
-
     setUser(null);
     setOrganizationId(null);
     setPrimaryOrganizationId(null);
     setPermissions([]);
     setActiveProfile(null);
     localStorage.removeItem('sparkbot_session');
-    window.location.replace('/login');
+    queryClient.clear();
+
+    // Esperar a que el backend invalide la cookie de sesión antes de
+    // redirigir; si tarda demasiado, redirigir igual (la sesión local
+    // ya está limpia y /auth/me fallará si la cookie no se borró).
+    void (async () => {
+      try {
+        await Promise.race([
+          logoutRequest(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('logout timeout')), 3000)),
+        ]);
+      } catch (error) {
+        console.warn('No se pudo notificar el cierre de sesión al backend', error);
+      }
+      window.location.replace('/login');
+    })();
   };
 
   const selectProfile = (profile: Profile) => {

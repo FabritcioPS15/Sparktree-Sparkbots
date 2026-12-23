@@ -4,6 +4,7 @@ import {
   Smartphone, Zap, Check, Calendar, RotateCcw, Clock, FileText, Download, Image, X, Users, Plus, Info
 } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
+import { Dropdown } from '../../../components/ui/Dropdown';
 import { Loader } from '../../../components/ui/Loader';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { parseReminderExcel, createReminder, sendReminder, getMessageTemplates, downloadDynamicTemplateExcel, createConnectionTemplate, getConnectionTemplates } from '../../../services/api';
@@ -666,28 +667,28 @@ export const CreateReminderModal = ({ open, onClose, onCreated }: CreateReminder
                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1 mb-1">
                   <FileText className="w-3 h-3" /> O selecciona una plantilla
                 </label>
-                <select
+                <Dropdown
                   value={selectedTemplateId}
-                  onChange={(e) => {
-                    const tplId = e.target.value;
+                  onChange={(tplId) => {
                     setSelectedTemplateId(tplId);
                     if (tplId) {
                       const tpl = templates.find((t) => t.id === tplId);
                       if (tpl) {
-                        setMessage(tpl.content.replace(/\{\{(.*?)\}\}/g, '\u200B$1\u200B'));
+                        setMessage(tpl.content.replace(/{{(.*?)}}/g, '​$1​'));
                         if (!name.trim()) setName(tpl.name);
                       }
                     }
                   }}
-                  className="w-full px-3 py-2 dark:bg-white/5 border border-dashed border-slate-300 dark:border-slate-600 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-xs font-bold text-slate-700 dark:text-slate-300"
-                >
-                  <option value="">Escribir mensaje manualmente</option>
-                  {templates.map((tpl) => (
-                    <option key={tpl.id} value={tpl.id}>
-                      {tpl.name} ({tpl.category}) — {tpl.usage_count || 0} usos
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Escribir mensaje manualmente"
+                  className="border-dashed"
+                  options={[
+                    { value: '', label: 'Escribir mensaje manualmente' },
+                    ...templates.map((tpl) => ({
+                      value: tpl.id,
+                      label: `${tpl.name} (${tpl.category}) — ${tpl.usage_count || 0} usos`,
+                    })),
+                  ]}
+                />
               </div>
             )}
 
@@ -795,18 +796,19 @@ export const CreateReminderModal = ({ open, onClose, onCreated }: CreateReminder
               <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1">
                 <Smartphone className="w-3 h-3" /> Conexión WhatsApp
               </label>
-              <select
+              <Dropdown
+                className="mt-1.5"
                 value={connectionId}
-                onChange={(e) => setConnectionId(e.target.value)}
-                className="w-full mt-1.5 px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm font-bold text-slate-900 dark:text-white"
-              >
-                <option value="">{connections.length === 0 ? 'No hay conexiones' : 'Seleccionar conexión'}</option>
-                {connections.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.display_name}{c.phone_number ? ' · ' + c.phone_number : ''} ({c.status})
-                  </option>
-                ))}
-              </select>
+                onChange={setConnectionId}
+                placeholder={connections.length === 0 ? 'No hay conexiones' : 'Seleccionar conexión'}
+                options={[
+                  { value: '', label: connections.length === 0 ? 'No hay conexiones' : 'Seleccionar conexión' },
+                  ...connections.map((c) => ({
+                    value: c.id,
+                    label: `${c.display_name}${c.phone_number ? ' · ' + c.phone_number : ''} (${c.status})`,
+                  })),
+                ]}
+              />
               {connections.length === 0 && (
                 <p className="text-[10px] text-amber-500 mt-1">Conecta un WhatsApp antes de enviar.</p>
               )}
@@ -824,11 +826,12 @@ export const CreateReminderModal = ({ open, onClose, onCreated }: CreateReminder
                       <span className="text-xs text-violet-400">Cargando templates de Meta...</span>
                     </div>
                   ) : metaTemplates.length > 0 ? (
-                    <select
+                    <Dropdown
+                      className="mt-1.5 border-violet-300 dark:border-violet-700"
                       value={metaTemplateName}
-                      onChange={(e) => {
-                        const tpl = metaTemplates.find((t) => t.name === e.target.value);
-                        setMetaTemplateName(e.target.value);
+                      onChange={(tplName) => {
+                        const tpl = metaTemplates.find((t) => t.name === tplName);
+                        setMetaTemplateName(tplName);
                         setMetaTemplateLanguage(tpl?.language || 'es');
                         if (tpl) {
                           const bodyComp = tpl.components?.find((c: any) => c.type === 'BODY');
@@ -837,15 +840,15 @@ export const CreateReminderModal = ({ open, onClose, onCreated }: CreateReminder
                           }
                         }
                       }}
-                      className="w-full mt-1.5 px-4 py-3 dark:bg-white/5 border border-violet-300 dark:border-violet-700 rounded-xl focus:border-violet-500/50 focus:ring-4 focus:ring-violet-500/5 outline-none transition-all text-sm font-bold text-slate-900 dark:text-white"
-                    >
-                      <option value="">Seleccionar template...</option>
-                      {metaTemplates.map((t: any) => (
-                        <option key={t.name} value={t.name}>
-                          {t.name} — {t.language} ({t.status})
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Seleccionar template..."
+                      options={[
+                        { value: '', label: 'Seleccionar template...' },
+                        ...metaTemplates.map((t: any) => ({
+                          value: t.name,
+                          label: `${t.name} — ${t.language} (${t.status})`,
+                        })),
+                      ]}
+                    />
                   ) : (
                     <input
                       type="text"
@@ -891,26 +894,28 @@ export const CreateReminderModal = ({ open, onClose, onCreated }: CreateReminder
                         className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-white/5 border border-slate-300 dark:border-white/10 rounded-lg outline-none focus:border-violet-500/50"
                       />
                       <div className="flex gap-2">
-                        <select
+                        <Dropdown
+                          className="flex-1 h-8 px-2 text-xs rounded-lg"
                           value={newMetaTplLanguage}
-                          onChange={(e) => setNewMetaTplLanguage(e.target.value)}
-                          className="flex-1 px-3 py-2 text-xs bg-white dark:bg-white/5 border border-slate-300 dark:border-white/10 rounded-lg outline-none"
-                        >
-                          <option value="es">Español (es)</option>
-                          <option value="es_PE">Español PE</option>
-                          <option value="en">Inglés (en)</option>
-                          <option value="en_US">Inglés US</option>
-                          <option value="pt_BR">Portugués BR</option>
-                        </select>
-                        <select
+                          onChange={setNewMetaTplLanguage}
+                          options={[
+                            { value: 'es', label: 'Español (es)' },
+                            { value: 'es_PE', label: 'Español PE' },
+                            { value: 'en', label: 'Inglés (en)' },
+                            { value: 'en_US', label: 'Inglés US' },
+                            { value: 'pt_BR', label: 'Portugués BR' },
+                          ]}
+                        />
+                        <Dropdown
+                          className="flex-1 h-8 px-2 text-xs rounded-lg"
                           value={newMetaTplCategory}
-                          onChange={(e) => setNewMetaTplCategory(e.target.value)}
-                          className="flex-1 px-3 py-2 text-xs bg-white dark:bg-white/5 border border-slate-300 dark:border-white/10 rounded-lg outline-none"
-                        >
-                          <option value="UTILITY">Utilitaria</option>
-                          <option value="MARKETING">Marketing</option>
-                          <option value="AUTHENTICATION">Autenticación</option>
-                        </select>
+                          onChange={setNewMetaTplCategory}
+                          options={[
+                            { value: 'UTILITY', label: 'Utilitaria' },
+                            { value: 'MARKETING', label: 'Marketing' },
+                            { value: 'AUTHENTICATION', label: 'Autenticación' },
+                          ]}
+                        />
                       </div>
                       <textarea
                         value={newMetaTplBody}
@@ -988,15 +993,12 @@ export const CreateReminderModal = ({ open, onClose, onCreated }: CreateReminder
               <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1">
                 <Zap className="w-3 h-3" /> Velocidad de envío
               </label>
-              <select
+              <Dropdown
+                className="mt-1.5"
                 value={delayMs}
-                onChange={(e) => setDelayMs(e.target.value)}
-                className="w-full mt-1.5 px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm font-bold text-slate-900 dark:text-white"
-              >
-                {delayOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
+                onChange={setDelayMs}
+                options={delayOptions.map((opt) => ({ value: opt.value, label: opt.label }))}
+              />
               <p className="text-[10px] text-slate-400 mt-1">Recomendado: 6s para evitar bloqueos.</p>
             </div>
           </div>

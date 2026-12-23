@@ -15,6 +15,7 @@ import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { ErrorState } from '../../../components/ui/ErrorState';
 import { Modal } from '../../../components/ui/Modal';
+import { Dropdown } from '../../../components/ui/Dropdown';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Badge } from '../../../components/ui/Badge';
 import { LIST_SECONDARY, LIST_HEADER, LIST_PRIMARY, LIST_CELL } from '../../../components/ui/listStyles';
@@ -632,20 +633,19 @@ export const AssignmentRules = () => {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <select
+                    <Dropdown
+                      className="h-9 text-xs"
                       value={myRow.availabilityStatus || (myRow.isOnline ? (myRow.isAvailable ? 'online' : 'busy') : 'offline')}
-                      onChange={async (e) => {
+                      onChange={async (v) => {
                         try {
-                          await setAgentStatus(e.target.value as any);
+                          await setAgentStatus(v as any);
                           queryClient.invalidateQueries({ queryKey: queryKeys.assignment.agents(organizationId) });
                         } catch (err: any) {
                           addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || 'No se pudo actualizar' });
                         }
                       }}
-                      className="px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
-                    >
-                      {AVAILABILITY_STATES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-                    </select>
+                      options={AVAILABILITY_STATES.map(s => ({ value: s.value, label: s.label }))}
+                    />
                     <button
                       onClick={toggleMyAvailability}
                       disabled={toggling}
@@ -681,13 +681,9 @@ export const AssignmentRules = () => {
               <div className="space-y-4">
                 <div>
                   <label className={LIST_HEADER}>Canal</label>
-                  <select
-                    value={simForm.channel}
-                    onChange={e => setSimForm(f => ({ ...f, channel: e.target.value }))}
-                    className="mt-1 w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
-                  >
-                    {CHANNELS.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-                  </select>
+                  <Dropdown className="mt-1" value={simForm.channel}
+                    onChange={(v) => setSimForm(f => ({ ...f, channel: v }))}
+                    options={CHANNELS.map(c => ({ value: c.value, label: c.label }))} />
                 </div>
                 <div>
                   <label className={LIST_HEADER}>Departamento (texto)</label>
@@ -700,13 +696,9 @@ export const AssignmentRules = () => {
                 </div>
                 <div>
                   <label className={LIST_HEADER}>Prioridad de conversación</label>
-                  <select
-                    value={simForm.priority}
-                    onChange={e => setSimForm(f => ({ ...f, priority: e.target.value }))}
-                    className="mt-1 w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
-                  >
-                    {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
-                  </select>
+                  <Dropdown className="mt-1" value={simForm.priority}
+                    onChange={(v) => setSimForm(f => ({ ...f, priority: v }))}
+                    options={PRIORITIES.map(p => ({ value: p, label: p }))} />
                 </div>
                 <button
                   onClick={() => simulateMutation.mutate()}
@@ -840,13 +832,9 @@ export const AssignmentRules = () => {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className={LIST_HEADER}>Estrategia</label>
-              <select
-                value={form.rule_type}
-                onChange={e => setForm(f => ({ ...f, rule_type: e.target.value }))}
-                className="mt-1 w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
-              >
-                {STRATEGIES.map(s => <option key={s.key} value={s.key}>{s.title}</option>)}
-              </select>
+              <Dropdown className="mt-1" value={form.rule_type}
+                onChange={(v) => setForm(f => ({ ...f, rule_type: v }))}
+                options={STRATEGIES.map(s => ({ value: s.key, label: s.title }))} />
             </div>
             <div>
               <label className={LIST_HEADER}>Prioridad (mayor = primero)</label>
@@ -861,24 +849,15 @@ export const AssignmentRules = () => {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className={LIST_HEADER}>Canal</label>
-              <select
-                value={form.channel}
-                onChange={e => setForm(f => ({ ...f, channel: e.target.value }))}
-                className="mt-1 w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
-              >
-                {CHANNELS.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-              </select>
+              <Dropdown className="mt-1" value={form.channel}
+                onChange={(v) => setForm(f => ({ ...f, channel: v }))}
+                options={CHANNELS.map(c => ({ value: c.value, label: c.label }))} />
             </div>
             <div>
               <label className={LIST_HEADER}>Departamento</label>
-              <select
-                value={form.department_id}
-                onChange={e => setForm(f => ({ ...f, department_id: e.target.value }))}
-                className="mt-1 w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
-              >
-                <option value="">Todos</option>
-                {departments.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
-              </select>
+              <Dropdown className="mt-1" value={form.department_id}
+                onChange={(v) => setForm(f => ({ ...f, department_id: v }))}
+                options={[{ value: '', label: 'Todos' }, ...departments.map((d: any) => ({ value: d.id, label: d.name }))]} />
             </div>
           </div>
           <div>
@@ -926,16 +905,12 @@ export const AssignmentRules = () => {
           </div>
           <div>
             <label className={LIST_HEADER}>Estrategia de fallback</label>
-            <select
-              value={form.fallback_strategy}
-              onChange={e => setForm(f => ({ ...f, fallback_strategy: e.target.value }))}
-              className="mt-1 w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700"
-            >
-              <option value="">Ninguna (dejar sin asignar)</option>
-              {['round_robin', 'load_balance', 'least_active'].map(s => (
-                <option key={s} value={s}>{STRATEGY_LABELS[s]}</option>
-              ))}
-            </select>
+            <Dropdown className="mt-1" value={form.fallback_strategy}
+              onChange={(v) => setForm(f => ({ ...f, fallback_strategy: v }))}
+              options={[
+                { value: '', label: 'Ninguna (dejar sin asignar)' },
+                ...['round_robin', 'load_balance', 'least_active'].map(s => ({ value: s, label: STRATEGY_LABELS[s] })),
+              ]} />
             <p className="text-[11px] text-slate-400 mt-1">Se usa sobre todos los agentes elegibles de la organización si la regla no encuentra candidato.</p>
           </div>
         </div>

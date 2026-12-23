@@ -24,12 +24,13 @@ interface LayoutProps {
 }
 
 export const getSectionName = (pathname: string): string => {
-  if (pathname === '/' || pathname === '/dashboard') return 'Dashboard';
+  if (pathname === '/' || pathname === '/dashboard') return 'Resumen';
+  if (pathname.startsWith('/my-day')) return 'Mi día';
   if (pathname.startsWith('/clients/potentials')) return 'Clientes potenciales';
   if (pathname.startsWith('/clients')) return 'Clientes';
   if (pathname.startsWith('/conversations')) return 'Conversaciones';
   if (pathname.startsWith('/catalogs')) return 'Catálogos';
-  if (pathname.startsWith('/leads')) return 'Todos los leads';
+  if (pathname.startsWith('/leads')) return 'Leads';
   if (pathname.startsWith('/flow-manager') || pathname.startsWith('/flows')) return 'Gestor de Flujos';
   if (pathname.startsWith('/analytics')) return 'Analíticas';
   if (pathname.startsWith('/reports')) return 'Reportes';
@@ -40,7 +41,7 @@ export const getSectionName = (pathname: string): string => {
   if (pathname.startsWith('/settings')) return 'Ajustes';
   if (pathname.startsWith('/whatsapp-qr')) return 'WhatsApp';
   if (pathname.startsWith('/whatsapp-api')) return 'WhatsApp API';
-  if (pathname.startsWith('/whatsapp-templates')) return 'Templates WhatsApp';
+  if (pathname.startsWith('/whatsapp-templates')) return 'Templates WhatsApp (Meta)';
   if (pathname.startsWith('/whatsapp')) return 'Líneas de WhatsApp';
   if (pathname.startsWith('/connections')) return 'Conexiones';
   if (pathname.startsWith('/telegram-config')) return 'Telegram';
@@ -57,11 +58,14 @@ export const getSectionName = (pathname: string): string => {
   if (pathname.startsWith('/promotions')) return 'Promociones';
   if (pathname.startsWith('/campaigns')) return 'Campañas';
   if (pathname.startsWith('/reminders')) return 'Recordatorios';
+  if (pathname.startsWith('/tasks')) return 'Tareas';
+  if (pathname.startsWith('/sla')) return 'SLA';
+  if (pathname.startsWith('/surveys')) return 'Encuestas';
   if (pathname.startsWith('/cotizaciones')) return 'Cotizaciones';
   if (pathname.startsWith('/message-templates')) return 'Plantillas';
   if (pathname.startsWith('/assignment-rules')) return 'Reglas de Asignación';
   if (pathname.startsWith('/business-hours')) return 'Horarios de Atención';
-  if (pathname.startsWith('/knowledge-bases') || pathname.startsWith('/knowledge-base')) return 'Base de Conocimiento';
+  if (pathname.startsWith('/knowledge-bases') || pathname.startsWith('/knowledge-base')) return 'Bases de conocimiento';
   if (pathname.startsWith('/support')) return 'Atención';
   if (pathname.startsWith('/agents')) return 'Agentes';
   if (pathname.startsWith('/notifications')) return 'Notificaciones';

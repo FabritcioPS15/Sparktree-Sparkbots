@@ -54,6 +54,7 @@ interface NotificationContextType {
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
 const MAX_STORED_NOTIFICATIONS = 500;
+const TOAST_DEDUPE_WINDOW_MS = 4000;
 
 // El NotificationProvider vive fuera del <Router>, así que el navigate se
 // registra desde un componente interno (NotificationBell) vía este holder.
@@ -169,6 +170,10 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
   const { notify } = useReapopNotifications();
   const permissionRequestedRef = useRef(false);
   const seenServerNotificationIdsRef = useRef<Set<string> | null>(null);
+  // H4.6 — dedupe de toasts: misma firma (tipo+título+mensaje) dentro de la
+  // ventana no vuelve a disparar un toast (la notificación de campana sí se
+  // registra; solo se evita el spam visual).
+  const recentToastSignaturesRef = useRef<Map<string, number>>(new Map());
   const storageKey = user
     ? `sparkbot_notifications:${user.id}:${organizationId || user.organization_id || 'global'}`
     : null;
@@ -345,7 +350,17 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
     const prefs = prefsRef.current;
     const muted = isCategoryMuted(notification.category);
     const quiet = notification.type !== 'error' && isQuietHoursNow(prefs.quietHours);
-    if (!muted && !quiet) {
+    const signature = `${notification.type}|${notification.title}|${notification.message}`;
+    const lastToastAt = recentToastSignaturesRef.current.get(signature) ?? 0;
+    const isDuplicateToast = Date.now() - lastToastAt < TOAST_DEDUPE_WINDOW_MS;
+    recentToastSignaturesRef.current.set(signature, Date.now());
+    if (recentToastSignaturesRef.current.size > 100) {
+      const cutoff = Date.now() - TOAST_DEDUPE_WINDOW_MS;
+      for (const [key, ts] of recentToastSignaturesRef.current) {
+        if (ts < cutoff) recentToastSignaturesRef.current.delete(key);
+      }
+    }
+    if (!muted && !quiet && !isDuplicateToast) {
       notify({
         title: notification.title,
         message: notification.message,
@@ -622,7 +637,7 @@ export const NotificationBell: React.FC = () => {
         <div
           data-notification-panel
           style={{ position: 'fixed', top: panelPosition.top, left: panelPosition.left, width: panelPosition.width, zIndex: 80 }}
-          className="flex max-h-[calc(100vh-5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+          className="flex max-h-[calc(100vh_-_5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
         >
           <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-700">
             <div>

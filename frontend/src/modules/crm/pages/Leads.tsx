@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Phone, Mail, MessageSquare, TrendingUp, Plus, Eye, Tag, UserPlus, ListFilter, Sparkles, Target, CheckCircle2, Flame, CircleDot, Snowflake } from 'lucide-react';
+import { Phone, Mail, MessageSquare, TrendingUp, Eye, Tag, UserPlus, ListFilter, Sparkles, Target, CheckCircle2, Flame, CircleDot, Snowflake } from 'lucide-react';
 import { getLeads, updateCrmClient } from '../../../services/api';
 import { queryKeys } from '../../../services/queryKeys';
 import { formatPhoneNumber } from '../../../utils/phone';
 import { PageHeader } from '../../../components/layout/PageHeader';
-import { HeaderButton } from '../../../components/ui/HeaderButton';
+import { ErrorState } from '../../../components/ui/ErrorState';
 import { CountBadge } from '../../../components/ui/CountBadge';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
@@ -22,6 +22,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { CrmSectionNav } from '../components/CrmSectionNav';
 
 interface Lead {
   id: string;
@@ -252,6 +253,12 @@ export const Leads = () => {
   ];
 
   if (loading) return <PageLoader sectionName="Todos los leads" />;
+  if (leadsQuery.isError) return (
+    <PageContainer>
+      <PageHeader title="Leads" description="Consulta y da seguimiento a tus prospectos." />
+      <PageBody><ErrorState message="No se pudieron cargar los leads." onRetry={() => leadsQuery.refetch()} /></PageBody>
+    </PageContainer>
+  );
 
   return (
     <PageContainer>
@@ -263,16 +270,13 @@ export const Leads = () => {
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={leads.length} />
-            {canManageCrm && (
-              <HeaderButton onClick={() => {}} icon={<Plus className="w-4 h-4" />}>
-                Nuevo Lead
-              </HeaderButton>
-            )}
+
           </div>
         }
       />
 
       <PageBody>
+        <CrmSectionNav />
         <TableCard>
           {/* ── Barra de filtros unificada ── */}
           <div className="flex flex-col sm:flex-row gap-3 mb-4">

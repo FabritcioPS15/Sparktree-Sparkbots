@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { lazy, Suspense, ReactNode } from 'react';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { NotificationProvider } from './contexts/NotificationContext';
@@ -84,6 +84,12 @@ const Reminders = lazy(() => import('./modules/reminders/pages/Reminders').then(
 const Surveys = lazy(() => import('./modules/surveys/pages/Surveys').then(module => ({ default: module.Surveys })));
 const CsatSurvey = lazy(() => import('./modules/surveys/pages/CsatSurvey').then(module => ({ default: module.CsatSurvey })));
 
+// V5 — alias heredados: redirigen a la ruta canónica conservando query y hash.
+const LegacyRedirect = ({ to }: { to: string }) => {
+  const location = useLocation();
+  return <Navigate to={{ pathname: to, search: location.search, hash: location.hash }} replace />;
+};
+
 function AppContent() {
   return (
     <Routes>
@@ -103,7 +109,7 @@ function AppContent() {
       <Route path="/my-day" element={<Suspense fallback={<PageLoader sectionName="Mi día" />}><ProtectedRoute><Layout><MyDay /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/catalogs" element={<Suspense fallback={<PageLoader sectionName="Catálogos" />}><ProtectedRoute><Layout><Catalogs /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/leads" element={<Suspense fallback={<PageLoader sectionName="Todos los leads" />}><ProtectedRoute><Layout><Leads /></Layout></ProtectedRoute></Suspense>} />
-      <Route path="/flows" element={<Suspense fallback={<PageLoader sectionName="Flujos" />}><ProtectedRoute><Layout><FlowManager /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/flows" element={<LegacyRedirect to="/flow-manager" />} />
       <Route path="/flow-manager" element={<Suspense fallback={<PageLoader sectionName="Gestor de Flujos" />}><ProtectedRoute><Layout><FlowManager /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/analytics" element={<Suspense fallback={<PageLoader sectionName="Analíticas" />}><ProtectedRoute><Layout><Analytics /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/reports" element={<Suspense fallback={<PageLoader sectionName="Reportes" />}><ProtectedRoute><Layout><Reports /></Layout></ProtectedRoute></Suspense>} />
@@ -145,7 +151,7 @@ function AppContent() {
       {/* New modules - Atención */}
       <Route path="/support" element={<Suspense fallback={<PageLoader sectionName="Atención" />}><ProtectedRoute><Layout><Support /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/agents" element={<Suspense fallback={<PageLoader sectionName="Agentes" />}><ProtectedRoute><Layout><Agents /></Layout></ProtectedRoute></Suspense>} />
-      <Route path="/knowledge-base" element={<Suspense fallback={<PageLoader sectionName="Base de Conocimiento" />}><ProtectedRoute><Layout><KnowledgeBases /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/knowledge-base" element={<LegacyRedirect to="/knowledge-bases" />} />
       
       {/* New modules - Sistema */}
       <Route path="/notifications" element={<Suspense fallback={<PageLoader sectionName="Notificaciones" />}><ProtectedRoute><Layout><Notifications /></Layout></ProtectedRoute></Suspense>} />
@@ -179,7 +185,9 @@ const GlobalNotifications = () => {
         position: 'fixed',
         top: '1rem',
         right: '1rem',
-        zIndex: 9999,
+        width: 'min(24rem, calc(100vw - 2rem))',
+        zIndex: 'var(--z-toast)',
+        maxWidth: 'calc(100vw - 2rem)',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'flex-end',

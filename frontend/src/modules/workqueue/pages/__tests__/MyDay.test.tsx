@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { MyDay } from '../MyDay';
 
 const mockAuth = vi.hoisted(() => ({
-  user: { id: 'u1', email: 'u@test.com', role: 'agent', name: 'Ana Prueba', organization_id: 'org1' } as any,
+  user: { id: 'u1', email: 'u@test.com', role: 'agent', full_name: 'Ana Prueba', organization_id: 'org1' } as any,
   organizationId: 'org1' as string | null,
 }));
 const mockPerms = vi.hoisted(() => ({ list: [] as string[] }));
@@ -126,6 +126,7 @@ describe('MyDay — H4 cola de trabajo', () => {
   });
 
   it('permite completar una tarea desde la cola', async () => {
+    mockPerms.list = ['conversations.read', 'tasks.read', 'tasks.manage'];
     apiMocks.getMyWorkQueue.mockResolvedValue({
       ...emptyQueue,
       tasks: [{

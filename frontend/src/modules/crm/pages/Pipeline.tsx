@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Kanban, Plus, DollarSign, Edit, Trash2, Building2, Goal, Columns3, Rows3, List, Clock, MessageCircle } from 'lucide-react';
+import { Kanban, Plus, DollarSign, Edit, Trash2, Building2, Goal, Columns3, Rows3, List, Clock, MessageCircle, AlertTriangle } from 'lucide-react';
 import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { DataTable } from '../../../components/ui/DataTable';
 import { LIST_CELL, LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
@@ -8,33 +8,46 @@ import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import dayjs from 'dayjs';
 import { getCrmPipeline, createCrmDeal, updateCrmDeal, deleteCrmDeal, getCrmClients, getContacts, createCrmClient, getConversations } from '../../../services/api';
 import { ClientConversationModal } from '../components/ClientConversationModal';
-import { getLocalDeals, addLocalDeal, updateLocalDeal, removeLocalDeal, isLocalDealId } from '../utils/localDeals';
+import { InternalNotesPanel } from '../../notes/components/InternalNotesPanel';
+import { localDealScope, getLocalDeals, addLocalDeal, updateLocalDeal, removeLocalDeal, isLocalDealId } from '../utils/localDeals';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
+import { PageLoader } from '../../../components/layout/PageLoader';
 import { Modal } from '../../../components/ui/Modal';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import { ErrorState } from '../../../components/ui/ErrorState';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { CrmSectionNav } from '../components/CrmSectionNav';
 
 type PipelineView = 'horizontal' | 'vertical' | 'all';
 
+const stageGroup = (stage: string) => ['closed_won', 'closed_lost'].includes(stage) ? 'closed' : stage === 'proposal' ? 'negotiation' : stage;
+
 export const Pipeline = () => {
   const queryClient = useQueryClient();
-  const { organizationId } = useAuth();
+  const { organizationId, user: sessionUser } = useAuth();
+  const dealScope = localDealScope(organizationId, sessionUser?.id);
   const { can } = usePermissions();
   const canManageCrm = can('crm.manage');
   const [chatTarget, setChatTarget] = useState<{ client: any; clientId: string; conversations: any[] } | null>(null);
   const [viewMode, setViewMode] = useState<PipelineView>('horizontal');
+  const [closingId, setClosingId] = useState<string | null>(null);
+  const [overdueOnly, setOverdueOnly] = useState(false);
   const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
   const [dragOverStageId, setDragOverStageId] = useState<string | null>(null);
   const [localVersion, setLocalVersion] = useState(0);
   const [showModal, setShowModal] = useState(false);
   const [editingDeal, setEditingDeal] = useState<any>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [formData, setFormData] = useState({
     client_id: '',
     name: '',
@@ -74,13 +87,13 @@ export const Pipeline = () => {
   // Deals guardados en localStorage (fallback cuando el backend falla)
   // se inyectan en las etapas del pipeline para seguir visibles.
   const mergeLocalDeals = (pipelineData: any[]) => {
-    const localDeals = getLocalDeals();
+    const localDeals = getLocalDeals(dealScope);
     if (localDeals.length === 0) return pipelineData || [];
     return (pipelineData || []).map((stage: any) => ({
       ...stage,
       deals: [
         ...(stage.deals || []),
-        ...localDeals.filter((d) => d.stage === stage.id || d.stage === stage.name),
+        ...localDeals.filter((d) => stageGroup(d.stage) === stage.id || d.stage === stage.name),
       ],
     }));
   };
@@ -89,7 +102,7 @@ export const Pipeline = () => {
     void localVersion;
     return mergeLocalDeals(pipelineQuery.data?.pipeline);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pipelineQuery.data?.pipeline, localVersion]);
+  }, [pipelineQuery.data?.pipeline, localVersion, dealScope]);
 
   // Snapshot del cliente para que el deal local muestre nombre/teléfono.
   const resolveClientSnapshot = (clientId: string) => {
@@ -106,7 +119,7 @@ export const Pipeline = () => {
       const clientId = await resolveDealClientId(formData.client_id).catch(() => '');
       const payload = { ...formData, client_id: clientId };
       if (editingDeal?._local || isLocalDealId(editingDeal?.id)) {
-        updateLocalDeal(editingDeal.id, payload);
+        updateLocalDeal(dealScope, editingDeal.id, payload);
         addNotification({ type: 'success', title: 'Deal actualizado', message: `"${formData.name}" fue actualizado (guardado local).` });
       } else if (editingDeal) {
         try {
@@ -120,14 +133,14 @@ export const Pipeline = () => {
           await createCrmDeal(payload);
           addNotification({ type: 'success', title: 'Deal creado', message: `"${formData.name}" fue agregado al pipeline.` });
         } catch {
-          addLocalDeal({ ...payload, crm_clients: resolveClientSnapshot(clientId) });
+          addLocalDeal(dealScope, { ...payload, crm_clients: resolveClientSnapshot(clientId) });
           addNotification({ type: 'warning', title: 'Guardado local', message: 'El servidor no respondió; el deal quedó guardado en este navegador.' });
         }
       }
       setShowModal(false);
       setEditingDeal(null);
       setFormData({ client_id: '', name: '', value: 0, stage: 'prospecting', probability: 10, expected_close_date: '', notes: '' });
-      if (editingDeal?._local || isLocalDealId(editingDeal?.id)) setLocalVersion((v) => v + 1);
+      setLocalVersion((v) => v + 1);
       refreshPipeline();
     } catch (error) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo guardar el deal.' });
@@ -141,7 +154,7 @@ export const Pipeline = () => {
       client_id: deal.client_id ? `crm:${deal.client_id}` : '',
       name: deal.name,
       value: deal.value,
-      stage: deal.stage,
+      stage: deal.rawStage === 'proposal' ? 'negotiation' : deal.rawStage || deal.stage,
       probability: deal.probability,
       expected_close_date: deal.expected_close_date || '',
       notes: deal.notes || ''
@@ -149,24 +162,32 @@ export const Pipeline = () => {
     setShowModal(true);
   };
 
-  const handleDelete = async (id: string) => {
-    if (confirm('¿Estás seguro de eliminar este deal?')) {
-      try {
-        if (isLocalDealId(id)) {
-          removeLocalDeal(id);
-          setLocalVersion((v) => v + 1);
-        } else {
-          await deleteCrmDeal(id);
-          refreshPipeline();
-        }
-      } catch (error) {
-        console.error('Error deleting deal:', error);
+  const handleDelete = (deal: { id: string; name?: string }) => {
+    setDeleteTarget({ id: deal.id, name: deal.name || 'este deal' });
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+    try {
+      if (isLocalDealId(deleteTarget.id)) {
+        removeLocalDeal(dealScope, deleteTarget.id);
+        setLocalVersion((v) => v + 1);
+      } else {
+        await deleteCrmDeal(deleteTarget.id);
+        refreshPipeline();
       }
+      setDeleteTarget(null);
+    } catch (error) {
+      console.error('Error deleting deal:', error);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
   const handleMoveDeal = async (dealId: string, newStage: string) => {
     if (!canManageCrm) return;
+    if (newStage === 'closed') { setClosingId(dealId); return; }
     const dealIdStr = String(dealId);
     // Actualización optimista en la caché de React Query
     queryClient.setQueryData(queryKeys.crm.pipeline(organizationId), (old: any) => {
@@ -176,7 +197,7 @@ export const Pipeline = () => {
         ...s,
         deals: (s.deals || []).filter((d: any) => {
           if (String(d.id) === dealIdStr) {
-            moved = { ...d, stage: newStage };
+            moved = { ...d, stage: stageGroup(newStage), rawStage: newStage, outcome: newStage === 'closed_won' ? 'won' : newStage === 'closed_lost' ? 'lost' : null };
             return false;
           }
           return true;
@@ -185,25 +206,28 @@ export const Pipeline = () => {
       return {
         ...old,
         pipeline: stages.map((s: any) =>
-          s.id === newStage && moved ? { ...s, deals: [...(s.deals || []), moved] } : s
+          s.id === stageGroup(newStage) && moved ? { ...s, deals: [...(s.deals || []), moved] } : s
         ),
       };
     });
 
     try {
       if (isLocalDealId(dealId)) {
-        updateLocalDeal(dealId, { stage: newStage });
+        updateLocalDeal(dealScope, dealId, { stage: newStage });
         setLocalVersion((v) => v + 1);
       } else {
         await updateCrmDeal(dealId, { stage: newStage });
       }
     } catch (error) {
+      addNotification({ type: 'error', title: 'Cambio de etapa', message: 'No se pudo mover la oportunidad.' });
       console.error('Error moving deal:', error);
       refreshPipeline(); // resincroniza con el servidor si el cambio fue rechazado
     }
   };
 
-  const stageOptions = pipeline.map((stage) => ({ value: stage.id, label: stage.name }));
+  const stageOptions = pipeline.flatMap((stage) => stage.id === 'closed'
+    ? [{ value: 'closed_won', label: 'Ganada' }, { value: 'closed_lost', label: 'Perdida' }]
+    : [{ value: stage.id, label: stage.name }]);
 
   const digitsOnly = (value?: string) => (value || '').replace(/\D/g, '');
   const phonesMatch = (a?: string, b?: string) => {
@@ -241,7 +265,7 @@ export const Pipeline = () => {
       await createCrmDeal({ ...dealData, client_id: chatTarget.clientId });
       addNotification({ type: 'success', title: 'Deal creado', message: `"${dealData.name}" fue agregado al pipeline.` });
     } catch {
-      addLocalDeal({
+      addLocalDeal(dealScope, {
         ...dealData,
         client_id: chatTarget.clientId,
         crm_clients: chatTarget.client
@@ -319,7 +343,15 @@ export const Pipeline = () => {
     new Date(b.updated_at || b.created_at || 0).getTime() -
     new Date(a.updated_at || a.created_at || 0).getTime()
   );
-  const totalValue = allDeals.reduce((sum: number, deal: any) => sum + Number(deal.value || 0), 0);
+  const totalValue = allDeals
+    .filter((deal: any) => stageGroup(deal.stage) !== 'closed')
+    .reduce((sum: number, deal: any) => sum + Number(deal.value || 0), 0);
+  const today = new Date();
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const overdueDeals = allDeals.filter((deal: any) =>
+    stageGroup(deal.stage) !== 'closed' &&
+    typeof deal.expected_close_date === 'string' && deal.expected_close_date.slice(0, 10) < todayKey
+  );
   const formatCurrency = (value: any) => `S/. ${Number(value || 0).toLocaleString('es-PE')}`;
   const formatDate = (value?: string) => value ? new Date(value).toLocaleDateString('es-ES') : 'Sin fecha';
 
@@ -394,7 +426,7 @@ export const Pipeline = () => {
             { label: 'Conversación', icon: <MessageCircle className="w-3.5 h-3.5" />, onClick: () => openClientChat(deal), disabled: !deal.client_id },
             ...(canManageCrm ? [
               { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => handleEdit(deal) },
-              { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal.id), variant: 'danger' as const },
+              { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal), variant: 'danger' as const },
             ] : []),
           ]} />
         </div>
@@ -435,12 +467,12 @@ export const Pipeline = () => {
       <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700">
         {canManageCrm ? (
           <Dropdown
-            value={deal.stage}
+            value={deal.rawStage === 'proposal' ? 'negotiation' : deal.rawStage || deal.stage}
             onChange={(v) => handleMoveDeal(deal.id, v)}
             options={stageOptions}
           />
         ) : (
-          <span className={LIST_SECONDARY}>{stageOptions.find((o) => o.value === deal.stage)?.label || deal.stage}</span>
+          <span className={LIST_SECONDARY}>{stageOptions.find((o) => o.value === (deal.rawStage || deal.stage))?.label || deal.stage}</span>
         )}
       </div>
     </div>
@@ -501,20 +533,30 @@ export const Pipeline = () => {
           { label: 'Conversación', icon: <MessageCircle className="w-3.5 h-3.5" />, onClick: () => openClientChat(deal), disabled: !deal.client_id },
           ...(canManageCrm ? [
             { label: 'Editar', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => handleEdit(deal) },
-            { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal.id), variant: 'danger' as const },
+            { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDelete(deal), variant: 'danger' as const },
           ] : []),
         ]} />
       ),
     },
   ];
 
-  if (loading) {
+  if (loading) return <PageLoader sectionName="Pipeline" />;
+
+  if (pipelineQuery.isError) {
     return (
       <PageContainer>
-        <PageBody scrollable={true}>
-          <div className="flex items-center justify-center h-64">
-            <div className="text-gray-500">Cargando pipeline...</div>
-          </div>
+        <PageHeader
+          title="Embudo de"
+          highlight="ventas"
+          description="Gestiona oportunidades por etapa y da seguimiento a tu embudo comercial."
+          icon={Kanban}
+        />
+        <PageBody>
+          <ErrorState
+            title="No se pudo cargar el pipeline"
+            message="Vuelve a intentarlo. Si el problema continúa, revisa tu conexión o permisos."
+            onRetry={() => { void pipelineQuery.refetch(); }}
+          />
         </PageBody>
       </PageContainer>
     );
@@ -532,7 +574,7 @@ export const Pipeline = () => {
             <CountBadge count={pipeline.reduce((a: any, s: any) => a + (s.deals?.length || 0), 0)} />
             {canManageCrm && (
               <HeaderButton onClick={() => setShowModal(true)} icon={<Plus className="w-4 h-4" />}>
-                Nuevo Deal
+                Nueva oportunidad
               </HeaderButton>
             )}
           </div>
@@ -540,6 +582,7 @@ export const Pipeline = () => {
       />
 
       <PageBody scrollable={true}>
+        <CrmSectionNav />
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div
             role="group"
@@ -549,14 +592,14 @@ export const Pipeline = () => {
             {[
               { id: 'horizontal' as const, label: 'Horizontal', icon: Columns3 },
               { id: 'vertical' as const, label: 'Vertical', icon: Rows3 },
-              { id: 'all' as const, label: 'Todos', icon: List },
+              { id: 'all' as const, label: 'Lista', icon: List },
             ].map((option) => {
               const Icon = option.icon;
               return (
                 <button
                   key={option.id}
                   type="button"
-                  onClick={() => setViewMode(option.id)}
+                  onClick={() => { setViewMode(option.id); setOverdueOnly(false); }}
                   aria-pressed={viewMode === option.id}
                   className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-bold transition-all sm:flex-none sm:gap-2 sm:px-3 ${
                     viewMode === option.id
@@ -572,16 +615,36 @@ export const Pipeline = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <span>{allDeals.length} deals</span>
-            <span>Valor total: <strong className="text-slate-900 dark:text-white">{formatCurrency(totalValue)}</strong></span>
+            <span>{allDeals.length} oportunidades</span>
+            <span>Pipeline abierto: <strong className="text-slate-900 dark:text-white">{formatCurrency(totalValue)}</strong></span>
           </div>
         </div>
 
-        {viewMode === 'all' ? (
+        {overdueDeals.length > 0 && (
+          <div role="status" className="mb-4 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <p className="text-sm"><strong>{overdueDeals.length}</strong> {overdueDeals.length === 1 ? 'oportunidad tiene' : 'oportunidades tienen'} una fecha de cierre vencida.</p>
+            </div>
+            <button type="button" onClick={() => { setViewMode('all'); setOverdueOnly(!overdueOnly); }} aria-pressed={overdueOnly} className="shrink-0 self-start rounded-lg px-2 py-1 text-xs font-bold underline underline-offset-2 hover:bg-amber-500/10 sm:self-auto">
+              {overdueOnly ? 'Mostrar todas las oportunidades' : 'Revisar vencidas'}
+            </button>
+          </div>
+        )}
+
+        {allDeals.length === 0 ? (
+          <EmptyState
+            icon={Kanban}
+            title="El pipeline todavía está vacío"
+            description="Registra una oportunidad para empezar a organizar el proceso comercial por etapas."
+            actionLabel={canManageCrm ? 'Crear oportunidad' : undefined}
+            onAction={canManageCrm ? () => setShowModal(true) : undefined}
+          />
+        ) : viewMode === 'all' ? (
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
             <DataTable
               columns={columns}
-              data={allDeals}
+              data={overdueOnly && overdueDeals.length ? overdueDeals : allDeals}
               emptyMessage="Todavía no hay deals registrados"
             />
           </div>
@@ -668,7 +731,16 @@ export const Pipeline = () => {
           </div>
         )}
 
-        {/* Modal */}
+        <Modal open={closingId !== null} onClose={() => setClosingId(null)} title="Resultado de la oportunidad" size="sm">
+          <div className="flex flex-wrap gap-3">
+            {stageOptions.filter(option => stageGroup(option.value) === 'closed').map(option => (
+              <HeaderButton key={option.value} onClick={() => {
+                if (closingId) void handleMoveDeal(closingId, option.value);
+                setClosingId(null);
+              }}>{option.label}</HeaderButton>
+            ))}
+          </div>
+        </Modal>
         <Modal
           open={showModal}
           onClose={() => { setShowModal(false); setEditingDeal(null); setFormData({ client_id: '', name: '', value: 0, stage: 'prospecting', probability: 10, expected_close_date: '', notes: '' }); }}
@@ -716,7 +788,7 @@ export const Pipeline = () => {
                 options={stageOptions}
               />
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Probabilidad (%)</label>
                 <input type="number" min="0" max="100" value={formData.probability} onChange={(e) => setFormData({ ...formData, probability: parseInt(e.target.value) || 0 })}
@@ -738,7 +810,26 @@ export const Pipeline = () => {
                 className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all resize-none" />
             </div>
           </form>
+          {editingDeal && (
+            <div className="mt-4 border-t border-slate-200 dark:border-slate-700 pt-4">
+              <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Notas internas</h4>
+              <div className="max-h-[40vh] overflow-y-auto custom-scrollbar pr-1">
+                <InternalNotesPanel entityType="deal" entityId={editingDeal.id} />
+              </div>
+            </div>
+          )}
         </Modal>
+
+        <ConfirmDialog
+          open={!!deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={confirmDelete}
+          title="¿Eliminar este deal?"
+          message={`Se eliminará "${deleteTarget?.name}" del pipeline. Esta acción no se puede deshacer.`}
+          confirmText="Eliminar definitivamente"
+          variant="danger"
+          isLoading={isDeleting}
+        />
 
         <ClientConversationModal
           open={!!chatTarget}

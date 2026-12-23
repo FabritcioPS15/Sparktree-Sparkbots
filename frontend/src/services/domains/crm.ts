@@ -21,9 +21,9 @@ export const getLeads = async () => {
 };
 
 // CRM endpoints
-export const getCrmClients = async () => {
+export const getCrmClients = async (params?: { limit?: number; offset?: number }) => {
   try {
-    const response = await api.get('/crm/clients');
+    const response = await api.get('/crm/clients', { params });
     return response.data;
   } catch (error) {
     console.error('Error fetching CRM clients:', error);

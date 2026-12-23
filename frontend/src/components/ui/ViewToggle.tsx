@@ -11,17 +11,17 @@ export interface ViewToggleProps {
 
 export const ViewToggle = ({ value, onChange, className }: ViewToggleProps) => {
   return (
-    <div className={cn("flex items-center dark:bg-dark-card rounded-xl p-1 border border-gray-200 dark:border-white/5", className)}>
+    <div role="group" aria-label="Vista de resultados" className={cn("flex items-center dark:bg-dark-card rounded-xl p-1 border border-gray-200 dark:border-white/5", className)}>
       <button
         type="button"
         onClick={() => onChange('table')}
         className={cn(
-          "p-1.5 rounded-lg transition-all",
+          "p-1.5 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2",
           value === 'table'
-            ? 'bg-white dark:bg-white/10 shadow-sm text-accent-500'
+            ? 'bg-slate-100 dark:bg-white/10 text-slate-900 dark:text-white'
             : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
         )}
-        title="Vista de Tabla"
+        aria-label="Tabla" aria-pressed={value === 'table'} title="Tabla"
       >
         <List className="w-4 h-4" />
       </button>
@@ -29,12 +29,12 @@ export const ViewToggle = ({ value, onChange, className }: ViewToggleProps) => {
         type="button"
         onClick={() => onChange('grid')}
         className={cn(
-          "p-1.5 rounded-lg transition-all",
+          "p-1.5 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2",
           value === 'grid'
-            ? 'bg-white dark:bg-white/10 shadow-sm text-accent-500'
+            ? 'bg-slate-100 dark:bg-white/10 text-slate-900 dark:text-white'
             : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
         )}
-        title="Vista de Cuadrícula"
+        aria-label="Cuadrícula" aria-pressed={value === 'grid'} title="Cuadrícula"
       >
         <LayoutGrid className="w-4 h-4" />
       </button>

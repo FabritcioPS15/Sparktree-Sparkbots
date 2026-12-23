@@ -1,25 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  Trash2,
-  CheckCircle,
-  AlertCircle,
-  Cloud,
-  Globe,
-  Copy,
-  Key,
-  Zap,
-  ExternalLink,
-  Check,
-  X
-} from 'lucide-react';
-import api from '../../../services/api';
-import { getMarketingMessagesEligibility } from '../../../services/api';
+import { Check, Cloud, Copy, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
+import api, { getMarketingMessagesEligibility } from '../../../services/api';
 import { PageLoader } from '../../../components/layout/PageLoader';
-import { PageHeader } from '../../../components/layout/PageHeader';
-import { PageBody } from '../../../components/layout/PageBody';
-import { PageContainer } from '../../../components/layout/PageContainer';
-import { CountBadge } from '../../../components/ui/CountBadge';
+import { Button } from '../../../components/ui/Button';
+import { Input } from '../../../components/ui/Input';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import { KebabMenu } from '../../../components/ui/KebabMenu';
+import { StatusBadge } from '../../../components/ui/StatusBadge';
+import { LIST_PRIMARY, LIST_SECONDARY, LIST_CELL } from '../../../components/ui/listStyles';
+import { SetupSteps, ConnectionSetup } from '../components/ConnectionSetup';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -41,7 +31,27 @@ interface CloudConnection {
 
 const EMPTY_CONNECTIONS: CloudConnection[] = [];
 
-export const WhatsAppAPI = () => {
+function MarketingStatus({ id }: { id: string }) {
+  const { organizationId } = useAuth();
+  const { data } = useQuery({
+    queryKey: [...queryKeys.channels.whatsappCloud(organizationId), 'marketing', id],
+    queryFn: () => getMarketingMessagesEligibility(id),
+    retry: false,
+    staleTime: 60000,
+  });
+  const label = !data || data.status === 'UNKNOWN' ? 'Sin verificar'
+    : data.eligible ? 'Disponible' : data.termsOfServiceSigned ? 'Términos aceptados' : data.status;
+  return <span>Marketing · {label}</span>;
+}
+
+const emptyForm = { displayName: '', phoneNumberId: '', accessToken: '', webhookVerifyToken: '', phoneNumber: '', wabaId: '' };
+
+export function WhatsAppAPI() {
+  const { organizationId } = useAuth();
+  return <CloudSetup key={organizationId} />;
+}
+
+function CloudSetup() {
   const { addNotification } = useNotifications();
   const { organizationId } = useAuth();
   const { can } = usePermissions();
@@ -62,47 +72,23 @@ export const WhatsAppAPI = () => {
   const cloudConnections: CloudConnection[] = connectionsQuery.data ?? EMPTY_CONNECTIONS;
   const loading = connectionsQuery.isLoading;
 
-  const [cloudForm, setCloudForm] = useState({
-    displayName: '',
-    phoneNumberId: '',
-    accessToken: '',
-    webhookVerifyToken: '',
-    phoneNumber: '',
-    wabaId: '',
-  });
-  const [cloudSuccess, setCloudSuccess] = useState<string | null>(null);
+  const [cloudForm, setCloudForm] = useState(emptyForm);
+  const [showForm, setShowForm] = useState(false);
+  const [removing, setRemoving] = useState<CloudConnection | null>(null);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
-  const [eligibility, setEligibility] = useState<Record<string, any>>({});
   const [editingWabaId, setEditingWabaId] = useState<string | null>(null);
   const [wabaIdDraft, setWabaIdDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const WEBHOOK_URL = `${window.location.protocol}//${window.location.hostname.replace('5173', '3001')}/api/webhook`;
+  const webhook = new URL(api.getUri({ url: '/webhook' }), window.location.origin);
+  const WEBHOOK_URL = webhook.href;
+  const localWebhook = ['localhost', '127.0.0.1', '[::1]'].includes(webhook.hostname);
 
-  // MM API for WhatsApp: elegibilidad por conexión (best-effort, no bloquea)
-  useEffect(() => {
-    cloudConnections.forEach(async (c: any) => {
-      try {
-        const el = await getMarketingMessagesEligibility(c.id);
-        setEligibility(prev => ({ ...prev, [c.id]: el }));
-      } catch {
-        // endpoint puede no estar disponible (no-WABA) — ignorar
-      }
-    });
-  }, [cloudConnections]);
-
-  const eligibilityBadge = (el: any) => {
-    if (!el || el.status === 'UNKNOWN') {
-      return { label: 'MM API: verificar', cls: 'bg-gray-500/10 text-gray-500 border-gray-500/20' };
-    }
-    if (el.eligible) {
-      return { label: 'MM API listo', cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' };
-    }
-    if (el.termsOfServiceSigned) {
-      return { label: 'MM API: ToS firmado', cls: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20' };
-    }
-    return { label: `MM API: ${el.status}`, cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' };
-  };
+  const refreshLines = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: cloudKey }),
+    queryClient.invalidateQueries({ queryKey: [...queryKeys.whatsapp.lines(organizationId), 'overview'] }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.channels.platformConnections(organizationId) }),
+  ]);
 
   const saveCloudMutation = useMutation({
     mutationFn: async () => {
@@ -116,17 +102,17 @@ export const WhatsAppAPI = () => {
       });
     },
     onSuccess: () => {
-      setCloudSuccess('Conexión Cloud API guardada exitosamente.');
-      addNotification({ type: 'success', title: 'Cloud API Guardada', message: 'Configura el webhook en Meta Developers.' });
-      setCloudForm({ displayName: '', phoneNumberId: '', accessToken: '', webhookVerifyToken: '', phoneNumber: '', wabaId: '' });
+      setShowForm(false);
+      addNotification({ scope: 'user', category: 'general', type: 'success', title: 'Cloud API Guardada', message: 'Configura el webhook en Meta Developers.' });
+      setCloudForm(emptyForm);
       setError(null);
-      queryClient.invalidateQueries({ queryKey: cloudKey });
+      return refreshLines();
     },
     onError: (err: any) => {
       setError(err.response?.data?.error || err.message || 'Error al guardar');
     },
   });
-  const savingCloud = saveCloudMutation.isPending;
+  const savingCloud = saveCloudMutation.isLoading;
 
   const saveCloudConnection = () => {
     if (!cloudForm.displayName.trim() || !cloudForm.phoneNumberId.trim() || !cloudForm.accessToken.trim()) {
@@ -139,40 +125,33 @@ export const WhatsAppAPI = () => {
   const deleteCloudMutation = useMutation({
     mutationFn: (id: string) => api.post(`/platform/connections/${id}/delete`),
     onSuccess: () => {
-      addNotification({ type: 'success', title: 'Conexión eliminada', message: 'La conexión Cloud API fue eliminada.' });
-      setError(null);
-      queryClient.invalidateQueries({ queryKey: cloudKey });
+      addNotification({ scope: 'user', category: 'general', type: 'success', title: 'Conexión eliminada', message: 'La conexión Cloud API fue eliminada.' });
+      setRemoving(null);
+      return refreshLines();
     },
-    onError: (err: any) => {
-      setError(err.response?.data?.error || err.message);
-    },
+    onError: () => addNotification({ scope: 'user', category: 'general', type: 'error', title: 'No se pudo eliminar la conexión', message: 'Vuelve a intentarlo.' }),
   });
 
-  const deleteCloudConnection = (id: string) => {
-    deleteCloudMutation.mutate(id);
-  };
-
-  const copyWebhookUrl = () => {
-    navigator.clipboard.writeText(WEBHOOK_URL).then(() => {
+  const copyWebhookUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(WEBHOOK_URL);
       setCopiedWebhook(true);
       setTimeout(() => setCopiedWebhook(false), 2000);
-    });
+    } catch {
+      addNotification({ scope: 'user', category: 'general', type: 'error', title: 'No se pudo copiar', message: 'Selecciona la URL y cópiala manualmente.' });
+    }
   };
 
   const wabaMutation = useMutation({
     mutationFn: ({ id, wabaId }: { id: string; wabaId: string }) =>
       api.patch(`/platform/connections/${id}/waba`, { wabaId }),
     onSuccess: () => {
-      addNotification({ type: 'success', title: 'WABA ID guardado', message: 'Los templates de Meta usarán este WABA ID.' });
-      setError(null);
-      queryClient.invalidateQueries({ queryKey: cloudKey });
-    },
-    onError: (err: any) => {
-      setError(err.response?.data?.error || err.message || 'Error al guardar WABA ID');
-    },
-    onSettled: () => {
+      addNotification({ scope: 'user', category: 'general', type: 'success', title: 'WABA ID guardado', message: 'Los templates de Meta usarán este WABA ID.' });
       setEditingWabaId(null);
-      setWabaIdDraft('');
+      return refreshLines();
+    },
+    onError: () => {
+      addNotification({ scope: 'user', category: 'general', type: 'error', title: 'No se pudo guardar el WABA ID', message: 'Revisa el identificador e inténtalo otra vez.' });
     },
   });
 
@@ -182,277 +161,123 @@ export const WhatsAppAPI = () => {
     wabaMutation.mutate({ id, wabaId: trimmed });
   };
 
-  if (loading) {
-    return <PageLoader sectionName="WhatsApp API" />;
-  }
+  if (loading) return <PageLoader sectionName="WhatsApp Cloud API" />;
+
+  const hasLines = cloudConnections.length > 0;
+  const field = (name: keyof typeof cloudForm) => ({
+    id: 'cloud-' + name,
+    value: cloudForm[name],
+    disabled: savingCloud,
+    onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
+      setCloudForm({ ...cloudForm, [name]: event.target.value }),
+  });
 
   return (
-    <PageContainer>
-      <PageHeader
-        title="WhatsApp"
-        highlight="API"
-        description="Conexiones oficiales de WhatsApp Business (Meta Cloud API)."
-        icon={Cloud}
-        action={<CountBadge count={cloudConnections.length} />}
-      />
-
-      <PageBody>
-        <div className="max-w-3xl mx-auto space-y-6">
-
-          {/* Error Message */}
-          {error && (
-            <div className="flex items-center justify-between gap-3 p-4 bg-red-500/10 border border-red-500/20 text-red-500 dark:text-red-400 rounded-xl">
-              <span className="text-sm font-medium">{error}</span>
-              <button onClick={() => setError(null)} className="text-red-500/50 hover:text-red-500 transition-colors shrink-0">×</button>
-            </div>
+    <ConnectionSetup title="WhatsApp Cloud API" sidebar={canManageIntegrations && (
+      <section className="card-panel space-y-4 p-4 sm:p-5">
+        <h2 className="crm-section">Configuración en Meta</h2>
+        <SetupSteps steps={[
+          <>En <a href="https://developers.facebook.com" target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2">Meta Developers <ExternalLink className="inline" size={14} /></a>, abre tu aplicación y añade WhatsApp.</>,
+          'Verifica el número y copia su ID y el token de acceso en el formulario del CRM.',
+          'Guarda la línea y configura el webhook en Meta con la URL y el mismo token de verificación.',
+        ]} />
+        <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-white/10">
+          <h3 className={LIST_PRIMARY}>URL del webhook</h3>
+          <p className="crm-copy select-all break-all rounded-lg bg-slate-50 p-3 dark:bg-white/5">{WEBHOOK_URL}</p>
+          {localWebhook ? (
+            <p className="crm-copy">Esta dirección es local. Para recibir mensajes en Meta necesitas una URL pública con HTTPS.</p>
+          ) : (
+            <Button variant="outline" onClick={copyWebhookUrl} leftIcon={copiedWebhook ? <Check size={16} /> : <Copy size={16} />}>
+              {copiedWebhook ? 'URL copiada' : 'Copiar URL'}
+            </Button>
           )}
-
-          {/* Existing Cloud Connections */}
-          {cloudConnections.length > 0 && (
-            <div className="space-y-3">
-              <h3 className="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Conexiones activas</h3>
-              {cloudConnections.map(conn => (
-                <div key={conn.id} className="bg-white dark:bg-slate-800/60 rounded-xl border border-gray-200 dark:border-slate-700/60 p-4 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className={`w-2.5 h-2.5 rounded-full ${conn.status === 'connected' ? 'bg-accent-500' : 'bg-gray-400'
-                      }`} />
-                    <div>
-                      <p className="font-semibold text-gray-900 dark:text-white text-sm">{conn.display_name}</p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">{conn.config?.phone_number || conn.config?.phoneNumberId || conn.platform_account_id || '—'}</p>
-                      <div className="flex items-center gap-1.5 mt-1">
-                        {canManageIntegrations && (editingWabaId === conn.id ? (
-                          <>
-                            <input
-                              type="text"
-                              value={wabaIdDraft}
-                              onChange={e => setWabaIdDraft(e.target.value)}
-                              placeholder="WABA ID"
-                              className="px-2 py-1 text-xs rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white w-40 outline-none focus:border-accent-500"
-                            />
-                            <button
-                              onClick={() => saveWabaId(conn.id)}
-                              className="p-1.5 text-emerald-500 hover:bg-emerald-500/10 rounded-lg transition-colors"
-                              title="Guardar WABA ID"
-                            >
-                              <Check className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => { setEditingWabaId(null); setWabaIdDraft(''); }}
-                              className="p-1.5 text-gray-400 hover:bg-gray-500/10 rounded-lg transition-colors"
-                              title="Cancelar"
-                            >
-                              <X className="w-4 h-4" />
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            onClick={() => { setEditingWabaId(conn.id); setWabaIdDraft(conn.config?.waba_id || ''); }}
-                            className={`flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md border transition-colors ${conn.config?.waba_id
-                              ? 'text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/5 hover:bg-emerald-500/10'
-                              : 'text-amber-600 dark:text-amber-400 border-amber-500/30 bg-amber-500/5 hover:bg-amber-500/10'
-                              }`}
-                            title="Editar WABA ID (necesario para plantillas de Meta)"
-                          >
-                            <Key className="w-3 h-3" />
-                            {conn.config?.waba_id ? `WABA: ${conn.config.waba_id}` : 'Añadir WABA ID'}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {(eligibility as any)[conn.id] && (() => {
-                      const b = eligibilityBadge((eligibility as any)[conn.id]);
-                      return <span className={`px-2 py-1 text-xs font-medium rounded-full border ${b.cls}`}>{b.label}</span>;
-                    })()}
-                    <span className={`px-2 py-1 text-xs font-medium rounded-full border ${conn.status === 'connected'
-                      ? 'bg-accent-500/10 text-accent-600 dark:text-accent-400 border-accent-500/20'
-                      : 'bg-gray-500/10 text-gray-600 dark:text-gray-400 border-gray-500/20'
-                      }`}>
-                      {conn.status}
-                    </span>
-                    {canManageIntegrations && (
-                    <button
-                      onClick={() => deleteCloudConnection(conn.id)}
-                      className="p-1.5 text-red-400 hover:text-red-600 hover:bg-red-500/10 rounded-lg transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Success message */}
-          {cloudSuccess && (
-            <div className="flex items-center gap-3 p-4 bg-accent-500/10 border border-accent-500/20 rounded-xl">
-              <CheckCircle className="w-5 h-5 text-accent-500 shrink-0" />
-              <p className="text-sm text-accent-700 dark:text-accent-300">{cloudSuccess}</p>
-            </div>
-          )}
-
-          {/* Webhook URL Card */}
-          <div className="bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 rounded-xl p-5">
-            <div className="flex items-center gap-2 mb-3">
-              <Globe className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-              <h3 className="font-semibold text-blue-900 dark:text-blue-200">URL del Webhook</h3>
-            </div>
-            <p className="text-xs text-blue-700 dark:text-blue-300 mb-3">
-              Copia esta URL y pégala en{' '}
-              <a
-                href="https://developers.facebook.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline font-semibold inline-flex items-center gap-1"
-              >
-                Meta Developers <ExternalLink className="w-3 h-3" />
-              </a>
-              {' '}→ Tu App → WhatsApp → Configuración → Webhooks.
-            </p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 text-xs bg-white dark:bg-gray-900 border border-blue-200 dark:border-blue-700 rounded-lg px-3 py-2 text-blue-800 dark:text-blue-300 truncate">
-                {WEBHOOK_URL}
-              </code>
-              <button
-                onClick={copyWebhookUrl}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${copiedWebhook
-                  ? 'bg-accent-500 text-black'
-                  : 'bg-blue-600 text-white hover:bg-blue-700'
-                  }`}
-              >
-                <Copy className="w-3.5 h-3.5" />
-                {copiedWebhook ? 'Copiado!' : 'Copiar'}
-              </button>
-            </div>
-          </div>
-
-          {/* Cloud API Credentials Form */}
-          {canManageIntegrations && (
-          <div className="bg-white dark:bg-slate-800/60 rounded-xl border border-gray-200 dark:border-slate-700/60 p-6">
-            <div className="flex items-center gap-2 mb-5">
-              <Key className="w-5 h-5 text-accent-500" />
-              <h3 className="font-semibold text-gray-900 dark:text-white">Nueva Conexión Cloud API</h3>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Nombre de la conexión</label>
-                <input
-                  type="text"
-                  placeholder="ej. Ventas Cloud, Soporte Cloud"
-                  value={cloudForm.displayName}
-                  onChange={e => setCloudForm(p => ({ ...p, displayName: e.target.value }))}
-                  className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Phone Number ID</label>
-                <input
-                  type="text"
-                  placeholder="Número ID de tu número de WhatsApp Business"
-                  value={cloudForm.phoneNumberId}
-                  onChange={e => setCloudForm(p => ({ ...p, phoneNumberId: e.target.value }))}
-                  className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60"
-                />
-                <p className="text-xs text-gray-400 mt-1">Encuéntralo en Meta Developers → WhatsApp → Configuración de API</p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Número de Teléfono (opcional)</label>
-                <input
-                  type="text"
-                  placeholder="ej. +51 942 264 697"
-                  value={cloudForm.phoneNumber}
-                  onChange={e => setCloudForm(p => ({ ...p, phoneNumber: e.target.value }))}
-                  className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60"
-                />
-                <p className="text-xs text-gray-400 mt-1">El número real vinculado a esta conexión (se mostrará en las listas)</p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">WABA ID (opcional)</label>
-                <input
-                  type="text"
-                  placeholder="ej. 100000000000000"
-                  value={cloudForm.wabaId}
-                  onChange={e => setCloudForm(p => ({ ...p, wabaId: e.target.value }))}
-                  className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60"
-                />
-                <p className="text-xs text-gray-400 mt-1">ID de la cuenta de WhatsApp Business. Obligatorio para cargar plantillas de Meta. Está en Meta Business Suite → Configuración → Cuenta de WhatsApp</p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Access Token</label>
-                <input
-                  type="password"
-                  placeholder="EAA... (token de sistema o temporal)"
-                  value={cloudForm.accessToken}
-                  onChange={e => setCloudForm(p => ({ ...p, accessToken: e.target.value }))}
-                  className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60"
-                />
-                <p className="text-xs text-gray-400 mt-1">Requiere permiso <code className="bg-gray-100 dark:bg-gray-700 px-1 rounded">whatsapp_business_messaging</code></p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Webhook Verify Token</label>
-                <input
-                  type="text"
-                  placeholder="Token secreto para verificar el webhook (ej. mi_token_secreto)"
-                  value={cloudForm.webhookVerifyToken}
-                  onChange={e => setCloudForm(p => ({ ...p, webhookVerifyToken: e.target.value }))}
-                  className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60"
-                />
-                <p className="text-xs text-gray-400 mt-1">Este mismo token se pega en Meta Developers → Verificar webhook</p>
-              </div>
-
-              {/* Info banner */}
-              <div className="flex items-start gap-3 p-3 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 rounded-xl">
-                <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                <p className="text-xs text-amber-800 dark:text-amber-200">
-                  <span className="font-bold">Para iniciar conversaciones</span> solo puedes usar templates aprobados por Meta. Las respuestas a mensajes de usuarios son gratuitas en la ventana de 24 horas.
-                </p>
-              </div>
-
-              <button
-                onClick={saveCloudConnection}
-                disabled={savingCloud}
-                className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r from-blue-600 to-blue-700 text-white text-sm font-bold rounded-xl hover:from-blue-700 hover:to-blue-800 transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {savingCloud ? (
-                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                ) : (
-                  <Zap className="w-4 h-4" />
-                )}
-                {savingCloud ? 'Guardando...' : 'Guardar Conexión Cloud API'}
-              </button>
-            </div>
-          </div>
-          )}
-
-          {/* Steps guide */}
-          <div className="bg-gray-50 dark:bg-gray-800/50 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
-            <h4 className="font-semibold text-gray-700 dark:text-gray-300 mb-4 text-sm">Pasos para configurar Meta Cloud API</h4>
-            <ol className="space-y-3">
-              {[
-                { step: '1', text: 'Crea una app en developers.facebook.com → tipo Business', },
-                { step: '2', text: 'Activa WhatsApp Business Platform en tu app', },
-                { step: '3', text: 'Agrega un número de teléfono y verifica', },
-                { step: '4', text: 'Copia el Phone Number ID y Access Token de aquí arriba', },
-                { step: '5', text: 'Pega la URL del webhook y el Verify Token en la configuración de webhooks de Meta', },
-                { step: '6', text: 'Crea y somete templates para aprobación de Meta (pueden tardar horas)', },
-              ].map(({ step, text }) => (
-                <li key={step} className="flex items-start gap-3">
-                  <span className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 text-xs font-bold flex items-center justify-center shrink-0">{step}</span>
-                  <span className="text-sm text-gray-600 dark:text-gray-400">{text}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
         </div>
-      </PageBody>
-    </PageContainer>
+      </section>
+    )}>
+      {connectionsQuery.isError ? (
+        <section className="card-panel space-y-3 p-5" role="alert">
+          <p className="crm-copy">No se pudieron cargar las líneas de WhatsApp.</p>
+          <Button variant="outline" isLoading={connectionsQuery.isFetching} onClick={() => connectionsQuery.refetch()}>Reintentar</Button>
+        </section>
+      ) : (
+        <>
+          {(hasLines || !canManageIntegrations) && (
+            <section className="card-panel px-4 sm:px-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+                <h2 className="crm-section flex items-center gap-3"><Cloud size={20} /> Líneas de Cloud API</h2>
+                {canManageIntegrations && !showForm && (
+                  <Button leftIcon={<Plus size={16} />} onClick={() => setShowForm(true)}>Añadir línea</Button>
+                )}
+              </div>
+              {!hasLines && <p className="crm-copy pb-5">Aún no hay líneas. Un administrador puede añadir la primera.</p>}
+              {cloudConnections.map(conn => (
+                <article key={conn.id} className="border-t border-slate-200 py-4 dark:border-white/10">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="min-w-0 flex-1 basis-36 break-words">
+                      <h3 className={LIST_PRIMARY}>{conn.display_name}</h3>
+                      <p className={LIST_CELL}>{conn.config?.phone_number || conn.config?.phoneNumberId || conn.platform_account_id}</p>
+                    </div>
+                    <StatusBadge status={conn.status} />
+                    {canManageIntegrations && <KebabMenu actions={[
+                      { label: 'Editar WABA ID', icon: <Pencil size={16} />, disabled: wabaMutation.isLoading, onClick: () => {
+                        setEditingWabaId(conn.id);
+                        setWabaIdDraft(conn.config?.waba_id || '');
+                      } },
+                      { label: 'Eliminar conexión', icon: <Trash2 size={16} />, variant: 'danger', disabled: wabaMutation.isLoading, onClick: () => setRemoving(conn) },
+                    ]} />}
+                  </div>
+                  <div className={LIST_SECONDARY + ' mt-2 flex flex-wrap gap-x-4 gap-y-1 break-all'}>
+                    <span>WABA ID · {conn.config?.waba_id || 'Sin configurar'}</span>
+                    <MarketingStatus id={conn.id} />
+                  </div>
+                  {canManageIntegrations && editingWabaId === conn.id && (
+                    <form className="mt-4 space-y-3" onSubmit={e => { e.preventDefault(); saveWabaId(conn.id); }}>
+                      <Input id={'waba-' + conn.id} label="ID de la cuenta de WhatsApp Business" value={wabaIdDraft}
+                        disabled={wabaMutation.isLoading} onChange={e => setWabaIdDraft(e.target.value)} required />
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="submit" isLoading={wabaMutation.isLoading} disabled={!wabaIdDraft.trim()}>Guardar</Button>
+                        <Button type="button" variant="ghost" disabled={wabaMutation.isLoading} onClick={() => setEditingWabaId(null)}>Cancelar</Button>
+                      </div>
+                    </form>
+                  )}
+                </article>
+              ))}
+            </section>
+          )}
+          {canManageIntegrations && (!hasLines || showForm) && (
+            <form className="card-panel space-y-4 p-4 sm:p-5" onSubmit={e => { e.preventDefault(); saveCloudConnection(); }}>
+              <div>
+                <h2 className="crm-section">Conectar una línea</h2>
+                <p className="crm-copy mt-1">Usa los datos de WhatsApp Business de tu aplicación de Meta.</p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input {...field('displayName')} autoFocus={hasLines} label="Nombre de la línea" placeholder="Ventas" required />
+                <Input {...field('phoneNumberId')} label="Phone Number ID" placeholder="ID del número en Meta" required />
+              </div>
+              <Input {...field('accessToken')} label="Token de acceso" type="password" autoComplete="new-password" required />
+              <Input {...field('webhookVerifyToken')} label="Token de verificación del webhook" type="password" autoComplete="new-password"
+                helperText="Si lo dejas vacío se usará el valor predeterminado del CRM." />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input {...field('phoneNumber')} label="Teléfono (opcional)" type="tel" placeholder="+51 900 000 000" />
+                <Input {...field('wabaId')} label="WABA ID (opcional)" helperText="Necesario para usar plantillas de Meta." />
+              </div>
+              {error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p>}
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" isLoading={savingCloud}>Guardar línea</Button>
+                {hasLines && <Button type="button" variant="ghost" disabled={savingCloud} onClick={() => {
+                  setShowForm(false);
+                  setError(null);
+                  setCloudForm(emptyForm);
+                }}>Cancelar</Button>}
+              </div>
+            </form>
+          )}
+        </>
+      )}
+      <ConfirmDialog open={canManageIntegrations && !!removing} variant="danger" title="¿Eliminar conexión?"
+        message={`El CRM dejará de enviar y recibir mensajes por la línea «${removing?.display_name}».`}
+        confirmText="Eliminar conexión" isLoading={deleteCloudMutation.isLoading}
+        onClose={() => setRemoving(null)} onConfirm={() => removing && deleteCloudMutation.mutate(removing.id)} />
+    </ConnectionSetup>
   );
-};
+}

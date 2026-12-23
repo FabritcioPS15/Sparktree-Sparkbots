@@ -6,6 +6,7 @@ import {
   Package, BookTemplate, User, Eye
 } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
+import { Dropdown } from '../../../components/ui/Dropdown';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
@@ -406,7 +407,7 @@ export const Email = () => {
       />
 
       <PageBody>
-        <div className="flex flex-col md:flex-row gap-5 h-auto md:h-[calc(100vh-200px)] min-h-[400px] md:min-h-[600px]">
+        <div className="flex flex-col md:flex-row gap-5 h-auto md:h-[calc(100vh_-_200px)] min-h-[400px] md:min-h-[600px]">
 
           {/* ─── Sidebar ─── */}
           <div className={`${showMobileSidebar ? 'flex' : 'hidden'} md:flex w-full md:w-52 shrink-0 flex-col bg-white dark:bg-dark-card border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm`}>
@@ -479,12 +480,17 @@ export const Email = () => {
                 <div className="flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
                   <div className="flex items-center gap-3 px-5 py-2.5">
                     <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest w-8 shrink-0">De</span>
-                    <select value={fromAddr} onChange={e => setFromAddr(e.target.value)}
-                      className="flex-1 bg-transparent text-sm font-semibold text-slate-700 dark:text-slate-300 outline-none cursor-pointer">
-                      <option value="ventas+fabpsandoval@gmail.com">ventas+fabpsandoval@gmail.com</option>
-                      <option value="soporte+fabpsandoval@gmail.com">soporte+fabpsandoval@gmail.com</option>
-                      <option value="no-reply+fabpsandoval@gmail.com">no-reply+fabpsandoval@gmail.com</option>
-                    </select>
+                    <div className="flex-1 min-w-0">
+                      <Dropdown value={fromAddr} onChange={setFromAddr}
+                        className="h-8 text-sm font-semibold bg-transparent border-transparent dark:border-transparent shadow-none focus:ring-0 focus:border-transparent px-1"
+                        options={[
+                          ...(user?.email && !['ventas+fabpsandoval@gmail.com', 'soporte+fabpsandoval@gmail.com', 'no-reply+fabpsandoval@gmail.com'].includes(user.email)
+                            ? [{ value: user.email, label: user.email }] : []),
+                          { value: 'ventas+fabpsandoval@gmail.com', label: 'ventas+fabpsandoval@gmail.com' },
+                          { value: 'soporte+fabpsandoval@gmail.com', label: 'soporte+fabpsandoval@gmail.com' },
+                          { value: 'no-reply+fabpsandoval@gmail.com', label: 'no-reply+fabpsandoval@gmail.com' },
+                        ]} />
+                    </div>
                     <span className="flex items-center gap-1 px-2 py-0.5 bg-accent-500/10 text-accent-600 dark:text-accent-400 text-[8px] font-black uppercase tracking-widest rounded-md">
                       <User className="w-2.5 h-2.5" /> {fromAddr.includes('ventas') ? 'Ventas' : fromAddr.includes('soporte') ? 'Soporte' : 'Sistema'}
                     </span>
@@ -903,14 +909,15 @@ export const Email = () => {
                           <div className="space-y-2">
                             {sigForm.socialLinks.map((link, i) => (
                               <div key={i} className="flex items-center gap-2">
-                                <select value={link.platform} onChange={e => updateSocialLink(i, 'platform', e.target.value)}
-                                  className="h-9 px-2 bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-700 dark:text-slate-300 outline-none focus:border-accent-500">
-                                  <option value="linkedin">LinkedIn</option>
-                                  <option value="twitter">Twitter / X</option>
-                                  <option value="instagram">Instagram</option>
-                                  <option value="facebook">Facebook</option>
-                                  <option value="website">Web</option>
-                                </select>
+                                <Dropdown className="h-9 text-[10px] shrink-0 px-2" value={link.platform}
+                                  onChange={(v) => updateSocialLink(i, 'platform', v)}
+                                  options={[
+                                    { value: 'linkedin', label: 'LinkedIn' },
+                                    { value: 'twitter', label: 'Twitter / X' },
+                                    { value: 'instagram', label: 'Instagram' },
+                                    { value: 'facebook', label: 'Facebook' },
+                                    { value: 'website', label: 'Web' },
+                                  ]} />
                                 <input type="text" value={link.url} onChange={e => updateSocialLink(i, 'url', e.target.value)} placeholder="URL completa"
                                   className="flex-1 h-9 px-3 bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white outline-none focus:border-accent-500 transition-all placeholder:text-slate-400" />
                                 <button onClick={() => removeSocialLink(i)}

@@ -22,7 +22,7 @@ export const HeaderButton: React.FC<HeaderButtonProps> = ({
   title,
 }) => {
   const base =
-    'inline-flex items-center gap-2 px-4 h-10 text-[13px] font-semibold rounded-xl transition-all duration-150 select-none';
+    'inline-flex items-center gap-2 px-4 h-10 text-sm font-semibold rounded-xl transition-all duration-150 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900';
 
   const variants = {
     primary:

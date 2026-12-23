@@ -47,7 +47,7 @@ export const EmojiStickerPicker = ({
   };
 
   return (
-    <div className="absolute bottom-full right-0 mb-2 w-72 max-w-[calc(100vw-24px)] sm:w-[348px] sm:max-w-none bg-white dark:bg-dark-card border border-gray-100 dark:border-white/5 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="absolute bottom-full right-0 mb-2 w-72 max-w-[calc(100vw_-_24px)] sm:w-[348px] sm:max-w-none bg-white dark:bg-dark-card border border-gray-100 dark:border-white/5 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
       <div className="flex items-center gap-0.5 p-1.5 border-b border-gray-100 dark:border-white/5">
         <button type="button" onClick={() => setTab('emoji')} className={tabClass(tab === 'emoji')}>
           <Smile className="w-3.5 h-3.5" />
@@ -114,7 +114,9 @@ export const EmojiStickerPicker = ({
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => onEmoji(emoji)}
-                    className="w-full aspect-square flex items-center justify-center text-[20px] sm:text-[21px] leading-none rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 transition-all hover:scale-110"
+                    aria-label={`Insertar emoji ${emoji}`}
+                    title={emoji}
+                    className="w-full aspect-square flex items-center justify-center text-[24px] sm:text-[26px] leading-none rounded-xl hover:bg-gray-100 dark:hover:bg-white/10 transition-all hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
                   >
                     {emoji}
                   </button>

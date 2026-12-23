@@ -1,7 +1,8 @@
 import { useState, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, ExternalLink, ArrowUpRight, ChevronDown, Bot } from 'lucide-react';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
+import { ExternalLink, ArrowUpRight, ChevronDown, Bot } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { cn } from '../../../utils/cn';
 import { getFlows } from '../../../services/api';
@@ -95,6 +96,7 @@ export const ConnectedHero = ({ icon, name, subtitle, details, onDisconnect, loa
 
 interface EcosystemStatusProps {
   platform?: string;
+  connectionReady?: boolean;
 }
 
 const BOT_TYPE_LABELS: Record<string, string> = {
@@ -107,114 +109,47 @@ const BOT_TYPE_LABELS: Record<string, string> = {
   general: 'Bot General'
 };
 
-const BOT_TYPE_COLORS: Record<string, string> = {
-  sales: 'bg-accent-500/10 text-accent-500 border-accent-500/20',
-  support: 'bg-accent-500/10 text-accent-500 border-accent-500/20',
-  marketing: 'bg-accent-500/10 text-accent-500 border-accent-500/20',
-  onboarding: 'bg-accent-500/10 text-accent-500 border-accent-500/20',
-  welcome: 'bg-accent-500/10 text-accent-500 border-accent-500/20',
-  other: 'bg-slate-500/10 text-slate-500 border-slate-500/20',
-  general: 'bg-slate-500/10 text-slate-500 border-slate-500/20'
-};
+interface WorkspaceFlow {
+  id?: string;
+  _id?: string;
+  name: string;
+  category: string;
+  status: string;
+}
 
-export const EcosystemStatus = ({ platform }: EcosystemStatusProps) => {
+export const EcosystemStatus = ({ platform, connectionReady = true }: EcosystemStatusProps) => {
   const { organizationId } = useAuth();
-  const flowsQuery = useQuery({
+  const query = useQuery({
     queryKey: queryKeys.flows.list(organizationId),
     queryFn: getFlows,
     enabled: !!platform && !!organizationId,
-    select: (data) => (Array.isArray(data) ? data.filter((f: any) => f.status === 'active') : []),
+    select: (data): WorkspaceFlow[] => Array.isArray(data) ? data.filter(flow => flow.status === 'active') : [],
   });
-  const flows = flowsQuery.data ?? [];
-  const flowsLoading = flowsQuery.isLoading;
-
-  const activeFlows = flows.filter((f: any) => f.status === 'active');
-  const activeBotTypes = activeFlows
-    .map((f: any) => BOT_TYPE_LABELS[f.category] || BOT_TYPE_LABELS.other)
-    .filter((v: string, i: number, arr: string[]) => arr.indexOf(v) === i);
+  const flows = query.data ?? [];
 
   return (
-    <div className="p-5 bg-white dark:bg-slate-900/30 rounded-2xl border border-slate-200 dark:border-slate-700/50 shadow-sm">
-      <div className="flex items-center gap-3 mb-4">
-        <div className="p-2.5 bg-accent-500 rounded-xl shadow-lg shadow-accent-500/20">
-          <Activity className="w-4 h-4 text-black" />
-        </div>
-        <div>
-          <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-widest">Automatización activa:</h4>
-          <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">{platform || 'Integrada'}</p>
-        </div>
-      </div>
-
-      <div className="space-y-2 mb-4">
-        {activeBotTypes.map((label, i) => (
-          <div key={i} className="flex items-center gap-2.5 p-2.5 bg-accent-50 dark:bg-accent-500/10 rounded-xl border border-accent-200 dark:border-accent-500/20">
-            <div className="relative">
-              <div className="p-1.5 bg-accent-500/10 rounded-lg">
-                <Bot className="w-4 h-4 text-accent-500" />
-              </div>
-              <div className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-accent-500 rounded-full animate-pulse" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-black text-slate-900 dark:text-white truncate">{label}</p>
-            </div>
-            <span className="px-2 py-0.5 bg-emerald-500 text-white text-[8px] font-black uppercase tracking-wider rounded-md">Activo</span>
-          </div>
-        ))}
-        {activeBotTypes.length === 0 && (
-          <div className="flex items-center gap-2.5 p-2.5 bg-slate-50 dark:bg-slate-800/30 rounded-xl border border-slate-100 dark:border-slate-700/30">
-            <div className="p-1.5 bg-slate-500/10 rounded-lg">
-              <Bot className="w-4 h-4 text-slate-400" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Bot General</p>
-            </div>
-            <span className="px-2 py-0.5 bg-slate-500/10 text-slate-500 text-[8px] font-black uppercase tracking-wider rounded-md">Inactivo</span>
-          </div>
-        )}
-      </div>
-
-      {flowsLoading ? (
-        <div className="flex justify-center py-3"><Loader size="sm" /></div>
-      ) : activeFlows.length > 0 ? (
-        <div className="mb-4 space-y-2">
-          <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2">Flujos activos</p>
-          {activeFlows.map((flow: any) => (
-            <Link key={flow.id || flow._id} to="/flow-manager"
-              className="flex items-center gap-3 p-2.5 bg-slate-50 dark:bg-slate-800/30 rounded-xl border border-slate-100 dark:border-slate-700/30 hover:border-accent-500/30 transition-all group"
-            >
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{flow.name}</p>
-                <p className="text-[9px] text-slate-400 truncate">{flow.description}</p>
-              </div>
-              <span className={`px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider border ${BOT_TYPE_COLORS[flow.category] || BOT_TYPE_COLORS.other}`}>
-                {BOT_TYPE_LABELS[flow.category]?.replace('Bot de ', '').replace('Bot ', '') || 'General'}
-              </span>
-              <ArrowUpRight className="w-3 h-3 text-slate-400 group-hover:text-accent-500 transition-colors shrink-0" />
-            </Link>
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-3 mb-4">
-          <Link to="/flow-manager" className="block">
-            <div className="flex items-start gap-3 p-3.5 bg-accent-500/5 rounded-xl border border-accent-500/10 hover:border-accent-500/30 hover:bg-accent-500/10 transition-all cursor-pointer group">
-              <div className="w-6 h-6 shrink-0 bg-gradient-to-br from-accent-500 to-accent-600 text-white text-[10px] font-black rounded-lg flex items-center justify-center">01</div>
-              <div className="flex-1">
-                <p className="font-black text-slate-900 dark:text-white text-xs uppercase mb-0.5">Sin flujos activos</p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">Crea un flujo en el Constructor para activar esta conexión.</p>
-              </div>
-              <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-accent-500 transition-colors shrink-0 mt-1" />
-            </div>
-          </Link>
-        </div>
-      )}
-
-      <Link to="/flow-manager"
-        className="flex items-center justify-center gap-2 w-full h-11 bg-gradient-to-r from-accent-500 to-accent-600 hover:from-accent-600 hover:to-accent-700 text-black rounded-xl font-black text-[10px] uppercase tracking-widest transition-all hover:scale-[1.01] active:scale-[0.99]"
-      >
-        Ir al Constructor
-        <ArrowUpRight className="w-3.5 h-3.5" />
+    <section className="card-panel min-w-0 p-4 sm:p-5">
+      <h2 className="crm-section flex items-center gap-3"><Bot size={20} /> Automatizaciones</h2>
+      <p className="crm-copy mt-3">
+        {connectionReady ? 'Estos flujos están activos en tu espacio. Revisa en el constructor qué canales usa cada uno.'
+          : `Los flujos de tu espacio no responderán en ${platform} mientras el canal esté desconectado.`}
+      </p>
+      {query.isLoading ? <div className="py-4"><Loader size="sm" /></div>
+        : query.isError ? <button onClick={() => query.refetch()} className="my-4 text-sm underline">Reintentar la carga de flujos</button>
+        : flows.length ? (
+          <ul className="my-4 divide-y divide-slate-100 border-y border-slate-200 dark:divide-white/10 dark:border-white/10">
+            {flows.map(flow => (
+              <li key={flow.id || flow._id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                <span className={`${LIST_PRIMARY} min-w-0 break-words`}>{flow.name}</span>
+                <span className={LIST_SECONDARY}>{BOT_TYPE_LABELS[flow.category] || BOT_TYPE_LABELS.other}</span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className={`${LIST_SECONDARY} my-4`}>No hay flujos activos en tu espacio.</p>}
+      <Link to="/flow-manager" className="inline-flex items-center gap-2 text-sm font-semibold hover:underline dark:text-white">
+        Ver automatizaciones <ArrowUpRight size={16} />
       </Link>
-    </div>
+    </section>
   );
 };
 

@@ -173,9 +173,10 @@ export async function getMyWorkQueue(orgId: string, userId: string, opts: WorkQu
   if (includeTasks) {
     try {
       const { data, error } = await supabase
-        .from('tasks')
+        .from('organization_tasks')
         .select('id, title, status, priority, due_at, conversation_id, contact_id, created_at')
         .eq('organization_id', orgId)
+        .is('deleted_at', null)
         .or(`assigned_to.eq.${userId},created_by.eq.${userId}`)
         .in('status', ['pending', 'in_progress'])
         .order('due_at', { ascending: true, nullsFirst: false })

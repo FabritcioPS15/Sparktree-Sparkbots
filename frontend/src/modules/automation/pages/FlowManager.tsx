@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { Bot, Plus, Edit, Trash2, Copy, Sparkles, UserCheck, Tag, X, Activity, DollarSign, LifeBuoy, Megaphone, Compass, HelpCircle, Key, MessageSquare, LayoutGrid, ListFilter } from 'lucide-react';
 import { ReactFlowProvider } from '@xyflow/react';
@@ -9,10 +10,13 @@ import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
+import { Button } from '../../../components/ui/Button';
 import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { PageBody } from '../../../components/layout/PageBody';
 import { PageLoader } from '../../../components/layout/PageLoader';
+import { ErrorState } from '../../../components/ui/ErrorState';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { DataTable } from '../../../components/ui/DataTable';
 import { Modal } from '../../../components/ui/Modal';
 import { Dropdown } from '../../../components/ui/Dropdown';
@@ -22,6 +26,8 @@ import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles'
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { useAuth } from '../../../contexts/AuthContext';
+import { queryKeys } from '../../../services/queryKeys';
 
 const CATEGORY_ICONS: Record<string, any> = {
   sales: DollarSign,
@@ -49,8 +55,6 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 export const FlowManager = () => {
   const { isDark } = useTheme();
-  const [flows, setFlows] = useState<FlowBot[]>([]);
-  const [loading, setLoading] = useState(true);
   const [editingFlow, setEditingFlow] = useState<FlowBot | null>(null);
   const [selectedDetailFlow, setSelectedDetailFlow] = useState<FlowBot | null>(null);
   const [isEditingDescription, setIsEditingDescription] = useState(false);
@@ -74,31 +78,20 @@ export const FlowManager = () => {
   const { can } = usePermissions();
   const canManageAutomations = can('automations.update');
 
-  // Load flows from API
-  useEffect(() => {
-    const loadFlows = async () => {
-      try {
-        setLoading(true);
-        const data = await flowService.getFlows();
-        setFlows(Array.isArray(data) ? data : []);
-      } catch (err) {
-        console.error('Error loading flows:', err);
-        setFlows([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadFlows();
-  }, []);
-
-  const refreshFlows = async () => {
-    try {
+  const { organizationId } = useAuth();
+  const queryClient = useQueryClient();
+  const flowsQuery = useQuery({
+    queryKey: queryKeys.flows.list(organizationId),
+    queryFn: async () => {
       const data = await flowService.getFlows();
-      setFlows(data);
-    } catch (err) {
-      console.error('Error refreshing flows:', err);
-    }
-  };
+      return Array.isArray(data) ? data : [];
+    },
+    staleTime: 60 * 1000,
+  });
+  const flows = flowsQuery.data ?? [];
+  const loading = flowsQuery.isLoading;
+  const loadError = flowsQuery.isError;
+  const refreshFlows = () => queryClient.invalidateQueries({ queryKey: queryKeys.flows.list(organizationId) });
 
   const filteredAndSortedFlows = (Array.isArray(flows) ? flows : [])
     .filter(flow => {
@@ -145,7 +138,6 @@ export const FlowManager = () => {
   const createFlow = async () => {
     if (!newFlowData.name.trim()) return;
     try {
-      setLoading(true);
       const tpl = selectedTemplate;
       const newFlow = await flowService.createFlow({
         ...newFlowData,
@@ -166,8 +158,6 @@ export const FlowManager = () => {
     } catch (err) {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo crear el flujo.' });
       console.error('Error creating flow:', err);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -297,6 +287,7 @@ export const FlowManager = () => {
   };
 
   if (loading) return <PageLoader sectionName="Gestor de Flujos" />;
+  if (loadError) return <PageContainer><PageHeader title="Constructor de Bots AI" /><PageBody><ErrorState message="No se pudieron cargar los flujos." onRetry={() => { void refreshFlows(); }} /></PageBody></PageContainer>;
 
   const totalFlows = flows.length;
   const activeFlows = flows.filter(f => f.status === 'active').length;
@@ -325,8 +316,9 @@ export const FlowManager = () => {
 
 
         <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
-          <div className="flex items-center gap-3 mb-4">
+          <div className="flex flex-col gap-3 mb-4 lg:flex-row lg:items-center">
             <SearchBar value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar flujos..." className="flex-1" />
+            <div className="flex flex-wrap items-center gap-2">
             <Dropdown
               value={filterCategory}
               onChange={(v) => setFilterCategory(v)}
@@ -338,9 +330,18 @@ export const FlowManager = () => {
               ]}
             />
             <ViewToggle value={viewMode} onChange={setViewMode} />
+            </div>
           </div>
 
-          {viewMode === 'grid' ? (
+          {filteredAndSortedFlows.length === 0 ? (
+            <EmptyState
+              icon={Bot}
+              title={searchTerm || filterCategory !== 'all' ? 'No hay coincidencias' : 'No hay flujos'}
+              description={searchTerm || filterCategory !== 'all' ? 'Prueba con otros filtros.' : 'Crea tu primer flujo para comenzar.'}
+              actionLabel={canManageAutomations && !searchTerm && filterCategory === 'all' ? 'Crear flujo' : undefined}
+              onAction={canManageAutomations && !searchTerm && filterCategory === 'all' ? () => setShowCreateForm(true) : undefined}
+            />
+          ) : viewMode === 'grid' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-4">
               {paginatedFlows.map((flow) => (
                 <div
@@ -449,21 +450,19 @@ export const FlowManager = () => {
           size="xl"
           icon={<div className="w-10 h-10 bg-gradient-to-br from-accent-500 to-accent-600 rounded-xl flex items-center justify-center shadow-lg"><Bot className="w-5 h-5 text-black" /></div>}
           footer={
-            <div className="flex gap-3">
-              <button onClick={() => setShowCreateForm(false)}
-                className="flex-1 h-11 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-200 dark:hover:bg-slate-700 transition-all">
+            <div className="flex justify-end gap-3">
+              <Button variant="outline" onClick={() => setShowCreateForm(false)}>
                 Cancelar
-              </button>
-              <button onClick={createFlow}
-                className="flex-1 h-11 bg-gradient-to-r from-accent-500 to-accent-600 hover:from-accent-600 hover:to-accent-700 text-black rounded-xl font-black text-[10px] uppercase tracking-widest transition-all shadow-md">
-                Crear Bot
-              </button>
+              </Button>
+              <Button onClick={createFlow} disabled={!newFlowData.name.trim()}>
+                Crear flujo
+              </Button>
             </div>
           }
         >
           <div className="space-y-4">
             <div>
-              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-1.5"><LayoutGrid className="w-3 h-3" /> Empezar desde una plantilla <span className="font-medium text-slate-300 normal-case">(opcional)</span></label>
+              <label className="mb-2 flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200"><LayoutGrid className="h-4 w-4 text-slate-400" /> Empezar desde una plantilla <span className="text-xs font-normal text-slate-400">(opcional)</span></label>
               <div className="grid grid-cols-2 gap-2">
                 {flowTemplates.map((tpl) => {
                   const Icon = tpl.icon || Bot;
@@ -509,16 +508,16 @@ export const FlowManager = () => {
               )}
             </div>
             <div>
-              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1.5"><Bot className="w-3 h-3" /> Nombre del Flujo</label>
+              <label htmlFor="new-flow-name" className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200"><Bot className="h-4 w-4 text-slate-400" /> Nombre del flujo</label>
               <div className="relative">
                 <Bot className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input type="text" value={newFlowData.name} onChange={e => setNewFlowData({ ...newFlowData, name: e.target.value })}
+                <input id="new-flow-name" required type="text" value={newFlowData.name} onChange={e => setNewFlowData({ ...newFlowData, name: e.target.value })}
                   className="w-full h-10 pl-10 pr-3.5 bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all placeholder:text-slate-400"
                   placeholder="Ej: Soporte VIP" />
               </div>
             </div>
             <div>
-              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1.5"><Tag className="w-3 h-3" /> Categoría</label>
+              <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200"><Tag className="h-4 w-4 text-slate-400" /> Categoría</label>
               <Dropdown
                 value={newFlowData.category}
                 onChange={v => setNewFlowData({ ...newFlowData, category: v as any })}
@@ -531,10 +530,10 @@ export const FlowManager = () => {
               />
             </div>
             <div>
-              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1.5"><Key className="w-3 h-3" /> Palabras Clave (Triggers)</label>
+              <label htmlFor="new-flow-triggers" className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200"><Key className="h-4 w-4 text-slate-400" /> Palabras clave de activación</label>
               <div className="relative">
                 <Key className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input type="text" value={newFlowData.triggers.join(', ')}
+                <input id="new-flow-triggers" type="text" value={newFlowData.triggers.join(', ')}
                   onChange={e => setNewFlowData({ ...newFlowData, triggers: e.target.value.split(',').map(t => t.trim()).filter(t => t !== '') })}
                   className="w-full h-10 pl-10 pr-3.5 bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all placeholder:text-slate-400"
                   placeholder="Ej: hola, precio, info (separadas por coma)" />

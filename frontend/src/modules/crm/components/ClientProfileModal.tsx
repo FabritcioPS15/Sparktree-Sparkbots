@@ -1,17 +1,22 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  User, Phone, MessageSquare, Kanban, StickyNote, Send,
-  Loader2, ExternalLink, Bot, UserCheck, Tag,
+  User, Phone, MessageSquare, Kanban, StickyNote, ListTodo, CalendarClock, CheckCircle2,
+  Loader2, ExternalLink, Bot, UserCheck, Tag, Plus, History,
 } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
-import { useNotifications } from '../../../contexts/NotificationContext';
 import {
-  getCrmDeals, getCrmClients, getInternalNotes, createInternalNote,
+  getCrmDeals, getCrmClients, getTasks, createTask, completeTask,
 } from '../../../services/api';
+import { InternalNotesPanel } from '../../notes/components/InternalNotesPanel';
+import { EntityActivityTimeline } from '../../tasks/components/EntityActivityTimeline';
+import { useAuth } from '../../../contexts/AuthContext';
+import { useNotifications } from '../../../contexts/NotificationContext';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { queryKeys, tenantKey } from '../../../services/queryKeys';
 
 interface ClientProfileModalProps {
   open: boolean;
@@ -25,6 +30,8 @@ interface ClientProfileModalProps {
 const TABS = [
   { id: 'info', label: 'Información', icon: User },
   { id: 'deals', label: 'Oportunidades', icon: Kanban },
+  { id: 'tasks', label: 'Seguimientos', icon: ListTodo },
+  { id: 'activity', label: 'Actividad', icon: History },
   { id: 'conversations', label: 'Conversaciones', icon: MessageSquare },
   { id: 'notes', label: 'Notas', icon: StickyNote },
 ] as const;
@@ -56,10 +63,14 @@ const CHANNEL_LABELS: Record<string, string> = {
 export const ClientProfileModal = ({ open, onClose, client, conversations, getPhone, detectChannel }: ClientProfileModalProps) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { organizationId } = useAuth();
   const { addNotification } = useNotifications();
+  const { can } = usePermissions();
+  const canManageTasks = can('tasks.manage');
+
   const [tab, setTab] = useState<TabId>('info');
-  const [noteText, setNoteText] = useState('');
-  const [savingNote, setSavingNote] = useState(false);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskDueAt, setNewTaskDueAt] = useState('');
 
   const user = client;
   const attrs = user?.custom_attributes || {};
@@ -106,27 +117,35 @@ export const ClientProfileModal = ({ open, onClose, client, conversations, getPh
     return dealsData.deals.filter((d: any) => clientIds.has(d.client_id));
   }, [dealsData, user, phone]);
 
-  const { data: notes = [], isLoading: notesLoading, refetch: refetchNotes } = useQuery({
-    queryKey: ['internal-notes', primaryConversation?.id],
-    queryFn: () => getInternalNotes(primaryConversation!.id),
-    enabled: open && tab === 'notes' && !!primaryConversation?.id,
+  const tasksQuery = useQuery({
+    queryKey: queryKeys.tasks.list(organizationId, { contact_id: user?.id }),
+    queryFn: () => getTasks({ contact_id: user!.id, page: 1, limit: 30 }),
+    enabled: open && tab === 'tasks' && !!user?.id,
+    staleTime: 30_000,
   });
-
-  const handleAddNote = async () => {
-    const text = noteText.trim();
-    if (!text || !primaryConversation?.id) return;
-    setSavingNote(true);
-    try {
-      await createInternalNote(primaryConversation.id, text);
-      setNoteText('');
-      await refetchNotes();
-      addNotification({ type: 'success', title: 'Nota agregada', message: 'La nota interna fue guardada.' });
-    } catch (err: any) {
-      addNotification({ type: 'error', title: 'Error', message: err?.response?.data?.error || 'No se pudo guardar la nota.' });
-    } finally {
-      setSavingNote(false);
-    }
-  };
+  const taskList = Array.isArray(tasksQuery.data?.tasks) ? tasksQuery.data.tasks : [];
+  const createTaskMutation = useMutation({
+    mutationFn: () => createTask({
+      title: newTaskTitle.trim(),
+      due_at: newTaskDueAt ? new Date(`${newTaskDueAt}T12:00:00`).toISOString() : null,
+      contact_id: user?.id,
+    }),
+    onSuccess: async () => {
+      setNewTaskTitle('');
+      setNewTaskDueAt('');
+      await queryClient.invalidateQueries({ queryKey: tenantKey(organizationId, 'tasks') });
+      addNotification({ type: 'success', title: 'Seguimiento creado', message: 'La tarea quedó asociada al cliente.' });
+    },
+    onError: () => addNotification({ type: 'error', title: 'Error', message: 'No se pudo crear el seguimiento.' }),
+  });
+  const completeTaskMutation = useMutation({
+    mutationFn: (taskId: string) => completeTask(taskId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: tenantKey(organizationId, 'tasks') });
+      addNotification({ type: 'success', title: 'Tarea completada', message: 'El seguimiento se marcó como completado.' });
+    },
+    onError: () => addNotification({ type: 'error', title: 'Error', message: 'No se pudo completar la tarea.' }),
+  });
 
   if (!user) return null;
 
@@ -147,13 +166,14 @@ export const ClientProfileModal = ({ open, onClose, client, conversations, getPh
     >
       <div className="space-y-4">
         {/* Tabs */}
-        <div className="flex gap-1 border-b border-slate-200 dark:border-slate-700 pb-0">
+        <div aria-label="Secciones del cliente" className="flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-700 pb-0">
           {TABS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
+              aria-pressed={tab === id}
               onClick={() => setTab(id)}
-              className={`flex items-center gap-1.5 px-3 py-2 text-[11px] font-black uppercase tracking-widest border-b-2 -mb-px transition-colors ${
+              className={`flex shrink-0 items-center gap-1.5 px-3 py-2 text-[11px] font-black uppercase tracking-widest border-b-2 -mb-px transition-colors ${
                 tab === id
                   ? 'border-accent-500 text-accent-600 dark:text-accent-400'
                   : 'border-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
@@ -169,7 +189,7 @@ export const ClientProfileModal = ({ open, onClose, client, conversations, getPh
         {/* ============ INFORMACIÓN ============ */}
         {tab === 'info' && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700/60">
                 <p className={LIST_SECONDARY}>Canal</p>
                 <p className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">{CHANNEL_LABELS[channel] || channel || '—'}</p>
@@ -264,6 +284,94 @@ export const ClientProfileModal = ({ open, onClose, client, conversations, getPh
           </div>
         )}
 
+        {/* ============ SEGUIMIENTOS ============ */}
+        {tab === 'tasks' && (
+          <div className="space-y-4">
+            {canManageTasks && (
+              <form
+                onSubmit={(event) => { event.preventDefault(); createTaskMutation.mutate(); }}
+                className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50 sm:grid-cols-[minmax(0,1fr)_auto]"
+              >
+                <label className="sr-only" htmlFor="client-follow-up-title">Descripción del seguimiento</label>
+                <input
+                  id="client-follow-up-title"
+                  value={newTaskTitle}
+                  onChange={(event) => setNewTaskTitle(event.target.value)}
+                  placeholder="Ej. Llamar para confirmar la propuesta"
+                  maxLength={180}
+                  required
+                  className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+                <div className="flex gap-2">
+                  <label className="sr-only" htmlFor="client-follow-up-date">Fecha límite</label>
+                  <input
+                    id="client-follow-up-date"
+                    type="date"
+                    value={newTaskDueAt}
+                    onChange={(event) => setNewTaskDueAt(event.target.value)}
+                    className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  />
+                  <button
+                    type="submit"
+                    disabled={createTaskMutation.isLoading || !newTaskTitle.trim()}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-accent-500 px-3 py-2 text-xs font-bold text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {createTaskMutation.isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                    Crear
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {tasksQuery.isLoading ? (
+              <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
+            ) : tasksQuery.isError ? (
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-center text-sm text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300">
+                <p>No se pudieron cargar los seguimientos.</p>
+                <button type="button" onClick={() => { void tasksQuery.refetch(); }} className="mt-2 font-semibold underline">Reintentar</button>
+              </div>
+            ) : taskList.length === 0 ? (
+              <div className="py-8 text-center">
+                <CalendarClock className="mx-auto mb-2 h-8 w-8 text-slate-300 dark:text-slate-600" />
+                <p className={LIST_SECONDARY}>Este cliente todavía no tiene seguimientos.</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {taskList.map((task: any) => (
+                  <div key={task.id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800/50">
+                    <div className="min-w-0 flex-1">
+                      <p className={`${LIST_PRIMARY} truncate`}>{task.title}</p>
+                      <p className={LIST_SECONDARY}>
+                        {task.due_at ? `Vence ${formatDate(task.due_at)}` : 'Sin fecha límite'}
+                        {task.assigned_user?.full_name ? ` · ${task.assigned_user.full_name}` : ''}
+                      </p>
+                    </div>
+                    <StatusBadge status={task.status} size="sm" />
+                    {canManageTasks && ['pending', 'in_progress'].includes(task.status) && (
+                      <button
+                        type="button"
+                        onClick={() => completeTaskMutation.mutate(task.id)}
+                        disabled={completeTaskMutation.isLoading}
+                        aria-label={`Completar ${task.title}`}
+                        title="Marcar como completada"
+                        className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-emerald-500/10 hover:text-emerald-600 disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === 'activity' && (
+          <div className="max-h-[55vh] overflow-y-auto custom-scrollbar pr-1">
+            <EntityActivityTimeline contactId={user.id} limit={30} />
+          </div>
+        )}
+
         {/* ============ CONVERSACIONES ============ */}
         {tab === 'conversations' && (
           <div className="space-y-2 max-h-[380px] overflow-y-auto custom-scrollbar">
@@ -296,53 +404,8 @@ export const ClientProfileModal = ({ open, onClose, client, conversations, getPh
 
         {/* ============ NOTAS ============ */}
         {tab === 'notes' && (
-          <div className="space-y-3">
-            {!primaryConversation ? (
-              <p className={`${LIST_SECONDARY} text-center py-8`}>
-                Las notas internas requieren una conversación. Este cliente aún no tiene ninguna.
-              </p>
-            ) : (
-              <>
-                <p className={LIST_SECONDARY}>
-                  Notas internas de la conversación más reciente ({CHANNEL_LABELS[primaryConversation.channel || primaryConversation.platform_type] || 'Chat'}).
-                </p>
-                <div className="space-y-2 max-h-[240px] overflow-y-auto custom-scrollbar">
-                  {notesLoading ? (
-                    <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-slate-400" /></div>
-                  ) : notes.length === 0 ? (
-                    <p className={`${LIST_SECONDARY} text-center py-6`}>Sin notas internas todavía.</p>
-                  ) : (
-                    notes.map((n: any) => (
-                      <div key={n.id} className="p-3 rounded-xl bg-amber-500/5 border border-amber-500/15">
-                        <p className="text-sm text-slate-700 dark:text-slate-200 whitespace-pre-wrap">{n.note}</p>
-                        <p className={`${LIST_SECONDARY} mt-1`}>
-                          {n.users?.name || n.users?.email || 'Equipo'} · {formatDate(n.created_at)}
-                        </p>
-                      </div>
-                    ))
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={noteText}
-                    onChange={(e) => setNoteText(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') handleAddNote(); }}
-                    placeholder="Agregar nota interna..."
-                    className="flex-1 px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-accent-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddNote}
-                    disabled={savingNote || !noteText.trim()}
-                    className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-black uppercase tracking-widest hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5"
-                  >
-                    {savingNote ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                    Guardar
-                  </button>
-                </div>
-              </>
-            )}
+          <div className="max-h-[55vh] overflow-y-auto custom-scrollbar pr-1">
+            <InternalNotesPanel entityType="contact" entityId={user.id} />
           </div>
         )}
       </div>

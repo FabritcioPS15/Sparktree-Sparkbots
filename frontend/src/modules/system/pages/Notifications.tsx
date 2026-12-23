@@ -815,16 +815,13 @@ export const Notifications = () => {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="publish-severity" className={labelClassName}>Severidad <span aria-hidden="true" className="text-rose-500">*</span></label>
-                  <select
-                    id="publish-severity"
+                  <Dropdown
                     value={publishForm.severity}
-                    onChange={(event) => updatePublishField('severity', event.target.value as NotificationKind)}
-                    required
+                    onChange={(v) => updatePublishField('severity', v as NotificationKind)}
                     disabled={publishing}
-                    className={`${inputClassName} mt-1.5`}
-                  >
-                    {severityOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                  </select>
+                    className="mt-1.5"
+                    options={severityOptions.map((option) => ({ value: option.value, label: option.label }))}
+                  />
                 </div>
                 <div>
                   <label htmlFor="publish-category" className={labelClassName}>Categoría <span aria-hidden="true" className="text-rose-500">*</span></label>
@@ -856,18 +853,16 @@ export const Notifications = () => {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="publish-scope" className={labelClassName}>Alcance <span aria-hidden="true" className="text-rose-500">*</span></label>
-                  <select
-                    id="publish-scope"
+                  <Dropdown
                     value={publishForm.scope}
-                    onChange={(event) => updatePublishField('scope', event.target.value as PublishFormState['scope'])}
-                    required
+                    onChange={(v) => updatePublishField('scope', v as PublishFormState['scope'])}
                     disabled={publishing}
-                    aria-describedby="publish-scope-help"
-                    className={`${inputClassName} mt-1.5`}
-                  >
-                    <option value="user">Usuario</option>
-                    <option value="organization">Organización</option>
-                  </select>
+                    className="mt-1.5"
+                    options={[
+                      { value: 'user', label: 'Usuario' },
+                      { value: 'organization', label: 'Organización' },
+                    ]}
+                  />
                   <p id="publish-scope-help" className={helpClassName}>El alcance se guarda como metadato; los destinatarios los determina la audiencia.</p>
                 </div>
                 <div>

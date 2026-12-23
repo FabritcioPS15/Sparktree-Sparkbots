@@ -1,8 +1,7 @@
-import { AlertTriangle, Trash2, Info, X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
-import { cn } from '../../utils/cn';
+import { AlertTriangle, Trash2, Info, CheckCircle } from 'lucide-react';
+import { Modal } from './Modal';
 import { Loader } from './Loader';
-import { acquireScrollLock, releaseScrollLock } from '../../utils/scrollLock';
+import { cn } from '../../utils/cn';
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -12,15 +11,50 @@ export interface ConfirmDialogProps {
   message: string;
   confirmText?: string;
   cancelText?: string;
-  variant?: 'danger' | 'warning' | 'info';
+  variant?: 'danger' | 'warning' | 'info' | 'success';
   isLoading?: boolean;
 }
 
-const variantIcons = {
-  danger: Trash2,
-  warning: AlertTriangle,
-  info: Info,
-};
+/**
+ * H4.6 — Confirmaciones unificadas.
+ *
+ * Construido sobre <Modal/>: hereda focus trap, restauración de foco,
+ * Escape, aria-labelledby/describedby, scroll lock y la altura máxima
+ * calculada (nunca invade el área del TopHeader). `isLoading` bloquea el
+ * cierre accidental durante la operación.
+ *
+ * Variantes semánticas:
+ *  - danger:   acciones destructivas (eliminar, revocar). Botón rojo.
+ *  - warning:  consecuencias importantes. Botón ámbar.
+ *  - info:     validación de decisión sin riesgo. Botón de acento.
+ *  - success:  confirmación exitosa destacada. Botón verde.
+ */
+const variantConfig = {
+  danger: {
+    Icon: Trash2,
+    iconBox: 'bg-red-500/10 text-red-500',
+    confirm: 'bg-red-600 hover:bg-red-700 text-white shadow-red-500/20',
+    defaultConfirmText: 'Eliminar definitivamente',
+  },
+  warning: {
+    Icon: AlertTriangle,
+    iconBox: 'bg-amber-500/10 text-amber-500',
+    confirm: 'bg-amber-500 hover:bg-amber-600 text-white shadow-amber-500/20',
+    defaultConfirmText: 'Confirmar',
+  },
+  info: {
+    Icon: Info,
+    iconBox: 'bg-accent-500/10 text-accent-500',
+    confirm: 'bg-accent-500 hover:bg-accent-600 text-black shadow-accent-500/20',
+    defaultConfirmText: 'Confirmar',
+  },
+  success: {
+    Icon: CheckCircle,
+    iconBox: 'bg-emerald-500/10 text-emerald-500',
+    confirm: 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-emerald-500/20',
+    defaultConfirmText: 'Aceptar',
+  },
+} as const;
 
 export const ConfirmDialog = ({
   open,
@@ -28,67 +62,51 @@ export const ConfirmDialog = ({
   onConfirm,
   title,
   message,
-  confirmText = 'Confirmar',
+  confirmText,
   cancelText = 'Cancelar',
   variant = 'danger',
   isLoading = false,
 }: ConfirmDialogProps) => {
-  const dialogRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    acquireScrollLock(dialogRef.current);
-    return () => releaseScrollLock();
-  }, [open]);
-
-  if (!open) return null;
-
-  const Icon = variantIcons[variant];
-
-  const variantStyles = {
-    danger: { icon: 'bg-red-500/10 text-red-500', button: 'bg-red-500 hover:bg-red-600 text-white' },
-    warning: { icon: 'bg-amber-500/10 text-amber-500', button: 'bg-amber-500 hover:bg-amber-600 text-white' },
-    info: { icon: 'bg-accent-500/10 text-accent-500', button: 'bg-accent-500 hover:bg-accent-600 text-black' },
-  };
+  const config = variantConfig[variant];
+  const { Icon } = config;
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-black/50 animate-in fade-in duration-200">
-      <div ref={dialogRef} className="bg-white dark:bg-[#1a1a1a] w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-2xl sm:rounded-[2rem] border border-slate-200 dark:border-white/5 shadow-2xl relative animate-in zoom-in-95 fade-in duration-200">
-        <div className="absolute top-0 right-0 w-32 h-32 bg-accent-500/5 blur-3xl rounded-full -mr-16 -mt-16 pointer-events-none" />
-        <div className="px-5 sm:px-8 pt-5 sm:pt-8 pb-4 sm:pb-5 relative z-10">
-          <div className="flex items-center gap-4 mb-6">
-            <div className={cn("p-3 rounded-2xl shadow-lg", variantStyles[variant].icon)}>
-              <Icon className="w-6 h-6" />
-            </div>
-            <div className="flex-1">
-              <h2 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">{title}</h2>
-            </div>
-            <button onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-          <p className="text-slate-600 dark:text-slate-400 text-sm leading-relaxed mb-8">{message}</p>
-          <div className="flex gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-            <button
-              onClick={onClose}
-              disabled={isLoading}
-              className="flex-1 py-3.5 text-slate-500 text-[10px] font-black uppercase tracking-widest hover:text-slate-700 transition-colors rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
-            >
-              {cancelText}
-            </button>
-            <button
-              onClick={onConfirm}
-              disabled={isLoading}
-              className={cn(
-                "flex-1 py-3.5 text-[10px] font-black uppercase tracking-widest rounded-xl hover:scale-[1.02] active:scale-[0.98] transition-all shadow-lg disabled:opacity-50",
-                variantStyles[variant].button
-              )}
-            >
-              {isLoading ? <span className="flex items-center justify-center gap-2"><Loader size="xs" /> Procesando...</span> : confirmText}
-            </button>
-          </div>
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="sm"
+      loading={isLoading}
+      icon={
+        <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl', config.iconBox)}>
+          <Icon className="w-5 h-5" />
+        </span>
+      }
+      title={title}
+      footer={
+        <div className="flex gap-3">
+          <button
+            type="button"
+            data-autofocus onClick={onClose}
+            disabled={isLoading}
+            className="flex-1 px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+          >
+            {cancelText}
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={isLoading}
+            className={cn(
+              'flex-1 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50 inline-flex items-center justify-center gap-2',
+              config.confirm
+            )}
+          >
+            {isLoading ? <><Loader size="xs" /> Procesando...</> : (confirmText ?? config.defaultConfirmText)}
+          </button>
         </div>
-      </div>
-    </div>
+      }
+    >
+      <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">{message}</p>
+    </Modal>
   );
 };

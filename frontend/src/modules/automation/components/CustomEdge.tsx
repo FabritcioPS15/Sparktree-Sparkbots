@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useId } from 'react';
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -7,7 +7,6 @@ import {
   type EdgeProps,
   type Edge,
   type Node,
-  MarkerType,
 } from '@xyflow/react';
 
 export const edgeColorMap: Record<string, string> = {
@@ -62,23 +61,26 @@ function CustomEdge({
 
   const showLabel = typeof edgeData?.label === 'string' && edgeData.label.trim() !== '';
 
-  const arrow = {
-    type: MarkerType.ArrowClosed,
-    color,
-    width: 20,
-    height: 20,
-  };
+  const arrowId = `flow-arrow-${useId().replace(/:/g, '')}`;
 
   return (
     <>
+      <defs>
+        <marker id={arrowId} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill={color} />
+        </marker>
+      </defs>
       <BaseEdge
         id={id}
         path={edgePath}
-        markerEnd={arrow as never}
+        markerEnd={`url(#${arrowId})`}
+        interactionWidth={24}
         style={{
           stroke: color,
           strokeWidth: selected ? 3 : 2,
           strokeOpacity: selected ? 1 : 0.85,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
           transition: 'all 0.2s ease',
         }}
         className="flow-edge-path"
@@ -86,12 +88,12 @@ function CustomEdge({
       {showLabel && (
         <EdgeLabelRenderer>
           <div
-            className="absolute pointer-events-auto nodrag nopan text-[9px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap"
+            className="absolute pointer-events-auto nodrag nopan text-[10px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap border border-white/80 dark:border-slate-900/70"
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
               color: '#fff',
               background: color,
-              boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
+              boxShadow: '0 3px 10px rgba(15,23,42,0.2)',
               letterSpacing: '0.02em',
             }}
           >

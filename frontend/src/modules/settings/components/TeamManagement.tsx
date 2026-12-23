@@ -5,6 +5,7 @@ import { useNotifications } from '../../../contexts/NotificationContext';
 import { Badge } from '../../../components/ui/Badge';
 import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { Modal } from '../../../components/ui/Modal';
+import { Dropdown } from '../../../components/ui/Dropdown';
 import { LIST_HEADER, LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import {
   createOrganizationInvitation,
@@ -199,11 +200,11 @@ export const TeamManagement = ({ organizationId }: { organizationId: string | nu
             </label>
             <label className="space-y-2">
               <span className={LIST_HEADER}>Rol</span>
-              <select value={role} onChange={(event) => setRole(event.target.value)} className={inputClass}>
-                <option value="admin">Administrador</option>
-                <option value="staff">Usuario común</option>
-                <option value="agent">Agente</option>
-              </select>
+              <Dropdown value={role} onChange={setRole} options={[
+                { value: 'admin', label: 'Administrador' },
+                { value: 'staff', label: 'Usuario común' },
+                { value: 'agent', label: 'Agente' },
+              ]} />
             </label>
             <button type="submit" disabled={inviting || !email.trim()} className={primaryButtonClass}>
               {inviting ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : <MailPlus className="h-4 w-4" />}

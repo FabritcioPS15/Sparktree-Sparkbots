@@ -207,15 +207,6 @@ export const CustomizationProvider = ({ children }: { children: ReactNode }) => 
     accentAnimTimer.current = window.setTimeout(() => root.classList.remove('theme-animating'), 500);
   };
 
-  const fontFamilyMap: Record<string, string> = {
-    outfit: "'Outfit', 'Plus Jakarta Sans', 'Inter', sans-serif",
-    inter: "'Outfit', 'Plus Jakarta Sans', 'Inter', sans-serif",
-    system: "'Outfit', 'Plus Jakarta Sans', 'Inter', sans-serif",
-    mono: "'JetBrains Mono', 'Fira Code', monospace",
-    sans: "'Outfit', 'Plus Jakarta Sans', 'Inter', sans-serif",
-    serif: "'Outfit', 'Plus Jakarta Sans', 'Inter', sans-serif",
-  };
-
   const activeShades = useMemo(() => {
     if (accentColor === 'custom') return generateShadesFromHex(customAccentHex);
     return accentShades[accentColor] || accentShades.emerald;
@@ -242,7 +233,6 @@ export const CustomizationProvider = ({ children }: { children: ReactNode }) => 
 
     root.style.setProperty('--radius', radiusMap[radiusSize] || radiusMap.normal);
     root.style.setProperty('--table-cell-padding', densityPaddingMap[tableDensity] || densityPaddingMap.normal);
-    root.style.setProperty('--font-family', fontFamilyMap[fontFamily] || fontFamilyMap.inter);
 
     root.setAttribute('data-accent', accentColor);
     root.setAttribute('data-density', tableDensity);
@@ -250,8 +240,8 @@ export const CustomizationProvider = ({ children }: { children: ReactNode }) => 
     root.setAttribute('data-card-style', cardStyle);
     root.setAttribute('data-font-family', fontFamily);
 
-    if (fontSize === 'small') root.style.fontSize = '13px';
-    else if (fontSize === 'large') root.style.fontSize = '16px';
+    if (fontSize === 'small') root.style.fontSize = '87.5%';
+    else if (fontSize === 'large') root.style.fontSize = '112.5%';
     else root.style.fontSize = '';
   }, [activeShades, accentColor, customAccentHex, tableDensity, layoutMode, cardStyle, fontSize, fontFamily, radiusSize]);
 

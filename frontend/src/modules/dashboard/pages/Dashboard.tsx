@@ -7,9 +7,12 @@ import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageLoader } from '../../../components/layout/PageLoader';
+import { ErrorState } from '../../../components/ui/ErrorState';
 import { useConnections } from '../../../contexts/ConnectionsContext';
 import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 import { queryKeys } from '../../../services/queryKeys';
+import { getOrganizationInvitations, getOrganizationMembers } from '../../../services/api';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
@@ -19,6 +22,7 @@ import { AIInsights } from '../components/AIInsights';
 import { ActivityTimeline } from '../components/ActivityTimeline';
 import { MainChart } from '../components/MainChart';
 import { DashboardCard } from '../components/DashboardCard';
+import { WorkspaceSetupChecklist } from '../components/WorkspaceSetupChecklist';
 
 const formatCurrency = (value: number) =>
   value.toLocaleString('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 0 });
@@ -33,7 +37,9 @@ const getGreeting = () => {
 export const Dashboard = () => {
   const navigate = useNavigate();
   const { user, organizationId } = useAuth();
+  const { can } = usePermissions();
   const { connections } = useConnections();
+  const canInviteTeam = can('team.manage') && can('team.read');
   const [selectedTimeRange, setSelectedTimeRange] = useState('7d');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -43,6 +49,7 @@ export const Dashboard = () => {
   const analyticsQuery = useQuery({
     queryKey: queryKeys.dashboard.legacy(organizationId),
     queryFn: () => getAnalytics().catch(() => null),
+    staleTime: 60_000,
   });
   const messagesToday = (() => {
     const analytics = analyticsQuery.data;
@@ -55,13 +62,26 @@ export const Dashboard = () => {
   const crmQuery = useQuery({
     queryKey: queryKeys.dashboard.crm(organizationId),
     queryFn: () => getCrmDashboard().catch(() => null),
+    staleTime: 60_000,
   });
   const crm = {
     totalClients: crmQuery.data?.totalClients || 0,
     totalDeals: crmQuery.data?.totalDeals || 0,
     totalValue: crmQuery.data?.totalValue || 0,
+    pipelineValue: crmQuery.data?.pipelineValue ?? crmQuery.data?.totalValue ?? 0,
     wonValue: crmQuery.data?.wonValue || 0,
   };
+
+  const teamSetupQuery = useQuery({
+    queryKey: ['dashboard', organizationId, 'team-setup'],
+    queryFn: async () => {
+      const [members, invitations] = await Promise.all([getOrganizationMembers(), getOrganizationInvitations()]);
+      return (Array.isArray(members) && members.length > 1) ||
+        (Array.isArray(invitations) && invitations.some((invitation: any) => invitation.status === 'pending'));
+    },
+    enabled: canInviteTeam && !!organizationId,
+    staleTime: 60_000,
+  });
 
   // Conteos de módulos (una sola query compuesta)
   const modulesQuery = useQuery({
@@ -82,6 +102,7 @@ export const Dashboard = () => {
         reminders: (reminders || []).length,
       };
     },
+    staleTime: 60_000,
   });
   const moduleCounts = modulesQuery.data || { orders: 0, quotes: 0, promotions: 0, events: 0, reminders: 0 };
 
@@ -118,6 +139,12 @@ export const Dashboard = () => {
 
   const loading = analyticsQuery.isLoading || crmQuery.isLoading || modulesQuery.isLoading || rangeQuery.isLoading;
   if (loading) return <PageLoader sectionName="Dashboard" />;
+  if (rangeQuery.isError) return (
+    <PageContainer>
+      <PageHeader title="Dashboard" description="Este es el resumen de actividad y rendimiento de tu espacio de trabajo." icon={LayoutDashboard} />
+      <PageBody><ErrorState message="No se pudo cargar el resumen del dashboard." onRetry={() => { void rangeQuery.refetch(); }} /></PageBody>
+    </PageContainer>
+  );
 
   const connectedChannels = connections.filter(c => c.status === 'connected').length;
   const firstName = user?.full_name?.split(' ')[0] || 'usuario';
@@ -135,9 +162,14 @@ export const Dashboard = () => {
     <PageContainer>
       <PageHeader
         title={getGreeting()}
-        highlight={`${firstName} 👋`}
-        description="Todo está funcionando correctamente en tu ecosistema inteligente."
+        highlight={firstName}
+        description="Este es el resumen de actividad y rendimiento de tu espacio de trabajo."
         icon={LayoutDashboard}
+        meta={[
+          { label: 'Canales conectados', value: `${connectedChannels}/${connections.length}`, color: connectedChannels > 0 ? 'emerald' : 'amber', icon: Activity },
+          { label: 'Clientes', value: crm.totalClients.toLocaleString(), color: 'blue', icon: Users },
+          { label: 'Oportunidades', value: crm.totalDeals.toLocaleString(), color: 'violet', icon: Target },
+        ]}
         action={
           <div className="flex flex-wrap gap-2">
             <HeaderButton
@@ -173,7 +205,6 @@ export const Dashboard = () => {
               title="Oportunidades"
               value={crm.totalDeals.toLocaleString()}
               icon={<Target className="w-5 h-5" />}
-              trend={{ value: 0, label: 'en pipeline', direction: 'neutral' }}
               sparkline={[crm.totalDeals]}
               delay={0.2}
             />
@@ -186,14 +217,22 @@ export const Dashboard = () => {
               delay={0.3}
             />
             <MetricCard
-              title="Total Gastado"
-              value={formatCurrency(crm.totalValue)}
+              title="Valor del pipeline"
+              value={formatCurrency(crm.pipelineValue)}
               icon={<Wallet className="w-5 h-5" />}
-              trend={{ value: 0, label: 'valor del pipeline', direction: 'neutral' }}
               sparkline={[crm.totalValue]}
               delay={0.4}
             />
           </div>
+
+          <WorkspaceSetupChecklist
+            connectedChannels={connectedChannels}
+            clients={crm.totalClients}
+            opportunities={crm.totalDeals}
+            canInviteTeam={canInviteTeam && teamSetupQuery.data !== undefined}
+            teamReady={teamSetupQuery.data || false}
+            onNavigate={navigate}
+          />
 
           {/* Main Chart */}
           <MainChart

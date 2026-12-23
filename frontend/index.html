@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
 
 <head>
   <meta charset="UTF-8" />
@@ -12,16 +12,43 @@
   <meta name="twitter:image" content="https://bolt.new/static/og_default.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Outfit:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap"
-    rel="stylesheet">
+  <script>
+    // Aplicar la preferencia antes de pintar la pantalla de carga.
+    try {
+      document.documentElement.dataset.fontFamily = localStorage.getItem('font-family') || 'outfit';
+    } catch {}
+  </script>
+  <style>
+    :root { --font-family: 'Outfit', system-ui, sans-serif; }
+    :root[data-font-family="inter"] { --font-family: 'Inter', system-ui, sans-serif; }
+    :root[data-font-family="system"] { --font-family: system-ui, sans-serif; }
+    :root[data-font-family="mono"] { --font-family: ui-monospace, Consolas, monospace; }
+    :root[data-font-family="sans"] { --font-family: Arial, Helvetica, sans-serif; }
+    :root[data-font-family="serif"] { --font-family: Georgia, serif; }
+    body { font-family: var(--font-family); }
+  </style>
+  <script>
+    function loadCrmFont() {
+      const family = document.documentElement.dataset.fontFamily;
+      if (['system', 'mono', 'sans', 'serif'].includes(family)) return;
+      const name = family === 'inter' ? 'Inter' : 'Outfit';
+      if (document.getElementById('font-' + name)) return;
+      const link = document.createElement('link');
+      link.id = 'font-' + name;
+      link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?family=' + name + ':wght@300..900&display=swap';
+      document.head.appendChild(link);
+    }
+    loadCrmFont();
+    new MutationObserver(loadCrmFont).observe(document.documentElement, { attributeFilter: ['data-font-family'] });
+  </script>
 </head>
 
 <body
   class="bg-slate-50 dark:bg-dark-bg font-sans text-slate-900 dark:text-slate-100 antialiased transition-colors duration-300">
   <div id="root">
     <div
-      style="height: 100vh; width: 100vw; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #0D1117; font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif; gap: 1.5rem;">
+      style="height: 100vh; width: 100vw; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #0D1117; gap: 1.5rem;">
       <svg width="65" height="65" viewBox="0 0 65 65" fill="none" xmlns="http://www.w3.org/2000/svg">
         <circle cx="32.5" cy="32.5" r="28.5" stroke="transparent" stroke-width="4"/>
         <circle cx="32.5" cy="32.5" r="28.5" stroke="#3b82f6" stroke-width="4" stroke-dasharray="45 134" stroke-linecap="round">

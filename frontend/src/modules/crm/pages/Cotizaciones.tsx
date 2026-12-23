@@ -1,27 +1,29 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, FileText, Eye, Trash2, Send, Copy, Edit3, X, Percent, Calendar, DollarSign, ClipboardList, ShoppingCart, History, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
-import { PageHeader } from '../../../components/layout/PageHeader';
+import { Plus, FileText, Eye, Trash2, Send, Copy, Edit3, X, Percent, Calendar, ClipboardList, ShoppingCart, History, ListFilter, CheckCircle2, XCircle } from 'lucide-react';
+import { CompactPageHeader, PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
-import { DataTable, Column } from '../../../components/ui/DataTable';
-import { SearchBar } from '../../../components/ui/SearchBar';
-import { Dropdown } from '../../../components/ui/Dropdown';
-import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
+import { PageLoader } from '../../../components/layout/PageLoader';
+import { ResponsiveList, ResponsiveColumn } from '../../../components/ui/ResponsiveList';
+import { ErrorState } from '../../../components/ui/ErrorState';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { TableCard } from '../../../components/ui/TableCard';
 import { KebabMenu } from '../../../components/ui/KebabMenu';
-import { LIST_SECONDARY } from '../../../components/ui/listStyles';
+import { CollectionToolbar, useCollectionView } from '../../../components/ui/CollectionToolbar';
+import { LIST_SECONDARY, LIST_PRIMARY } from '../../../components/ui/listStyles';
+import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Modal } from '../../../components/ui/Modal';
 import { CountBadge } from '../../../components/ui/CountBadge';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
-import { Loader } from '../../../components/ui/Loader';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { getQuotes, createQuote, updateQuote, deleteQuote, createOrder } from '../../../services/api';
 import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { CrmSectionNav } from '../components/CrmSectionNav';
 import { Can } from '../../../components/auth/Can';
 
 interface QuoteItem {
@@ -67,17 +69,6 @@ const today = () => new Date().toISOString().split('T')[0];
 const future = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().split('T')[0]; };
 const nextNumber = (quotes: Quote[]) => `COT-${new Date().getFullYear()}-${String(quotes.length + 1).padStart(3, '0')}`;
 
-const initialQuotes: Quote[] = [
-  { id: '1', number: 'COT-2026-001', clientName: 'Tech Solutions SRL', clientEmail: 'contacto@techsolutions.com', clientPhone: '+54 11 5555-0101', date: '2026-07-01', expiryDate: '2026-07-31', status: 'sent', items: [{ id: '1', description: 'Consultoría inicial', quantity: 1, unitPrice: 500 }, { id: '2', description: 'Desarrollo Web', quantity: 1, unitPrice: 1500 }, { id: '3', description: 'Hosting 1 año', quantity: 1, unitPrice: 300 }], taxRate: 21, discount: 0, notes: '', createdBy: 'Admin', history: [{ date: '2026-07-01', action: 'Creada', user: 'Admin' }, { date: '2026-07-02', action: 'Enviada al cliente', user: 'Admin' }] },
-  { id: '2', number: 'COT-2026-002', clientName: 'Digital Agency MX', clientEmail: 'info@digitalagency.mx', clientPhone: '+52 55 1234-5678', date: '2026-07-05', expiryDate: '2026-08-05', status: 'draft', items: [{ id: '4', description: 'Campaña Google Ads', quantity: 2, unitPrice: 800 }, { id: '5', description: 'Diseño Gráfico', quantity: 1, unitPrice: 400 }], taxRate: 16, discount: 100, notes: 'Pendiente de revisión por el cliente.', createdBy: 'Admin', history: [{ date: '2026-07-05', action: 'Creada', user: 'Admin' }] },
-  { id: '3', number: 'COT-2026-003', clientName: 'Global Trade Corp', clientEmail: 'ops@globaltrade.com', clientPhone: '+1 305 555-0202', date: '2026-07-10', expiryDate: '2026-08-10', status: 'accepted', items: [{ id: '6', description: 'Software ERP', quantity: 1, unitPrice: 4000 }, { id: '7', description: 'Capacitación', quantity: 3, unitPrice: 500 }], taxRate: 21, discount: 275, notes: 'Aprobado con 5% descuento comercial.', createdBy: 'Admin', history: [{ date: '2026-07-10', action: 'Creada', user: 'Admin' }, { date: '2026-07-11', action: 'Enviada al cliente', user: 'Admin' }, { date: '2026-07-15', action: 'Aceptada por el cliente', user: 'Admin' }] },
-  { id: '4', number: 'COT-2026-004', clientName: 'InnovaSoft', clientEmail: 'ventas@innovasoft.com', clientPhone: '+56 2 2999-3030', date: '2026-07-12', expiryDate: '2026-08-12', status: 'rejected', items: [{ id: '8', description: 'App Mobile', quantity: 1, unitPrice: 3500 }], taxRate: 21, discount: 0, notes: 'Cliente eligió otro proveedor.', createdBy: 'Admin', history: [{ date: '2026-07-12', action: 'Creada', user: 'Admin' }, { date: '2026-07-13', action: 'Enviada al cliente', user: 'Admin' }, { date: '2026-07-20', action: 'Rechazada por el cliente', user: 'Admin' }] },
-  { id: '5', number: 'COT-2026-005', clientName: 'Comercial Andina', clientEmail: 'admin@comercialandina.com', clientPhone: '+57 1 555-4040', date: '2026-07-15', expiryDate: '2026-08-15', status: 'expired', items: [{ id: '9', description: 'Consultoría Logística', quantity: 2, unitPrice: 1200 }, { id: '10', description: 'Software Tracking', quantity: 1, unitPrice: 1800 }], taxRate: 21, discount: 0, notes: '', createdBy: 'Admin', history: [{ date: '2026-07-15', action: 'Creada', user: 'Admin' }, { date: '2026-07-16', action: 'Enviada al cliente', user: 'Admin' }, { date: '2026-08-16', action: 'Vencida automáticamente', user: 'Sistema' }] },
-  { id: '6', number: 'COT-2026-006', clientName: 'DataCloud Services', clientEmail: 'hello@datacloud.io', clientPhone: '+1 415 555-0505', date: '2026-07-18', expiryDate: '2026-08-18', status: 'sent', items: [{ id: '11', description: 'Infraestructura Cloud', quantity: 1, unitPrice: 5000 }, { id: '12', description: 'Soporte Premium (12 meses)', quantity: 1, unitPrice: 2400 }], taxRate: 21, discount: 500, notes: 'Descuento por fidelidad.', createdBy: 'Admin', history: [{ date: '2026-07-18', action: 'Creada', user: 'Admin' }, { date: '2026-07-19', action: 'Enviada al cliente', user: 'Admin' }] },
-  { id: '7', number: 'COT-2026-007', clientName: 'Distribuidora Norte', clientEmail: 'compras@distrinorte.com', clientPhone: '+54 341 555-6060', date: '2026-07-20', expiryDate: '2026-08-20', status: 'draft', items: [{ id: '13', description: 'Web Corporativa', quantity: 1, unitPrice: 2200 }, { id: '14', description: 'Mantenimiento Mensual', quantity: 6, unitPrice: 150 }], taxRate: 21, discount: 0, notes: '', createdBy: 'Vendedor', history: [{ date: '2026-07-20', action: 'Creada', user: 'Vendedor' }] },
-  { id: '8', number: 'COT-2026-008', clientName: 'EcoSolutions', clientEmail: 'info@ecosolutions.org', clientPhone: '+55 11 9999-7070', date: '2026-07-25', expiryDate: '2026-08-25', status: 'accepted', items: [{ id: '15', description: 'Plataforma Sustentable', quantity: 1, unitPrice: 6000 }], taxRate: 21, discount: 300, notes: '', createdBy: 'Admin', history: [{ date: '2026-07-25', action: 'Creada', user: 'Admin' }, { date: '2026-07-26', action: 'Enviada al cliente', user: 'Admin' }, { date: '2026-07-28', action: 'Aceptada por el cliente', user: 'Admin' }] },
-];
-
 const STATUS_OPTIONS = [
   { value: 'all', label: 'Todos los estados', icon: ListFilter },
   { value: 'draft', label: 'Borrador', icon: FileText },
@@ -114,7 +105,8 @@ export const Cotizaciones = () => {
   const { can } = usePermissions();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
-  const [viewMode, setViewMode] = useState<ViewMode>('table');
+  const view = useCollectionView('quotes');
+  const [order, setOrder] = useState('recent');
   const [currentPage, setCurrentPage] = useState(1);
   const queryClient = useQueryClient();
   const { organizationId } = useAuth();
@@ -130,6 +122,8 @@ export const Cotizaciones = () => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState<Quote | null>(null);
   const [editingQuote, setEditingQuote] = useState<Quote | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<Quote | null>(null);
 
   const [formClientName, setFormClientName] = useState('');
@@ -165,11 +159,14 @@ export const Cotizaciones = () => {
       q.clientEmail.toLowerCase().includes(searchTerm.toLowerCase())
     );
     if (filterStatus !== 'all') result = result.filter(q => q.status === filterStatus);
-    return result;
-  }, [quotes, searchTerm, filterStatus]);
+    return result.sort((a, b) => order === 'client'
+      ? a.clientName.localeCompare(b.clientName, 'es')
+      : order === 'expiry' ? String(a.expiryDate).localeCompare(String(b.expiryDate)) : String(b.date).localeCompare(String(a.date)));
+  }, [quotes, searchTerm, filterStatus, order]);
 
   const totalPages = Math.ceil(filtered.length / itemsPerPage);
-  const paginated = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const visiblePage = Math.min(totalPages || 1, currentPage);
+  const paginated = filtered.slice((visiblePage - 1) * itemsPerPage, visiblePage * itemsPerPage);
 
   const addHistory = (_quote: Quote, action: string): HistoryEntry => ({ date: today(), action, user: 'Admin' });
 
@@ -177,63 +174,66 @@ export const Cotizaciones = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.quotes.list(organizationId) });
 
   const handleDelete = async () => {
-    if (!confirmDelete) return;
+    if (!confirmDelete || deleting) return;
     const target = confirmDelete;
-    setConfirmDelete(null);
+    setDeleting(true);
     try {
       await deleteQuote(target.id);
+      setConfirmDelete(null);
       refreshQuotes();
-      addNotification({ type: 'warning', title: 'Cotización eliminada', message: `Cotización ${target.number} eliminada` });
+      addNotification({ scope: 'user', category: 'general', type: 'warning', title: 'Cotización eliminada', message: `Cotización ${target.number} eliminada` });
     } catch (err) {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar la cotización.' });
+      addNotification({ scope: 'user', category: 'general', type: 'error', title: 'Error', message: 'No se pudo eliminar la cotización.' });
+    } finally {
+      setDeleting(false);
     }
   };
 
   const handleSend = async (quote: Quote) => {
     try {
-      const updated = await updateQuote(quote.id, {
+      await updateQuote(quote.id, {
         status: 'sent',
         history: [...quote.history, addHistory(quote, 'Enviada al cliente')],
       });
       refreshQuotes();
-      addNotification({ type: 'success', title: 'Cotización enviada', message: `Cotización ${quote.number} enviada al cliente` });
+      addNotification({ scope: 'user', category: 'general', type: 'success', title: 'Cotización enviada', message: `Cotización ${quote.number} enviada al cliente` });
     } catch (err) {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo enviar la cotización.' });
+      addNotification({ scope: 'user', category: 'general', type: 'error', title: 'Error', message: 'No se pudo enviar la cotización.' });
     }
   };
 
   const handleMarkAccepted = async (quote: Quote) => {
     try {
-      const updated = await updateQuote(quote.id, {
+      await updateQuote(quote.id, {
         status: 'accepted',
         history: [...quote.history, addHistory(quote, 'Aceptada por el cliente')],
       });
       refreshQuotes();
-      addNotification({ type: 'success', title: 'Cotización aceptada', message: `Cotización ${quote.number} marcada como aceptada` });
+      addNotification({ scope: 'user', category: 'general', type: 'success', title: 'Cotización aceptada', message: `Cotización ${quote.number} marcada como aceptada` });
       setShowDetailModal(null);
     } catch (err) {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo actualizar la cotización.' });
+      addNotification({ scope: 'user', category: 'general', type: 'error', title: 'Error', message: 'No se pudo actualizar la cotización.' });
     }
   };
 
   const handleMarkRejected = async (quote: Quote) => {
     try {
-      const updated = await updateQuote(quote.id, {
+      await updateQuote(quote.id, {
         status: 'rejected',
         history: [...quote.history, addHistory(quote, 'Rechazada por el cliente')],
       });
       refreshQuotes();
-      addNotification({ type: 'warning', title: 'Cotización rechazada', message: `Cotización ${quote.number} marcada como rechazada` });
+      addNotification({ scope: 'user', category: 'general', type: 'warning', title: 'Cotización rechazada', message: `Cotización ${quote.number} marcada como rechazada` });
       setShowDetailModal(null);
     } catch (err) {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo actualizar la cotización.' });
+      addNotification({ scope: 'user', category: 'general', type: 'error', title: 'Error', message: 'No se pudo actualizar la cotización.' });
     }
   };
 
   const handleDuplicate = async (quote: Quote) => {
     try {
       const newNumber = nextNumber(quotes);
-      const created = await createQuote({
+      await createQuote({
         number: newNumber,
         clientName: quote.clientName,
         clientEmail: quote.clientEmail,
@@ -249,9 +249,9 @@ export const Cotizaciones = () => {
         history: [{ date: today(), action: 'Duplicada desde ' + quote.number, user: 'Admin' }],
       });
       refreshQuotes();
-      addNotification({ type: 'success', title: 'Cotización duplicada', message: `Cotización duplicada como ${newNumber}` });
+      addNotification({ scope: 'user', category: 'general', type: 'success', title: 'Cotización duplicada', message: `Cotización duplicada como ${newNumber}` });
     } catch (err) {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo duplicar la cotización.' });
+      addNotification({ scope: 'user', category: 'general', type: 'error', title: 'Error', message: 'No se pudo duplicar la cotización.' });
     }
   };
 
@@ -268,10 +268,10 @@ export const Cotizaciones = () => {
         channel: 'WhatsApp',
       });
       queryClient.invalidateQueries({ queryKey: queryKeys.orders.list(organizationId) });
-      addNotification({ type: 'success', title: 'Pedido creado', message: `Pedido ${created.id} creado desde ${quote.number}` });
+      addNotification({ scope: 'user', category: 'general', type: 'success', title: 'Pedido creado', message: `Pedido ${created.id} creado desde ${quote.number}` });
       setShowDetailModal(null);
     } catch (err) {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo crear el pedido.' });
+      addNotification({ scope: 'user', category: 'general', type: 'error', title: 'Error', message: 'No se pudo crear el pedido.' });
     }
   };
 
@@ -292,11 +292,13 @@ export const Cotizaciones = () => {
   };
 
   const handleSave = async () => {
-    if (!formClientName.trim()) { addNotification({ type: 'warning', title: 'Campo requerido', message: 'El nombre del cliente es obligatorio' }); return; }
-    if (formItems.length === 0 || formItems.every(i => !i.description.trim())) { addNotification({ type: 'warning', title: 'Items vacíos', message: 'Agrega al menos un item válido' }); return; }
+    if (!formClientName.trim()) { addNotification({ scope: 'user', category: 'general', type: 'warning', title: 'Campo requerido', message: 'El nombre del cliente es obligatorio' }); return; }
+    if (formItems.length === 0 || formItems.every(i => !i.description.trim())) { addNotification({ scope: 'user', category: 'general', type: 'warning', title: 'Items vacíos', message: 'Agrega al menos un item válido' }); return; }
+    if (saving) return;
+    setSaving(true);
     try {
       if (editingQuote) {
-        const updated = await updateQuote(editingQuote.id, {
+        await updateQuote(editingQuote.id, {
           clientName: formClientName,
           clientEmail: formClientEmail,
           clientPhone: formClientPhone,
@@ -308,10 +310,10 @@ export const Cotizaciones = () => {
           history: [...editingQuote.history, addHistory(editingQuote, 'Editada')],
         });
         refreshQuotes();
-        addNotification({ type: 'success', title: 'Cotización actualizada', message: `Cotización ${editingQuote.number} actualizada correctamente` });
+        addNotification({ scope: 'user', category: 'general', type: 'success', title: 'Cotización actualizada', message: `Cotización ${editingQuote.number} actualizada correctamente` });
       } else {
         const newNumber = nextNumber(quotes);
-        const created = await createQuote({
+        await createQuote({
           number: newNumber,
           clientName: formClientName,
           clientEmail: formClientEmail,
@@ -327,10 +329,13 @@ export const Cotizaciones = () => {
           history: [{ date: today(), action: 'Creada', user: 'Admin' }],
         });
         refreshQuotes();
-        addNotification({ type: 'success', title: 'Cotización creada', message: `Cotización ${newNumber} creada correctamente` });
+        addNotification({ scope: 'user', category: 'general', type: 'success', title: 'Cotización creada', message: `Cotización ${newNumber} creada correctamente` });
       }
     } catch (err) {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo guardar la cotización.' });
+      addNotification({ scope: 'user', category: 'general', type: 'error', title: 'Error', message: 'No se pudo guardar la cotización.' });
+      return;
+    } finally {
+      setSaving(false);
     }
     setShowCreateModal(false); setEditingQuote(null);
   };
@@ -347,24 +352,81 @@ export const Cotizaciones = () => {
     setFormItems(prev => [...prev, emptyItem()]);
   };
 
-  const columns: Column<Quote>[] = [
-    { key: 'number', header: 'N° Cotización' },
-    { key: 'clientName', header: 'Cliente' },
-    { key: 'date', header: 'Fecha', render: (_, row) => new Date(row.date).toLocaleDateString() },
+  const columns: ResponsiveColumn<Quote>[] = [
+    { key: 'clientName', header: 'Cliente', render: (_, row) => (
+      <div><p className={LIST_PRIMARY}>{row.clientName}</p><p className={LIST_SECONDARY}>{row.number}</p></div>
+    ) },
+    { key: 'status', header: 'Estado', render: (_, row) => <StatusBadge status={row.status} size="sm" /> },
+    { key: 'date', mobilePriority: 'low', header: 'Fecha', render: (_, row) => new Date(row.date).toLocaleDateString() },
     { key: 'expiryDate', header: 'Vence', render: (_, row) => {
       const remaining = Math.ceil((new Date(row.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
       return <span className={remaining < 0 ? 'text-red-500 font-semibold' : remaining < 7 ? 'text-amber-500' : ''}>{new Date(row.expiryDate).toLocaleDateString()}</span>;
     }},
     { key: 'total', header: 'Total', render: (_, row) => {
       const sub = calcSubtotal(row.items); const t = calcTotal(sub, calcTax(sub, row.taxRate), row.discount);
-      return <span className="font-semibold text-slate-900 dark:text-white">${fmt(t)}</span>;
+      return <span className="font-semibold text-slate-900 dark:text-white">{fmt(t)}</span>;
     }},
     { key: 'items', header: 'Items', render: (_, row) => <span className="text-slate-500">{row.items.length}</span> },
-    { key: 'status', header: 'Estado', render: (_, row) => <StatusBadge status={row.status} size="sm" /> },
-    {
-      key: 'id', header: '', className: 'w-12',
-      render: (_, row) => (
-        <KebabMenu actions={[
+  ];
+
+  if (loading) return <PageLoader sectionName="Cotizaciones" />;
+
+  if (quotesQuery.isError) {
+    return (
+      <PageContainer>
+        <PageHeader
+          title="Cotizaciones"
+          description="Gestiona tus presupuestos y cotizaciones."
+          icon={FileText}
+        />
+        <PageBody>
+          <ErrorState
+            title="No se pudieron cargar las cotizaciones"
+            message="Vuelve a intentarlo. Si el problema continúa, revisa tu conexión o permisos."
+            onRetry={() => { void quotesQuery.refetch(); }}
+          />
+        </PageBody>
+      </PageContainer>
+    );
+  }
+
+  return (
+    <PageContainer>
+      <PageBody className="pt-4">
+        <CompactPageHeader title="Cotizaciones" action={
+        <div className="flex items-center gap-3">
+
+          <Can permission="quotes.manage">
+            <HeaderButton variant="primary" onClick={openCreate} icon={<Plus className="w-4 h-4" />}>
+              Nueva Cotización
+            </HeaderButton>
+          </Can>
+        </div>
+        }>
+          <div className="flex items-center gap-3"><span className="crm-title">Cotizaciones</span><CountBadge count={filtered.length} /></div>
+        </CompactPageHeader>
+        <CrmSectionNav />
+        {!!quotes.length && (
+          <dl className="card-panel mb-4 grid grid-cols-2 gap-3 p-4 md:grid-cols-5">
+            {[
+              ['Total cotizado', fmt(totals.totalAmount)], ['Borradores', totals.draftCount],
+              ['Enviadas', totals.sentCount], ['Aceptadas', totals.acceptedCount], ['Vencidas', totals.expiredCount],
+            ].map(([label, value]) => (
+              <div key={label}><dt className={LIST_SECONDARY}>{label}</dt><dd className={LIST_PRIMARY}>{value}</dd></div>
+            ))}
+          </dl>
+        )}
+        <TableCard>
+          <CollectionToolbar view={view} search={searchTerm} placeholder="Buscar por número, cliente o correo" count={filtered.length}
+            onSearch={value => { setSearchTerm(value); setCurrentPage(1); }}
+            filters={[{ label: 'Estado', value: filterStatus, options: STATUS_OPTIONS,
+              onChange: value => { setFilterStatus(value); setCurrentPage(1); } }]}
+            order={{ label: 'Ordenar por', value: order, onChange: value => { setOrder(value); setCurrentPage(1); },
+              options: [{ value: 'recent', label: 'Más recientes' }, { value: 'expiry', label: 'Vencimiento' }, { value: 'client', label: 'Cliente A–Z' }] }} />
+          <ResponsiveList data={paginated} columns={columns} view={view.value} getId={row => row.id}
+            onRowClick={row => setShowDetailModal(row)}
+            actions={row => [{ element: (
+              <KebabMenu actions={[
           { label: 'Ver detalle', icon: <Eye className="w-3.5 h-3.5" />, onClick: () => setShowDetailModal(row) },
           ...(can('quotes.manage') ? [
             { label: 'Editar', icon: <Edit3 className="w-3.5 h-3.5" />, onClick: () => openEdit(row) },
@@ -373,101 +435,30 @@ export const Cotizaciones = () => {
             { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setConfirmDelete(row), variant: 'danger' as const },
           ] : []),
         ]} />
-      ),
-    },
-  ];
-
-  return (
-    <PageContainer>
-      <PageHeader title="Cotizaciones" description="Gestiona tus presupuestos y cotizaciones" icon={FileText} action={
-        <div className="flex items-center gap-3">
-          <CountBadge count={quotes.length} />
-          <Can permission="quotes.manage">
-            <HeaderButton onClick={openCreate} icon={<Plus className="w-4 h-4" />}>
-              Nueva Cotización
-            </HeaderButton>
-          </Can>
-        </div>
-      } />
-
-      <PageBody>
-        {loading && (
-          <div className="mb-4 text-xs text-slate-400 flex items-center gap-2"><Loader size="xs" /> Cargando cotizaciones...</div>
-        )}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
-          {[
-            { label: 'Total Cotizado', value: fmt(totals.totalAmount), icon: DollarSign, color: 'text-accent-500', bg: 'bg-accent-500/10' },
-            { label: 'Borrador', value: totals.draftCount, icon: FileText, color: 'text-slate-500', bg: 'bg-slate-500/10' },
-            { label: 'Enviadas', value: totals.sentCount, icon: Send, color: 'text-sky-500', bg: 'bg-sky-500/10' },
-            { label: 'Aceptadas', value: totals.acceptedCount, icon: ClipboardList, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
-            { label: 'Vencidas', value: totals.expiredCount, icon: Calendar, color: 'text-amber-500', bg: 'bg-amber-500/10' },
-          ].map(({ label, value, icon: Icon, color, bg }) => (
-            <div key={label} className="flex items-center gap-3 px-4 py-3 bg-white dark:bg-white/5 rounded-xl border border-slate-100 dark:border-slate-800/50 shadow-sm">
-              <div className={`w-10 h-10 rounded-xl ${bg} flex items-center justify-center ${color}`}><Icon className="w-4 h-4" /></div>
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{label}</p>
-                <p className="text-sm font-black text-slate-900 dark:text-white truncate">{typeof value === 'string' ? value : value}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-3 mb-4">
-          <SearchBar value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }} placeholder="Buscar por número, cliente o email..." />
-          <div className="flex items-center gap-2 shrink-0">
-            <Dropdown value={filterStatus} onChange={(v) => { setFilterStatus(v); setCurrentPage(1); }} options={STATUS_OPTIONS.map(o => ({ value: o.value, label: o.label, icon: o.icon }))} />
-            <ViewToggle value={viewMode} onChange={setViewMode} />
-          </div>
-        </div>
-
-        {viewMode === 'grid' ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {paginated.length === 0 ? (
-              <div className="col-span-full flex flex-col items-center justify-center py-16 text-slate-400">
-                <FileText className="w-12 h-12 mb-3 opacity-30" />
-                <p className="text-sm font-semibold">No hay cotizaciones</p>
-                <p className="text-xs mt-1">Crea una nueva cotización para empezar</p>
-              </div>
-            ) : paginated.map((q) => {
-              const sub = calcSubtotal(q.items); const total = calcTotal(sub, calcTax(sub, q.taxRate), q.discount);
-              return (
-                <div key={q.id} className="group bg-white dark:bg-white/5 rounded-2xl p-5 border border-slate-100 dark:border-slate-800/50 hover:shadow-lg hover:-translate-y-1 transition-all duration-300">
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="p-2.5 bg-accent-500/10 rounded-xl text-accent-500"><FileText className="w-5 h-5" /></div>
-                    <StatusBadge status={q.status} size="sm" dot />
-                  </div>
-                  <h3 className="font-black text-slate-900 dark:text-white text-sm mb-1">{q.clientName}</h3>
-                  <p className={`${LIST_SECONDARY} font-mono mb-2`}>{q.number}</p>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs text-slate-500">{q.items.length} items</span>
-                    <span className="text-sm font-black text-accent-500">${fmt(total)}</span>
-                  </div>
-                  <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800/50">
-                    <span className={LIST_SECONDARY}>Vence: {new Date(q.expiryDate).toLocaleDateString()}</span>
-                    <div className="flex gap-1">
-                      <button onClick={() => setShowDetailModal(q)} className="p-1.5 rounded-lg text-slate-400 hover:text-accent-500 hover:bg-accent-500/10 transition-all"><Eye className="w-3 h-3" /></button>
-                      {q.status === 'draft' && <button onClick={() => handleSend(q)} className="p-1.5 rounded-lg text-slate-400 hover:text-accent-500 hover:bg-accent-500/10 transition-all"><Send className="w-3 h-3" /></button>}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <TableCard>
-            <DataTable data={paginated} columns={columns} emptyMessage="No se encontraron cotizaciones"
-              pagination={{ currentPage, totalPages: totalPages || 1, onPageChange: setCurrentPage }} />
-          </TableCard>
-        )}
+            ) }]}
+            emptyState={<EmptyState
+                className="col-span-full"
+                icon={FileText}
+                title={quotes.length > 0 ? 'No encontramos coincidencias' : 'Aún no hay cotizaciones'}
+                description={quotes.length > 0
+                  ? 'Prueba otra búsqueda o cambia el filtro de estado.'
+                  : 'Crea una cotización para preparar y dar seguimiento a una propuesta.'}
+                actionLabel={quotes.length > 0 ? 'Limpiar búsqueda y filtro' : can('quotes.manage') ? 'Nueva cotización' : undefined}
+                onAction={quotes.length > 0
+                  ? () => { setSearchTerm(''); setFilterStatus('all'); setCurrentPage(1); }
+                  : can('quotes.manage') ? openCreate : undefined}
+              />}
+            pagination={{ currentPage: visiblePage, totalPages, onPageChange: setCurrentPage }} />
+        </TableCard>
       </PageBody>
 
       {/* Create / Edit Modal */}
-      <Modal open={showCreateModal} onClose={() => { setShowCreateModal(false); setEditingQuote(null); }}
+      <Modal open={showCreateModal} loading={saving} onClose={() => { setShowCreateModal(false); setEditingQuote(null); }}
         title={editingQuote ? `Editar ${editingQuote.number}` : 'Nueva Cotización'}
         subtitle={editingQuote ? 'Modifica los datos del presupuesto' : 'Completa los datos del presupuesto'}
         icon={<div className="w-11 h-11 rounded-2xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center"><FileText className="w-5 h-5 text-accent-600" /></div>} size="lg">
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Cliente *</p>
               <input value={formClientName} onChange={e => setFormClientName(e.target.value)} placeholder="Nombre del cliente" className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
@@ -477,7 +468,7 @@ export const Cotizaciones = () => {
               <input value={formClientEmail} onChange={e => setFormClientEmail(e.target.value)} placeholder="cliente@email.com" className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Teléfono</p>
               <input value={formClientPhone} onChange={e => setFormClientPhone(e.target.value)} placeholder="+54 11 5555-0101" className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
@@ -495,18 +486,18 @@ export const Cotizaciones = () => {
             </div>
             <div className="space-y-1.5 max-h-48 overflow-y-auto">
               {formItems.map((item) => (
-                <div key={item.id} className="flex items-center gap-2">
-                  <input value={item.description} onChange={e => updateItem(item.id, 'description', e.target.value)} placeholder="Descripción" className="flex-1 min-w-0 px-3 py-2 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-xs text-slate-900 dark:text-white placeholder-slate-400/60" />
+                <div key={item.id} className="flex flex-wrap items-center gap-2">
+                  <input value={item.description} onChange={e => updateItem(item.id, 'description', e.target.value)} placeholder="Descripción" className="w-full sm:flex-1 sm:min-w-0 px-3 py-2 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-xs text-slate-900 dark:text-white placeholder-slate-400/60" />
                   <input type="number" value={item.quantity || ''} onChange={e => updateItem(item.id, 'quantity', e.target.value)} placeholder="Cant" className="w-16 px-2 py-2 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-xs text-slate-900 dark:text-white text-center" />
                   <input type="number" value={item.unitPrice || ''} onChange={e => updateItem(item.id, 'unitPrice', e.target.value)} placeholder="P.U." className="w-24 px-2 py-2 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-xs text-slate-900 dark:text-white text-right" />
-                  <span className="text-xs font-semibold text-slate-500 w-20 text-right">${fmt(item.quantity * item.unitPrice)}</span>
+                  <span className="text-xs font-semibold text-slate-500 w-20 text-right">{fmt(item.quantity * item.unitPrice)}</span>
                   <button onClick={() => removeItem(item.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition-all shrink-0"><X className="w-3 h-3" /></button>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">IVA (%)</p>
               <div className="relative">
@@ -521,10 +512,10 @@ export const Cotizaciones = () => {
           </div>
 
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-slate-700/50 space-y-0.5">
-            <div className="flex justify-between text-xs"><span className="text-slate-500">Subtotal</span><span className="font-semibold text-slate-700 dark:text-slate-300">${fmt(formSubtotal)}</span></div>
-            {formDiscount > 0 && <div className="flex justify-between text-xs"><span className="text-slate-500">Descuento</span><span className="font-semibold text-red-500">-${fmt(formDiscount)}</span></div>}
-            <div className="flex justify-between text-xs"><span className="text-slate-500">IVA ({formTaxRate}%)</span><span className="font-semibold text-slate-700 dark:text-slate-300">${fmt(formTax)}</span></div>
-            <div className="flex justify-between text-sm pt-1.5 border-t border-slate-200 dark:border-slate-700"><span className="font-bold text-slate-900 dark:text-white">Total</span><span className="font-black text-accent-500">${fmt(formTotal)}</span></div>
+            <div className="flex justify-between text-xs"><span className="text-slate-500">Subtotal</span><span className="font-semibold text-slate-700 dark:text-slate-300">{fmt(formSubtotal)}</span></div>
+            {formDiscount > 0 && <div className="flex justify-between text-xs"><span className="text-slate-500">Descuento</span><span className="font-semibold text-red-500">-{fmt(formDiscount)}</span></div>}
+            <div className="flex justify-between text-xs"><span className="text-slate-500">IVA ({formTaxRate}%)</span><span className="font-semibold text-slate-700 dark:text-slate-300">{fmt(formTax)}</span></div>
+            <div className="flex justify-between text-sm pt-1.5 border-t border-slate-200 dark:border-slate-700"><span className="font-bold text-slate-900 dark:text-white">Total</span><span className="font-black text-accent-500">{fmt(formTotal)}</span></div>
           </div>
 
           <div>
@@ -532,9 +523,9 @@ export const Cotizaciones = () => {
             <textarea value={formNotes} onChange={e => setFormNotes(e.target.value)} rows={2} placeholder="Condiciones, observaciones..." className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-xs text-slate-900 dark:text-white placeholder-slate-400/60 resize-none" />
           </div>
 
-          <button onClick={handleSave} className="w-full py-3 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all shadow-md">
+          <Button isLoading={saving} onClick={handleSave} className="w-full">
             {editingQuote ? 'Guardar Cambios' : 'Crear Cotización'}
-          </button>
+          </Button>
         </div>
       </Modal>
 
@@ -582,8 +573,8 @@ export const Cotizaciones = () => {
                         <tr key={item.id}>
                           <td className="px-3 py-2 text-slate-700 dark:text-slate-300 font-medium">{item.description}</td>
                           <td className="px-3 py-2 text-center text-slate-500">{item.quantity}</td>
-                          <td className="px-3 py-2 text-right text-slate-500">${fmt(item.unitPrice)}</td>
-                          <td className="px-3 py-2 text-right font-semibold text-slate-900 dark:text-white">${fmt(item.quantity * item.unitPrice)}</td>
+                          <td className="px-3 py-2 text-right text-slate-500">{fmt(item.unitPrice)}</td>
+                          <td className="px-3 py-2 text-right font-semibold text-slate-900 dark:text-white">{fmt(item.quantity * item.unitPrice)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -599,10 +590,10 @@ export const Cotizaciones = () => {
               )}
 
               <div className="border-t border-slate-200 dark:border-slate-700 pt-3 space-y-1">
-                <div className="flex justify-between text-sm"><span className="text-slate-500">Subtotal</span><span className="font-semibold text-slate-700 dark:text-slate-300">${fmt(sub)}</span></div>
-                {showDetailModal.discount > 0 && <div className="flex justify-between text-sm"><span className="text-slate-500">Descuento</span><span className="font-semibold text-red-500">-${fmt(showDetailModal.discount)}</span></div>}
-                <div className="flex justify-between text-sm"><span className="text-slate-500">IVA ({showDetailModal.taxRate}%)</span><span className="font-semibold text-slate-700 dark:text-slate-300">${fmt(tax)}</span></div>
-                <div className="flex justify-between text-base pt-2 border-t border-slate-200 dark:border-slate-700"><span className="font-bold text-slate-900 dark:text-white">Total</span><span className="font-black text-accent-500 text-lg">${fmt(total)}</span></div>
+                <div className="flex justify-between text-sm"><span className="text-slate-500">Subtotal</span><span className="font-semibold text-slate-700 dark:text-slate-300">{fmt(sub)}</span></div>
+                {showDetailModal.discount > 0 && <div className="flex justify-between text-sm"><span className="text-slate-500">Descuento</span><span className="font-semibold text-red-500">-{fmt(showDetailModal.discount)}</span></div>}
+                <div className="flex justify-between text-sm"><span className="text-slate-500">IVA ({showDetailModal.taxRate}%)</span><span className="font-semibold text-slate-700 dark:text-slate-300">{fmt(tax)}</span></div>
+                <div className="flex justify-between text-base pt-2 border-t border-slate-200 dark:border-slate-700"><span className="font-bold text-slate-900 dark:text-white">Total</span><span className="font-black text-accent-500 text-lg">{fmt(total)}</span></div>
               </div>
 
               {showDetailModal.history.length > 0 && (
@@ -644,7 +635,7 @@ export const Cotizaciones = () => {
         })()}
       </Modal>
 
-      <ConfirmDialog open={!!confirmDelete} onClose={() => setConfirmDelete(null)} onConfirm={handleDelete}
+      <ConfirmDialog open={!!confirmDelete} onClose={() => setConfirmDelete(null)} onConfirm={handleDelete} isLoading={deleting}
         title="Eliminar Cotización" message={`¿Estás seguro de eliminar ${confirmDelete?.number}? Esta acción no se puede deshacer.`}
         confirmText="Eliminar" cancelText="Cancelar" variant="danger" />
     </PageContainer>

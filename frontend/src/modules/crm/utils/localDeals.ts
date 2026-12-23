@@ -2,7 +2,8 @@
 // Se muestran en el pipeline junto a los deals del servidor hasta que se
 // pueda sincronizar (marcados con _local).
 
-const STORAGE_KEY = 'crm_pipeline_local_deals';
+export const localDealScope = (organizationId?: string | null, userId?: string) =>
+  organizationId && userId ? JSON.stringify(['crm_pipeline_local_deals', organizationId, userId]) : null;
 
 export interface LocalDeal {
   id: string;
@@ -21,9 +22,10 @@ export interface LocalDeal {
 
 export const isLocalDealId = (id?: string) => !!id && id.startsWith('local-');
 
-export const getLocalDeals = (): LocalDeal[] => {
+export const getLocalDeals = (scope: string | null): LocalDeal[] => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!scope) return [];
+    const raw = localStorage.getItem(scope);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -31,15 +33,13 @@ export const getLocalDeals = (): LocalDeal[] => {
   }
 };
 
-const saveLocalDeals = (deals: LocalDeal[]) => {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(deals));
-  } catch {
-    // storage lleno o no disponible
-  }
+const saveLocalDeals = (scope: string | null, deals: LocalDeal[]) => {
+  if (!scope) throw new Error("Selecciona una organización para guardar la oportunidad.");
+  localStorage.setItem(scope, JSON.stringify(deals));
 };
 
 export const addLocalDeal = (
+  scope: string | null,
   deal: Omit<LocalDeal, 'id' | 'created_at' | 'updated_at' | '_local'> & Partial<LocalDeal>
 ): LocalDeal => {
   const now = new Date().toISOString();
@@ -50,18 +50,18 @@ export const addLocalDeal = (
     created_at: deal.created_at || now,
     updated_at: now,
   };
-  saveLocalDeals([record, ...getLocalDeals()]);
+  saveLocalDeals(scope, [record, ...getLocalDeals(scope)]);
   return record;
 };
 
-export const updateLocalDeal = (id: string, patch: Partial<LocalDeal>) => {
-  saveLocalDeals(
-    getLocalDeals().map((d) =>
+export const updateLocalDeal = (scope: string | null, id: string, patch: Partial<LocalDeal>) => {
+  saveLocalDeals(scope,
+    getLocalDeals(scope).map((d) =>
       d.id === id ? { ...d, ...patch, updated_at: new Date().toISOString() } : d
     )
   );
 };
 
-export const removeLocalDeal = (id: string) => {
-  saveLocalDeals(getLocalDeals().filter((d) => d.id !== id));
+export const removeLocalDeal = (scope: string | null, id: string) => {
+  saveLocalDeals(scope, getLocalDeals(scope).filter((d) => d.id !== id));
 };

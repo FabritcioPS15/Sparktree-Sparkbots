@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Megaphone, ExternalLink } from 'lucide-react';
@@ -37,7 +37,21 @@ export const AnnouncementPopup = () => {
 
   const announcement = query.data?.announcement;
   const alreadyViewed = query.data?.viewed;
-  const open = Boolean(announcement && !alreadyViewed && !dismissed);
+  const [readyId, setReadyId] = useState<string>();
+  const pendingId = !alreadyViewed && !dismissed ? announcement?.id : undefined;
+  useEffect(() => {
+    if (!pendingId) return;
+    let timer: number;
+    const showWhenIdle = () => {
+      if (document.hidden || document.querySelector('[aria-modal="true"]') ||
+          document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')) {
+        timer = window.setTimeout(showWhenIdle, 1500);
+      } else setReadyId(pendingId);
+    };
+    showWhenIdle();
+    return () => window.clearTimeout(timer);
+  }, [pendingId]);
+  const open = Boolean(pendingId && pendingId === readyId);
 
   const dismiss = () => {
     setDismissed(true);

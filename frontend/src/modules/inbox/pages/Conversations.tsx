@@ -5,19 +5,22 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getConversations, getConversationById, getConversationMessages, deleteConversation, getCatalogs, getTeamUsers, assignAgentToConversation, getAiStatus, suggestReply, summarizeConversation, getAutoReply, setAutoReply, sendSurveyLink } from '../../../services/api';
 import api from '../../../services/api';
 import {
-  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, CheckCircle2, XCircle, BookmarkPlus, Tag, RotateCcw, Sparkles, ClipboardList
+  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, CheckCircle2, XCircle, BookmarkPlus, Tag, RotateCcw, Sparkles, ClipboardList, StickyNote
 } from 'lucide-react';
 import { TbMessages, TbMessageCirclePlus, TbPlugConnected } from "react-icons/tb";
 
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } from 'react-icons/fa';
 import { PageLoader } from '../../../components/layout/PageLoader';
+import { ErrorState } from '../../../components/ui/ErrorState';
 import { Loader } from '../../../components/ui/Loader';
 import { AnimatedButton } from '../../../components/ui/AnimatedButton';
 import { Modal } from '../../../components/ui/Modal';
+import { Dropdown } from '../../../components/ui/Dropdown';
 import { Tooltip } from '../../../components/ui/Tooltip';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { EmojiStickerPicker } from '../components/EmojiStickerPicker';
 import { ClientProfileModal } from '../../crm/components/ClientProfileModal';
+import { InternalNotesPanel } from '../../notes/components/InternalNotesPanel';
 import {
   loadStickers,
   persistStickers,
@@ -820,14 +823,18 @@ export const Conversations = () => {
   const [startBaileysConnId, setStartBaileysConnId] = useState('');
   const [cloudConnections, setCloudConnections] = useState<any[]>([]);
   const [metaTemplates, setMetaTemplates] = useState<any[]>([]);
+  const [metaTemplatesError, setMetaTemplatesError] = useState('');
   const [loadingMetaTemplates, setLoadingMetaTemplates] = useState(false);
   const [selectedTemplateName, setSelectedTemplateName] = useState('');
   const [selectedTemplateLang, setSelectedTemplateLang] = useState('es');
+  const [templateParamValues, setTemplateParamValues] = useState<Record<string, string>>({});
+  const [templatePreviewOpen, setTemplatePreviewOpen] = useState(true);
   const [submittingStart, setSubmittingStart] = useState(false);
 
   // Enviar ubicación
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showNotesModal, setShowNotesModal] = useState(false);
   const [locationLat, setLocationLat] = useState('');
   const [locationLng, setLocationLng] = useState('');
   const [locationName, setLocationName] = useState('');
@@ -858,14 +865,16 @@ export const Conversations = () => {
     setStartPhone('');
     setStartText('');
     setSelectedTemplateName('');
+    setTemplateParamValues({});
     setStartBaileysConnId(selectedConnectionId || (whatsappConnections.find(c => c.type === 'baileys')?.id || ''));
     try {
       const res = await api.get('/platform/connections');
       const conns = (res.data || []).filter((c: any) => c.platform_type === 'whatsapp');
       setCloudConnections(conns);
-      if (conns.length > 0) {
-        setStartCloudConnId(conns[0].id);
-        fetchMetaTemplates(conns[0].id);
+      const preferred = conns.find((c: any) => c.status === 'connected') || conns[0];
+      if (preferred) {
+        setStartCloudConnId(preferred.id);
+        fetchMetaTemplates(preferred.id);
       }
     } catch {
       setCloudConnections([]);
@@ -875,9 +884,13 @@ export const Conversations = () => {
   const fetchMetaTemplates = async (connId: string) => {
     if (!connId) return;
     setLoadingMetaTemplates(true);
+    setMetaTemplatesError('');
     try {
-      const res = await api.get(`/message-templates/meta-templates?connectionId=${connId}`);
+      const res = await api.get(`/platform/connections/${connId}/templates`);
       setMetaTemplates(res.data || []);
+      setSelectedTemplateName('');
+      setSelectedTemplateLang('es');
+      setTemplateParamValues({});
       if (res.data?.length > 0) {
         setSelectedTemplateName(res.data[0].name);
         setSelectedTemplateLang(res.data[0].language || 'es');
@@ -885,9 +898,41 @@ export const Conversations = () => {
     } catch (err: any) {
       console.error('Error loading Meta templates', err);
       setMetaTemplates([]);
+      setMetaTemplatesError(err?.response?.data?.error || 'No se pudieron cargar las plantillas de Meta.');
     } finally {
       setLoadingMetaTemplates(false);
     }
+  };
+
+  // Extrae las variables del BODY de una plantilla Meta (nombradas {{nombre}} o posicionales {{1}})
+  const getMetaTemplateVars = (tpl: any): { names: string[]; named: boolean } => {
+    const body = (tpl?.components || []).find((c: any) => c.type === 'BODY');
+    const rawVars: any[] = body?.variables || [];
+    let names: string[] = [];
+    let named = false;
+    if (rawVars.length > 0) {
+      names = rawVars.map((v: any) => String(v?.name ?? '')).filter(Boolean);
+      named = names.some((n) => !/^\d+$/.test(n));
+    } else {
+      const text = String(body?.text || '');
+      names = [...new Set([...text.matchAll(/\{\{([^}]+)\}\}/g)].map((m) => m[1].trim()))].filter(Boolean);
+      named = names.some((n) => /[A-Za-z_]/.test(n));
+    }
+    if (!named) {
+      names = names.map((n) => String(parseInt(n, 10))).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+    }
+    return { names, named };
+  };
+
+  const buildTemplateComponents = (tpl: any) => {
+    const { names, named } = getMetaTemplateVars(tpl);
+    if (names.length === 0) return [];
+    const parameters = names.map((name, i) => ({
+      type: 'text',
+      text: templateParamValues[name] ?? '',
+      ...(named ? { parameter_name: name } : { index: i + 1 }),
+    }));
+    return [{ type: 'body', parameters }];
   };
 
   const refreshConversationsList = () =>
@@ -904,6 +949,18 @@ export const Conversations = () => {
       return;
     }
 
+    let templateComponents: any[] = [];
+    if (startProvider === 'whatsapp_cloud') {
+      const tpl = metaTemplates.find((t: any) => t.name === selectedTemplateName);
+      const { names } = getMetaTemplateVars(tpl);
+      const missing = names.filter((n) => !(templateParamValues[n] || '').trim());
+      if (missing.length > 0) {
+        addNotification({ type: 'error', title: 'Variables incompletas', message: `Completa: ${missing.join(', ')}` });
+        return;
+      }
+      templateComponents = buildTemplateComponents(tpl);
+    }
+
     if (startProvider === 'baileys' && !startText.trim()) {
       addNotification({ type: 'error', title: 'Mensaje requerido', message: 'Escribe un mensaje inicial.' });
       return;
@@ -916,6 +973,7 @@ export const Conversations = () => {
         text: startText.trim(),
         templateName: selectedTemplateName,
         languageCode: selectedTemplateLang,
+        components: templateComponents.length > 0 ? templateComponents : undefined,
         connectionId: startProvider === 'whatsapp_cloud' ? startCloudConnId : (startBaileysConnId || selectedConnectionId || undefined),
         provider: startProvider
       };
@@ -2413,6 +2471,16 @@ export const Conversations = () => {
   const selectedWindowStatus = getWhatsAppWindowStatus(activeSelectedConversation, windowClock);
 
   if (loading) return <PageLoader sectionName="Conversaciones" />;
+  if (conversationsQuery.isError) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center justify-center bg-slate-50 p-6 dark:bg-slate-950">
+        <ErrorState
+          message="No se pudieron cargar las conversaciones."
+          onRetry={() => conversationsQuery.refetch()}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 flex overflow-hidden antialiased">
@@ -2433,8 +2501,10 @@ export const Conversations = () => {
             </div>
             <div className="flex items-center gap-1.5">
               <button
+                type="button"
+                aria-label="Nueva conversación"
                 onClick={openNewConversationModal}
-                className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-400 text-[9px] font-black uppercase hover:bg-accent-50 hover:text-accent-500 transition-all group relative"
+                className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-400 text-[9px] font-black uppercase hover:bg-accent-50 hover:text-accent-500 transition-all group relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
               >
                 <Tooltip content="Nueva conversación">
                   <TbMessageCirclePlus className="w-5 h-5" />
@@ -2444,12 +2514,13 @@ export const Conversations = () => {
               <div className="relative" ref={waMenuRef}>
                 <button
                   type="button"
+                  aria-label="Gestionar conexiones"
                   onClick={() => {
                     setIsWaConnectionMenuOpen(!isWaConnectionMenuOpen);
                     setIsFilterOpen(false);
                     setIsMenuOpen(false);
                   }}
-                  className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all relative ${isWaConnectionMenuOpen
+                  className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${isWaConnectionMenuOpen
                     ? 'bg-accent-500 text-white shadow-md shadow-accent-500/30'
                     : 'text-gray-400 hover:bg-accent-50 hover:text-accent-500'
                     }`}
@@ -2952,6 +3023,9 @@ export const Conversations = () => {
                         </button>
                         <button onClick={() => { setIsMenuOpen(false); setShowProfileModal(true); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
                           <User className="w-4 h-4 text-violet-500" /> Perfil 360°
+                        </button>
+                        <button onClick={() => { setIsMenuOpen(false); setShowNotesModal(true); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
+                          <StickyNote className="w-4 h-4 text-amber-500" /> Notas internas
                         </button>
                         <button onClick={() => { setIsTagEditorOpen(true); setIsMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
                           <Tag className="w-4 h-4 text-gray-400" /> Etiquetas
@@ -3522,7 +3596,7 @@ export const Conversations = () => {
             <div className="px-4 md:px-8 pb-4 md:pb-8 pt-2 z-20 relative">
               {/* Catalog Popover */}
               {isCatalogOpen && (
-                <div className="absolute bottom-full left-4 md:left-8 mb-4 w-[calc(100vw-32px)] md:w-[360px] bg-white dark:bg-dark-card rounded-2xl shadow-2xl border border-gray-100 dark:border-white/5 overflow-hidden animate-in slide-in-from-bottom-4 fade-in duration-300 z-50">
+                <div className="absolute bottom-full left-4 md:left-8 mb-4 w-[calc(100vw_-_32px)] md:w-[360px] bg-white dark:bg-dark-card rounded-2xl shadow-2xl border border-gray-100 dark:border-white/5 overflow-hidden animate-in slide-in-from-bottom-4 fade-in duration-300 z-50">
                   <div className="px-4 py-3 dark:bg-dark-card border-b border-gray-100 dark:border-white/5 flex items-center justify-between">
                     <h4 className="text-sm font-black text-gray-900 dark:text-white tracking-tight flex items-center gap-2">
                       <Store className="w-4 h-4 text-accent-500" />
@@ -3804,7 +3878,7 @@ export const Conversations = () => {
               )}
 
               <button
-                onClick={() => navigate('/knowledge-base')}
+                onClick={() => navigate('/knowledge-bases')}
                 className="flex items-center gap-2 px-5 h-10 bg-white dark:bg-white/5 text-gray-700 dark:text-gray-300 text-sm font-semibold rounded-xl border border-gray-100 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/10 transition-all"
               >
                 <Bot className="w-4 h-4" />
@@ -3895,17 +3969,14 @@ export const Conversations = () => {
           {startProvider === 'baileys' && whatsappConnections.filter(c => c.type === 'baileys').length > 1 && (
             <div>
               <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Línea WhatsApp (Baileys)</label>
-              <select
+              <Dropdown
                 value={startBaileysConnId || selectedConnectionId}
-                onChange={e => setStartBaileysConnId(e.target.value)}
-                className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white outline-none"
-              >
-                {whatsappConnections.filter(c => c.type === 'baileys').map(c => (
-                  <option key={c.id} value={c.id}>
-                    {c.displayName} {c.phoneNumber ? `(${c.phoneNumber})` : ''} - {c.status === 'connected' ? '🟢 Conectado' : '⚪ Desconectado'}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setStartBaileysConnId(v)}
+                options={whatsappConnections.filter(c => c.type === 'baileys').map(c => ({
+                  value: c.id,
+                  label: `${c.displayName}${c.phoneNumber ? ` (${c.phoneNumber})` : ''} — ${c.status === 'connected' ? 'Conectado' : 'Desconectado'}`,
+                }))}
+              />
             </div>
           )}
 
@@ -3932,21 +4003,26 @@ export const Conversations = () => {
                 </div>
               ) : (
                 <>
-                  {cloudConnections.length > 1 && (
+                  {(cloudConnections.length > 1 || cloudConnections[0]?.display_name) && (
                     <div>
                       <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Conexión Cloud</label>
-                      <select
+                      <Dropdown
                         value={startCloudConnId}
-                        onChange={e => {
-                          setStartCloudConnId(e.target.value);
-                          fetchMetaTemplates(e.target.value);
+                        onChange={(v) => {
+                          setStartCloudConnId(v);
+                          fetchMetaTemplates(v);
                         }}
-                        className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white"
-                      >
-                        {cloudConnections.map(c => (
-                          <option key={c.id} value={c.id}>{c.display_name}</option>
-                        ))}
-                      </select>
+                        options={cloudConnections.map(c => {
+                          const phone = c.config?.phone_number || c.config?.phone_number_id || '';
+                          return {
+                            value: c.id,
+                            label: `${c.status === 'connected' ? '🟢' : '⚪'} ${c.display_name}${phone ? ` — ${phone}` : ''}`,
+                          };
+                        })}
+                      />
+                      {cloudConnections.length > 1 && (
+                        <p className="mt-1 text-[10px] text-slate-400">Cada conexión usa las plantillas del WABA de Meta vinculado a sus credenciales.</p>
+                      )}
                     </div>
                   )}
 
@@ -3954,25 +4030,129 @@ export const Conversations = () => {
                     <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">Plantilla de Meta (Template)</label>
                     {loadingMetaTemplates ? (
                       <div className="py-3 text-center text-xs text-gray-400">Cargando plantillas de Meta...</div>
+                    ) : metaTemplatesError ? (
+                      <p className="text-xs text-red-500">{metaTemplatesError}</p>
                     ) : metaTemplates.length === 0 ? (
                       <p className="text-xs text-red-500">No se encontraron plantillas aprobadas en tu cuenta de Meta.</p>
                     ) : (
-                      <select
+                      <Dropdown
+                        searchable
                         value={selectedTemplateName}
-                        onChange={e => {
-                          const t = metaTemplates.find(tmpl => tmpl.name === e.target.value);
-                          setSelectedTemplateName(e.target.value);
+                        placeholder="Selecciona una plantilla"
+                        onChange={(v) => {
+                          const t = metaTemplates.find(tmpl => tmpl.name === v);
+                          setSelectedTemplateName(v);
+                          setTemplateParamValues({});
                           if (t?.language) setSelectedTemplateLang(t.language);
                         }}
-                        className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white"
-                      >
-                        {metaTemplates.map(tmpl => (
-                          <option key={tmpl.id || tmpl.name} value={tmpl.name}>
-                            {tmpl.name} ({tmpl.language || 'es'}) — {tmpl.category}
-                          </option>
-                        ))}
-                      </select>
+                        options={metaTemplates.map(tmpl => ({
+                          value: tmpl.name,
+                          label: `${tmpl.name} (${tmpl.language || 'es'}) — ${tmpl.category}`,
+                        }))}
+                      />
                     )}
+
+                    {/* Vista previa completa de la plantilla */}
+                    {selectedTemplateName && (() => {
+                      const tpl = metaTemplates.find((t: any) => t.name === selectedTemplateName);
+                      if (!tpl) return null;
+                      const comps: any[] = tpl.components || [];
+                      const header = comps.find((c: any) => c.type === 'HEADER');
+                      const body = comps.find((c: any) => c.type === 'BODY');
+                      const footer = comps.find((c: any) => c.type === 'FOOTER');
+                      const buttons = comps.find((c: any) => c.type === 'BUTTONS');
+                      const { names } = getMetaTemplateVars(tpl);
+                      const bodyText: string = body?.text || '';
+                      if (!header && !bodyText && !footer && !buttons) return null;
+
+                      // Resalta {{variables}} y muestra el valor ingresado si existe
+                      const renderWithVars = (text: string) =>
+                        String(text).split(/(\{\{[^}]+\}\})/g).map((part, i) => {
+                          const m = part.match(/^\{\{([^}]+)\}\}$/);
+                          if (!m) return <span key={i}>{part}</span>;
+                          const varName = m[1].trim();
+                          const val = templateParamValues[varName] || '';
+                          return (
+                            <span key={i} className={val ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-accent-600 dark:text-accent-400 font-bold bg-accent-500/10 rounded px-0.5'}>
+                              {val || `{{${varName}}}`}
+                            </span>
+                          );
+                        });
+
+                      return (
+                        <div className="mt-3 space-y-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setTemplatePreviewOpen((v) => !v)}
+                            className="w-full flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-widest hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
+                          >
+                            <span>Vista previa del mensaje</span>
+                            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${templatePreviewOpen ? 'rotate-180' : ''}`} />
+                          </button>
+
+                          {/* Burbuja estilo WhatsApp */}
+                          {templatePreviewOpen && (
+                          <div className="rounded-2xl rounded-tl-md bg-[#dcf8c6] dark:bg-[#005c4b]/60 border border-black/5 dark:border-white/10 shadow-sm overflow-hidden">
+                            {header && (
+                              <div className="px-3 pt-3">
+                                {header.format === 'TEXT' ? (
+                                  <p className="text-sm font-bold text-slate-800 dark:text-slate-100">{renderWithVars(header.text || '')}</p>
+                                ) : (
+                                  <div className="h-24 rounded-lg bg-slate-200/70 dark:bg-white/10 flex items-center justify-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                    {header.format === 'IMAGE' ? '🖼️ Imagen' : header.format === 'VIDEO' ? '🎬 Video' : '📄 Documento'}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                            {bodyText && (
+                              <p className="px-3 py-2.5 text-[13px] leading-relaxed text-slate-800 dark:text-slate-100 whitespace-pre-wrap">
+                                {renderWithVars(bodyText)}
+                              </p>
+                            )}
+                            {footer?.text && (
+                              <p className="px-3 pb-1 text-[10px] text-slate-500 dark:text-slate-400">{footer.text}</p>
+                            )}
+                            {buttons?.buttons?.length > 0 && (
+                              <div className="border-t border-black/10 dark:border-white/10 divide-y divide-black/10 dark:divide-white/10">
+                                {buttons.buttons.map((b: any, i: number) => (
+                                  <p key={i} className="px-3 py-2 text-center text-[13px] font-semibold text-[#00a5f4] dark:text-sky-400">
+                                    {b.text}
+                                  </p>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          )}
+
+                          {names.length > 0 && (
+                            <p className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1">
+                              ⚠️ Esta plantilla tiene variables — completa los datos antes de iniciar la conversación.
+                            </p>
+                          )}
+
+                          {/* Inputs de variables */}
+                          {names.length > 0 && (
+                            <div className="space-y-2">
+                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Variables de la plantilla</p>
+                              {names.map((name) => (
+                                <div key={name} className="flex items-center gap-2">
+                                  <span className="shrink-0 w-32 truncate text-[10px] font-bold text-slate-500 dark:text-slate-400" title={name}>
+                                    {/^\d+$/.test(name) ? `Variable ${name}` : name}
+                                  </span>
+                                  <input
+                                    type="text"
+                                    placeholder={name}
+                                    value={templateParamValues[name] || ''}
+                                    onChange={e => setTemplateParamValues(prev => ({ ...prev, [name]: e.target.value }))}
+                                    className="flex-1 min-w-0 px-3 py-2 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg outline-none text-xs text-slate-900 dark:text-white"
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </>
               )}
@@ -4245,6 +4425,23 @@ export const Conversations = () => {
         getPhone={(c: any) => getRealPhoneNumber(c)}
         detectChannel={(c: any) => normalizeChannel(selectedConv?.channel || c?.platform_type || c?.channel)}
       />
+
+      {/* Notas internas de la conversación */}
+      <Modal
+        open={showNotesModal}
+        onClose={() => setShowNotesModal(false)}
+        title="Notas internas"
+        subtitle={selectedConv ? `Conversación con ${selectedConv.contactId?.profile_name || selectedConv.contactId?.name || 'contacto'}` : undefined}
+        size="lg"
+        icon={<div className="w-10 h-10 rounded-xl bg-amber-500/10 flex items-center justify-center"><StickyNote className="w-5 h-5 text-amber-500" /></div>}
+      >
+        <div className="max-h-[65vh] overflow-y-auto custom-scrollbar pr-1">
+          <InternalNotesPanel
+            entityType="conversation"
+            entityId={selectedConv?.id || selectedConv?._id || null}
+          />
+        </div>
+      </Modal>
     </div>
   );
 };

@@ -15,6 +15,7 @@ import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
 import { PageLoader } from '../../../components/layout/PageLoader';
+import { ErrorState } from '../../../components/ui/ErrorState';
 import { Dropdown } from '../../../components/ui/Dropdown';
 
 interface HourlyActivity {
@@ -111,15 +112,12 @@ export const Analytics = () => {
 
   if (error) {
     return (
-      <div className="h-[calc(100vh-8rem)] min-h-[600px] flex items-center justify-center bg-white/50 dark:bg-slate-900/95 backdrop-blur-xl rounded-[3rem] border border-gray-200 dark:border-slate-700/60">
-        <div className="text-center flex flex-col items-center justify-center">
-          <div className="w-16 h-16 bg-red-100 dark:bg-red-900/20 rounded-full flex items-center justify-center mb-4">
-            <Activity className="w-8 h-8 text-red-500" />
-          </div>
-          <p className="text-gray-900 dark:text-white font-black text-xl">{error}</p>
-          <p className="text-gray-500 dark:text-gray-400 text-sm mt-2 font-bold uppercase tracking-widest">Intenta recargar la página</p>
-        </div>
-      </div>
+      <PageContainer>
+        <PageHeader title="Analíticas" description="Descubre patrones y optimiza flujos en tiempo real." icon={BarChart3} />
+        <PageBody>
+          <ErrorState message={error} onRetry={() => { void analyticsQuery.refetch(); }} />
+        </PageBody>
+      </PageContainer>
     );
   }
 

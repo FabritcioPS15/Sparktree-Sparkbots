@@ -45,3 +45,45 @@ No enganches estas clases a `--accent-*`.
 
 Tipografía única. Evita `font-mono` salvo donde ayude (IDs, costos, inputs del
 form de Templates de WhatsApp ya no lo usan).
+
+## Overlays: modales, diálogos, menús y toasts (H4.6)
+
+Sistema unificado. Tokens en `frontend/src/index.css` (`:root`).
+
+### Componentes base (usar siempre estos)
+
+- `components/ui/Modal.tsx` — único modal estándar. Prop `size`
+  (`sm|md|lg|xl|full`), header fijo con título/subtítulo/cierre, cuerpo con
+  scroll propio, footer fijo opcional. `loading` bloquea Escape/backdrop/X
+  durante operaciones críticas. Focus trap, restauración de foco y
+  `aria-modal`/`aria-labelledby` incluidos.
+- `components/ui/ConfirmDialog.tsx` — confirmaciones, construido sobre Modal.
+  Variantes: `danger` (destructiva, botón rojo), `warning`, `info`,
+  `success`. `isLoading` bloquea el cierre. **No uses `window.confirm`/
+  `alert`/`prompt`**: migra a ConfirmDialog.
+- `components/ui/Dropdown.tsx`, `KebabMenu.tsx`, `Tooltip.tsx` — menús y
+  tooltips vía portal con posición fixed (no los recrees a mano).
+- Toasts: `useNotifications().addNotification()` (NotificationContext +
+  reapop). No dupliques toasts: el sistema deduplica por firma en 4s.
+
+### Dimensiones y altura
+
+- Altura máxima del diálogo:
+  `max-h-[calc(100dvh-var(--app-header-height)-var(--dialog-vertical-spacing))]`
+  (ya aplicada en Modal). `--app-header-height` = 3.5rem (Header h-14).
+- Nunca hardcodees `z-[100000]` ni `max-h-[90dvh]` en overlays nuevos.
+
+### Escala de z-index
+
+- `--z-dropdown: 80` — menús, dropdowns, selects (portal).
+- `--z-modal: 90` — Modal y ConfirmDialog (clase `z-[90]`).
+- `--z-toast: 100` — contenedor de toasts (App.tsx, encima de todo).
+- Header sticky `z-[70]`, overlays de menú `z-40`, sidebar móvil `z-50`.
+
+### Reglas
+
+- Todo diálogo nuevo usa `Modal` (o `ConfirmDialog` si es confirmación).
+- Acciones destructivas siempre con `ConfirmDialog variant="danger"`, nunca
+  con un toast ni `confirm()` nativo.
+- Elementos esenciales (logout, ajustes, cuenta) no se ocultan ni se cierran
+  accidentalmente: usa `loading` en Modal durante submit/borrado.

@@ -54,6 +54,7 @@ import {
   HiMiniCheckCircle
 } from "react-icons/hi2";
 import { saveFlows, getActiveConnectionsForFlow, getKnowledgeBases, ragQuery } from '../../../services/api';
+import { uploadProductMedia } from '../../../services/domains/catalogs';
 import { Loader } from '../../../components/ui/Loader';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 
@@ -75,6 +76,24 @@ const NODE_HELP_TEXTS: Record<string, string> = {
   email: 'Compone y envía un correo electrónico. Puedes usar {{variable}} para insertar datos capturados del usuario.',
   llm: 'Genera una respuesta usando un modelo de lenguaje (LLM) con contexto de la conversación.',
   knowledge_retrieval: 'Busca información relevante en una base de conocimiento y la usa como contexto.',
+};
+
+const NODE_TYPE_LABELS: Record<string, string> = {
+  trigger: 'Disparador',
+  text: 'Mensaje',
+  interactive: 'Interacción',
+  confirmation: 'Confirmación',
+  media: 'Multimedia',
+  catalog: 'Catálogo',
+  capture: 'Captura de datos',
+  capture_phone: 'Teléfono',
+  condition: 'Condición',
+  delay: 'Espera',
+  webhook: 'Webhook',
+  handoff: 'Escalamiento',
+  email: 'Correo',
+  llm: 'IA generativa',
+  knowledge_retrieval: 'Base de conocimiento',
 };
 
 
@@ -317,7 +336,16 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
 
   const onReconnect = useCallback((oldEdge: any, newConnection: any) => {
     pushToHistory();
-    setEdges((els) => reconnectEdge(oldEdge, newConnection, els));
+    const branchLabel = newConnection.sourceHandle === 'true'
+      ? 'Sí'
+      : newConnection.sourceHandle === 'false'
+        ? 'No'
+        : undefined;
+    setEdges((els) => reconnectEdge(oldEdge, newConnection, els).map((edge) => (
+      edge.id === oldEdge.id
+        ? { ...edge, data: branchLabel ? { ...(edge.data || {}), label: branchLabel } : { ...(edge.data || {}), label: undefined } }
+        : edge
+    )));
   }, [setEdges]);
 
   const onReconnectStart = useCallback(() => { }, []);
@@ -330,7 +358,16 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
 
   const onConnect = useCallback((params: any) => {
     pushToHistory();
-    setEdges((eds) => addEdge(params, eds));
+    const branchLabel = params.sourceHandle === 'true'
+      ? 'Sí'
+      : params.sourceHandle === 'false'
+        ? 'No'
+        : undefined;
+    setEdges((eds) => addEdge({
+      ...params,
+      type: 'default',
+      data: branchLabel ? { ...(params.data || {}), label: branchLabel } : params.data,
+    }, eds));
   }, [nodes, edges]);
 
   const handleTriggersChange = (triggers: string[]) => {
@@ -522,17 +559,18 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
     <div className="absolute inset-0 flex flex-col bg-slate-50 dark:bg-[#252525] overflow-hidden">
       <style>{`
         .react-flow__handle {
-          width: 12px;
-          height: 12px;
-          border: 2.5px solid white;
+          width: 14px;
+          height: 14px;
+          border: 3px solid white;
           transition: all 0.2s ease;
           border-radius: 50%;
-          box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+          box-shadow: 0 2px 8px rgba(15,23,42,0.22);
+          z-index: 4;
         }
         .react-flow__handle:hover, .react-flow__handle-connecting {
-          width: 16px;
-          height: 16px;
-          box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.25), 0 2px 8px rgba(0,0,0,0.2);
+          width: 18px;
+          height: 18px;
+          box-shadow: 0 0 0 5px rgba(99, 102, 241, 0.2), 0 3px 10px rgba(15,23,42,0.24);
         }
         .react-flow__handle::after {
           content: "";
@@ -543,6 +581,136 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
           bottom: -8px;
         }
         .react-flow__node { cursor: pointer; }
+        .node-container {
+          overflow: visible !important;
+          width: 352px !important;
+          min-width: 352px !important;
+          max-width: 352px !important;
+          border-radius: 18px !important;
+          border-color: rgba(148, 163, 184, 0.32) !important;
+          background: linear-gradient(145deg, rgba(255,255,255,0.98), rgba(248,250,252,0.96));
+          box-shadow: 0 12px 30px rgba(15, 23, 42, 0.1), 0 2px 5px rgba(15, 23, 42, 0.05);
+          transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .dark .node-container {
+          background: linear-gradient(145deg, rgba(15,23,42,0.98), rgba(30,41,59,0.96));
+          border-color: rgba(100,116,139,0.42) !important;
+          box-shadow: 0 16px 34px rgba(2,6,23,0.34), 0 2px 5px rgba(2,6,23,0.28);
+        }
+        .node-container > div:has(h3) {
+          position: relative;
+          overflow: hidden;
+          background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%) !important;
+          border-bottom: 1px solid rgba(255,255,255,0.08);
+          border-radius: 17px 17px 0 0;
+        }
+        .node-container > div:has(h3) h3 { color: #fff; font-size: 12px; letter-spacing: 0.04em; }
+        .node-container > div:has(h3)::after {
+          content: '';
+          position: absolute;
+          inset: auto 0 0 0;
+          height: 2px;
+          background: var(--node-accent, #818cf8);
+          opacity: 0.9;
+        }
+        .node-container > div:has(h3) + div:not(.react-flow__handle) {
+          border-radius: 0 0 17px 17px;
+          background: linear-gradient(180deg, rgba(255,255,255,0.98), rgba(248,250,252,0.9)) !important;
+        }
+        .dark .node-container > div:has(h3) + div:not(.react-flow__handle) {
+          background: linear-gradient(180deg, rgba(15,23,42,0.98), rgba(15,23,42,0.9)) !important;
+        }
+        .react-flow__node-trigger { --node-accent: #10b981; }
+        .react-flow__node-text { --node-accent: #3b82f6; }
+        .react-flow__node-interactive { --node-accent: #8b5cf6; }
+        .react-flow__node-confirmation { --node-accent: #10b981; }
+        .react-flow__node-media { --node-accent: #f43f5e; }
+        .react-flow__node-catalog { --node-accent: #f59e0b; }
+        .react-flow__node-capture, .react-flow__node-capture_phone { --node-accent: #06b6d4; }
+        .react-flow__node-condition { --node-accent: #f59e0b; }
+        .react-flow__node-delay { --node-accent: #64748b; }
+        .react-flow__node-webhook { --node-accent: #f97316; }
+        .react-flow__node-handoff { --node-accent: #ef4444; }
+        .react-flow__node-llm { --node-accent: #7c3aed; }
+        .react-flow__node-knowledge_retrieval { --node-accent: #14b8a6; }
+        .react-flow__node-email { --node-accent: #ec4899; }
+        .node-container:hover {
+          transform: none;
+          border-color: rgba(99, 102, 241, 0.38) !important;
+          box-shadow: 0 18px 38px rgba(15, 23, 42, 0.16), 0 0 0 1px color-mix(in srgb, var(--node-accent) 32%, transparent);
+        }
+        .react-flow__node.selected .node-container {
+          transform: none;
+        }
+        .react-flow__handle.connectionindicator { cursor: crosshair; }
+        .react-flow__handle.valid {
+          background: #10b981 !important;
+          box-shadow: 0 0 0 5px rgba(16,185,129,0.25);
+        }
+        .react-flow__node.selected .react-flow__handle {
+          box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.18), 0 3px 10px rgba(15,23,42,0.2);
+        }
+
+        /* Shared visual language for every node property editor */
+        .node-properties-panel .rounded-sm {
+          border-radius: 0.75rem !important;
+        }
+        .node-properties-panel {
+          color: rgb(51 65 85);
+        }
+        .dark .node-properties-panel {
+          color: rgb(226 232 240);
+        }
+        .node-properties-panel label {
+          color: rgb(100 116 139);
+          font-size: 0.75rem;
+          font-weight: 500;
+          letter-spacing: 0;
+          text-transform: none;
+        }
+        .dark .node-properties-panel label {
+          color: rgb(148 163 184);
+        }
+        .node-properties-panel label span,
+        .node-properties-panel label strong {
+          font-weight: 500;
+        }
+        .node-properties-panel input:not([type='range']),
+        .node-properties-panel textarea {
+          font-weight: 400 !important;
+          color: rgb(51 65 85);
+          background-color: rgba(248,250,252,0.72);
+        }
+        .dark .node-properties-panel input:not([type='range']),
+        .dark .node-properties-panel textarea {
+          color: rgb(226 232 240);
+          background-color: rgba(15,23,42,0.38);
+        }
+        .node-properties-panel input::placeholder,
+        .node-properties-panel textarea::placeholder {
+          color: rgb(148 163 184);
+          font-weight: 400;
+        }
+        .node-properties-panel input:not([type='range']),
+        .node-properties-panel textarea,
+        .node-properties-panel select {
+          border-radius: 0.75rem !important;
+          transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+        }
+        .node-properties-panel input:not([type='range']):focus,
+        .node-properties-panel textarea:focus,
+        .node-properties-panel select:focus {
+          outline: none;
+          box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
+        }
+        .node-properties-panel button {
+          transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+        }
+        .node-properties-panel button:hover:not(:disabled) { filter: brightness(0.98); }
+        .node-properties-panel button:focus-visible {
+          outline: none;
+          box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22);
+        }
         .react-flow__node.selected .node-container {
           box-shadow: 0 0 0 2px rgba(99,102,241,0.5), 0 8px 32px rgba(0,0,0,0.12) !important;
         }
@@ -582,7 +750,9 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
           stroke: #818cf8;
           stroke-width: 2.5;
           stroke-dasharray: 6 4;
+          stroke-linecap: round;
           animation: flowdash 1s linear infinite;
+          filter: drop-shadow(0 0 4px rgba(129,140,248,0.35));
         }
 
         /* ---- Background pattern ---- */
@@ -597,20 +767,21 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
       <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-accent-500/5 blur-[100px] rounded-full pointer-events-none -ml-20 -mb-20" />
 
       {/* Header - Fixed at Top */}
-      <div className="h-16 bg-white dark:bg-dark-card border-b border-gray-100 dark:border-slate-700/60 flex items-center justify-between px-6 z-50 shadow-sm flex-shrink-0">
-        <div className="flex items-center gap-4">
+      <div className="h-[4.5rem] bg-white/95 dark:bg-dark-card/95 backdrop-blur border-b border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between px-3 sm:px-5 lg:px-6 z-50 flex-shrink-0">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-4">
           {onBack && (
             <button
               onClick={onBack}
-              className="group p-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition-all border border-slate-200 dark:border-slate-700 shadow-sm"
+              aria-label="Volver a Flow Manager"
+              className="group p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors border border-slate-200 dark:border-slate-700"
             >
               <ChevronRight className="w-4 h-4 rotate-180 text-slate-600 dark:text-slate-300 transition-colors" />
             </button>
           )}
 
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-gradient-to-br from-accent-500 to-accent-700 rounded-xl shadow-md">
-              <Bot className="w-5 h-5 text-white" />
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <div className="hidden sm:flex p-2 bg-accent-600 rounded-xl">
+              <Bot className="w-4 h-4 text-white" />
             </div>
             <div className="flex flex-col">
               <div className="flex items-center gap-2 group/edit-name">
@@ -645,9 +816,13 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                       setTempName(flowName);
                       setIsEditingName(true);
                     }}
-                    className="flex items-center gap-2 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-850 px-2 py-0.5 rounded-lg transition-all"
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Cambiar nombre del flujo"
+                    onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setTempName(flowName); setIsEditingName(true); } }}
+                    className="flex items-center gap-2 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 px-1.5 py-1 rounded-lg transition-colors"
                   >
-                    <h1 className="text-sm font-black text-slate-900 dark:text-white tracking-tight truncate max-w-[200px] md:max-w-[300px]" title={flowName}>
+                    <h1 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight truncate max-w-[150px] sm:max-w-[260px] md:max-w-[360px]" title={flowName}>
                       {flowName || 'Sin Nombre'}
                     </h1>
                     <Edit2 className="w-3 h-3 text-slate-400 opacity-0 group-hover/edit-name:opacity-100 transition-opacity" />
@@ -685,8 +860,10 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
 
           {/* Activity Toggle */}
           <button
+            type="button"
+            aria-pressed={isFlowActive}
             onClick={() => setIsFlowActive(!isFlowActive)}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all border ${isFlowActive
+            className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${isFlowActive
               ? 'bg-accent-50 border-accent-100 dark:bg-accent-500/10 dark:border-accent-500/20'
               : 'bg-slate-50 border-slate-100 dark:bg-slate-800/40 dark:border-slate-700'
               }`}
@@ -700,19 +877,21 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
           </button>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
+            type="button"
             onClick={() => setShowSimulator(true)}
-            className="px-4 py-2 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl font-black uppercase tracking-widest text-[9px] hover:bg-slate-50 dark:hover:bg-slate-700 shadow-sm transition-all flex items-center gap-1.5"
+            className="px-4 py-2 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl font-black uppercase tracking-widest text-[9px] hover:bg-slate-50 dark:hover:bg-slate-700 shadow-sm transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
           >
             <Play className="w-3.5 h-3.5 text-accent-500" />
             <span>Simular</span>
           </button>
 
           <button
+            type="button"
             onClick={() => saveFlow()}
             disabled={isSaving}
-            className={`px-6 py-2 rounded-xl font-black uppercase tracking-widest text-[9px] shadow-md transition-all active:scale-95 disabled:opacity-50 flex items-center gap-1.5 ${saveSuccess
+            className={`px-6 py-2 rounded-xl font-black uppercase tracking-widest text-[9px] shadow-md transition-all active:scale-95 disabled:opacity-50 flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${saveSuccess
               ? 'bg-accent-500 text-white animate-pulse'
               : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
               }`}
@@ -742,7 +921,9 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             defaultEdgeOptions={defaultEdgeOptions}
-            connectionLineStyle={{ stroke: '#818cf8', strokeWidth: 2.5, strokeDasharray: '6 4' }}
+            connectionRadius={28}
+            reconnectRadius={24}
+            connectionLineStyle={{ stroke: '#818cf8', strokeWidth: 3, strokeDasharray: '7 5', strokeLinecap: 'round' }}
             onDrop={onDrop}
             onDragOver={onDragOver}
             onNodeClick={onNodeClick}
@@ -878,24 +1059,33 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
         </div>
 
         {/* Right Toolbar */}
-        <div className={`bg-white dark:bg-dark-card border-l border-slate-200 dark:border-slate-700 flex flex-col z-10 shadow-2xl shrink-0 transition-all duration-300 ease-in-out overflow-hidden ${isSidebarOpen ? 'w-96' : 'w-0 border-l-0'}`}>
-          <div className="w-96 flex flex-col h-full">
+        <div className={`bg-white dark:bg-dark-card border-l border-slate-200 dark:border-slate-700 flex flex-col z-10 shadow-2xl shrink-0 transition-all duration-300 ease-in-out overflow-hidden ${isSidebarOpen ? 'w-[min(24rem,100vw)]' : 'w-0 border-l-0'}`}>
+          <div className="w-[min(24rem,100vw)] flex flex-col h-full">
             <div className="p-1.5 flex gap-1 bg-slate-100/80 dark:bg-slate-800/80 mx-5 mt-6 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 shadow-inner">
               <button
+                type="button"
+                aria-pressed={activeTab === 'nodos'}
                 onClick={() => setActiveTab('nodos')}
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'nodos' ? 'bg-white dark:bg-dark-card text-slate-900 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
+                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${activeTab === 'nodos' ? 'bg-white dark:bg-dark-card text-slate-900 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
               >
                 <Layers className={`w-3.5 h-3.5 ${activeTab === 'nodos' ? 'text-accent-500' : ''}`} /> Nodos
               </button>
               <button
+                type="button"
+                aria-pressed={activeTab === 'propiedades'}
                 onClick={() => setActiveTab('propiedades')}
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'propiedades' ? 'bg-white dark:bg-dark-card text-slate-900 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
+                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${activeTab === 'propiedades' ? 'bg-white dark:bg-dark-card text-slate-900 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
               >
                 <Settings className={`w-3.5 h-3.5 ${activeTab === 'propiedades' ? 'text-accent-500' : ''}`} /> Propiedades
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-6 py-8 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto px-5 py-6 custom-scrollbar">
+              <div className="mb-6 border-b border-slate-100 pb-4 dark:border-slate-800">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Editor del flujo</p>
+                <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-white">{activeTab === 'nodos' ? 'Añadir nodos' : selectedNode ? 'Propiedades del nodo' : 'Propiedades generales'}</h3>
+                {activeTab === 'nodos' && <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Arrastra o añade un bloque al canvas.</p>}
+              </div>
               {activeTab === 'nodos' && (
                 <div className="space-y-8 mt-6">
                   <div className="space-y-4">
@@ -918,11 +1108,11 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
               {activeTab === 'propiedades' && !selectedNode && (
                 <div className="space-y-8 text-slate-900 dark:text-white">
                   <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-3">Nombre</label>
-                    <input value={flowName} onChange={(e) => setFlowName(e.target.value)} className="w-full px-5 py-4 bg-slate-50 dark:bg-slate-800 rounded-sm text-sm font-bold outline-none border border-transparent focus:border-accent-500" />
+                    <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-200">Nombre del flujo</label>
+                    <input value={flowName} onChange={(e) => setFlowName(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium outline-none transition focus:border-accent-500 focus:ring-2 focus:ring-accent-500/15 dark:border-slate-700 dark:bg-slate-800/70 dark:text-white" />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-3">Categoría</label>
+                    <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-200">Categoría</label>
                     <Dropdown
                       value={flowCategory}
                       onChange={(v) => setFlowCategory(v)}
@@ -991,59 +1181,16 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
               )}
 
               {activeTab === 'propiedades' && selectedNode && (
-                <div className="space-y-8 text-slate-900 dark:text-white pb-20">
-                  <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800/50 -mx-6 px-6 py-4 border-y border-slate-100 dark:border-slate-800">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-accent-50 dark:bg-accent-900/20 rounded-xl">
-                        {selectedNode.type === 'catalog' && <HiMiniStar className="w-4 h-4 text-accent-600" />}
-                        {selectedNode.type === 'trigger' && <Zap className="w-4 h-4 text-accent-600" />}
-                        {selectedNode.type === 'text' && <HiMiniChatBubbleBottomCenterText className="w-4 h-4 text-accent-600" />}
-                        {selectedNode.type === 'interactive' && <HiMiniSquare3Stack3D className="w-4 h-4 text-accent-600" />}
-                        {selectedNode.type === 'confirmation' && <HiMiniCheckCircle className="w-4 h-4 text-accent-600" />}
-                        {selectedNode.type === 'media' && <HiMiniVideoCamera className="w-4 h-4 text-accent-600" />}
-                        {selectedNode.type === 'capture' && <HiMiniVariable className="w-4 h-4 text-accent-600" />}
-                        {selectedNode.type === 'delay' && <HiMiniClock className="w-4 h-4 text-accent-600" />}
-                        {selectedNode.type === 'webhook' && <HiMiniGlobeAlt className="w-4 h-4 text-accent-600" />}
-                        {selectedNode.type === 'handoff' && <HiMiniUserPlus className="w-4 h-4 text-accent-600" />}
-                        {selectedNode.type === 'condition' && <GitBranch className="w-4 h-4 text-accent-600" />}
-                        {selectedNode.type === 'llm' && <Sparkles className="w-4 h-4 text-accent-600" />}
-                        {selectedNode.type === 'knowledge_retrieval' && <Library className="w-4 h-4 text-accent-600" />}
-                        {selectedNode.type === 'email' && <Mail className="w-4 h-4 text-accent-600" />}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div>
-                          <h4 className="text-xs font-black uppercase tracking-widest">{selectedNode.type}</h4>
-                          <p className="text-[9px] font-bold text-slate-400 uppercase">Configuración del Nodo</p>
-                        </div>
-                        <div className="group/help relative">
-                          <div className="text-slate-300 dark:text-slate-600 hover:text-accent-500 cursor-help transition-colors p-0.5">
-                            <HelpCircle className="w-3.5 h-3.5" />
-                          </div>
-                          <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 w-60 p-3 bg-slate-900 dark:bg-slate-800 text-left rounded-xl shadow-xl opacity-0 invisible group-hover/help:opacity-100 group-hover/help:visible transition-all pointer-events-none z-50">
-                            <h5 className="text-[10px] font-black uppercase text-accent-400 tracking-widest mb-1">{selectedNode.type}</h5>
-                            <p className="text-[9px] font-medium text-slate-300 leading-relaxed">{NODE_HELP_TEXTS[selectedNode.type] || 'Configura el comportamiento de este nodo según tus necesidades.'}</p>
-                            <div className="absolute left-1/2 -translate-x-1/2 top-full border-4 border-transparent border-t-slate-900 dark:border-t-slate-800" />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex gap-2">
-                      <button onClick={() => saveFlow()} className="p-2.5 bg-accent-500 text-white rounded-xl shadow-lg shadow-accent-500/20 hover:scale-105 transition-all"><Save className="w-4 h-4" /></button>
-                      <button onClick={() => {
-                        const idToRemove = selectedNodeId;
-                        setNodes((nds) => nds.filter((n) => n.id !== idToRemove));
-                        setEdges((eds) => eds.filter((e) => e.source !== idToRemove && e.target !== idToRemove));
-                        setSelectedNodeId(null);
-                        pushToHistory();
-                      }} className="p-2.5 bg-rose-50 text-rose-500 rounded-xl hover:bg-rose-100 transition-all"><Trash2 className="w-4 h-4" /></button>
-                    </div>
-                  </div>
+                <div className="node-properties-panel space-y-5 text-slate-900 dark:text-white pb-20">
 
-                  <div className="bg-accent-50 dark:bg-accent-500/5 px-3 py-2 rounded-lg border border-accent-100 dark:border-accent-500/10 mb-3">
+                  {selectedNode.type !== 'trigger' && <button type="button" title={selectedNode.data.isConversionNode ? 'Quitar marca de cliente potencial' : 'Marcar como cliente potencial'} aria-label={selectedNode.data.isConversionNode ? 'Quitar marca de cliente potencial' : 'Marcar como cliente potencial'} aria-pressed={Boolean(selectedNode.data.isConversionNode)} onClick={() => updateNodeData({ isConversionNode: !selectedNode.data.isConversionNode })} className={`absolute right-5 top-[5.55rem] z-10 rounded-lg p-1.5 transition-colors ${selectedNode.data.isConversionNode ? 'text-amber-500 bg-amber-50 dark:bg-amber-500/10' : 'text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-500/10'}`}>
+                    <HiMiniStar className={`h-4 w-4 ${selectedNode.data.isConversionNode ? 'fill-current' : ''}`} />
+                  </button>}
+                  {false && selectedNode.type !== 'trigger' && <div className="bg-accent-50 dark:bg-accent-500/5 px-4 py-3 rounded-xl border border-accent-100 dark:border-accent-500/10">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <HiMiniStar className={`w-3.5 h-3.5 shrink-0 ${selectedNode.data.isConversionNode ? 'text-accent-500 fill-accent-500' : 'text-slate-400'}`} />
-                        <span className="text-[10px] font-black uppercase tracking-widest text-slate-700 dark:text-slate-300">Cliente Potencial</span>
+                        <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">Marcar como cliente potencial</span>
                         <div className="group/help relative shrink-0">
                           <div className="text-slate-300 dark:text-slate-600 hover:text-accent-500 cursor-help transition-colors p-0.5">
                             <HelpCircle className="w-3 h-3" />
@@ -1056,10 +1203,14 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                         </div>
                       </div>
                       <button
+                        type="button"
                         onClick={() => updateNodeData({ isConversionNode: !selectedNode.data.isConversionNode })}
-                        className={`w-8 h-4 rounded-full relative transition-all duration-300 shrink-0 ${selectedNode.data.isConversionNode ? 'bg-accent-500' : 'bg-slate-300 dark:bg-slate-600'}`}
+                        role="switch"
+                        aria-checked={Boolean(selectedNode.data.isConversionNode)}
+                        aria-label="Marcar nodo como cliente potencial"
+                        className={`w-9 h-5 rounded-full relative transition-all duration-300 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-2 ${selectedNode.data.isConversionNode ? 'bg-accent-500' : 'bg-slate-300 dark:bg-slate-600'}`}
                       >
-                        <div className={`absolute top-0.5 w-3 h-3 bg-white rounded-full transition-all duration-300 shadow ${selectedNode.data.isConversionNode ? 'left-[18px]' : 'left-0.5'}`} />
+                        <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all duration-300 shadow ${selectedNode.data.isConversionNode ? 'left-[18px]' : 'left-0.5'}`} />
                       </button>
                     </div>
                     {selectedNode.data.isConversionNode && (
@@ -1067,11 +1218,9 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                         Si el usuario llega a este nodo, será marcado como cliente potencial.
                       </p>
                     )}
-                  </div>
-
-
+                  </div>}
                   {selectedNode.type === 'trigger' && (
-                    <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
+                    <div className="space-y-4 animate-in slide-in-from-right-4 duration-300">
                       <div>
                         <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 block">Modo de Activación</label>
                         <div className="grid grid-cols-1 gap-2">
@@ -1099,7 +1248,8 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                               key={opt.id}
                               type="button"
                               onClick={() => setMatchingStrategy(opt.id)}
-                              className={`p-3 rounded-xl border-2 text-left transition-all ${matchingStrategy === opt.id ? opt.active : 'border-slate-100 dark:border-slate-800 hover:border-slate-200 text-slate-500'}`}
+                              aria-pressed={matchingStrategy === opt.id}
+                              className={`p-3 rounded-xl border-2 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-2 ${matchingStrategy === opt.id ? opt.active : 'border-slate-100 dark:border-slate-800 hover:border-slate-200 text-slate-500'}`}
                             >
                               <p className="text-[10px] font-black uppercase">{opt.label}</p>
                               <p className="text-[10px] font-medium text-slate-400 mt-0.5">{opt.desc}</p>
@@ -1126,7 +1276,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                   )}
 
                   {selectedNode.type === 'text' && (
-                    <div className="space-y-5 animate-in slide-in-from-right-4 duration-300">
+                    <div className="space-y-4 animate-in slide-in-from-right-4 duration-300">
                       <div>
                         <div className="flex items-center justify-between mb-3">
                           <div className="flex items-center gap-2">
@@ -1357,16 +1507,45 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
 
                   {selectedNode.type === 'media' && (
                     <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
+                      <div className="rounded-2xl border border-accent-200/70 bg-accent-50/50 p-4 dark:border-accent-500/20 dark:bg-accent-500/5">
+                        <label className="mb-2 block text-xs font-semibold text-slate-700 dark:text-slate-200">Subir una imagen</label>
+                        <input type="file" accept="image/*" aria-label="Seleccionar imagen multimedia" onChange={async (event) => {
+                          const file = event.target.files?.[0];
+                          if (!file) return;
+                          if (!file.type.startsWith('image/')) {
+                            addNotification({ type: 'error', message: 'Selecciona un archivo de imagen válido.' });
+                            event.target.value = '';
+                            return;
+                          }
+                          try {
+                            const url = await uploadProductMedia(file);
+                            updateNodeData({ mediaUrl: url, mediaType: 'image', mediaFileName: file.name });
+                          } catch {
+                            addNotification({ type: 'error', message: 'No se pudo subir la imagen.' });
+                          }
+                        }} className="block w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-accent-600 file:px-3 file:py-2 file:font-semibold file:text-white hover:file:bg-accent-700" />
+                        <p className="mt-2 text-xs text-slate-500">También puedes pegar un enlace público de imagen o Drive abajo.</p>
+                      </div>
                       <div>
-                        <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4 block">URL del Archivo</label>
+                        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2 block">Enlace de imagen o Drive</label>
                         <input
                           type="text"
                           value={selectedNode.data.mediaUrl || ''}
-                          onChange={(e) => updateNodeData({ mediaUrl: e.target.value })}
-                          placeholder="https://ejemplo.com/imagen.jpg"
+                          onChange={(e) => {
+                            const rawUrl = e.target.value.trim();
+                            const driveId = rawUrl.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/)?.[1];
+                            updateNodeData({ mediaUrl: driveId ? `https://drive.google.com/uc?export=view&id=${driveId}` : e.target.value, mediaType: 'image' });
+                          }}
+                          placeholder="https://... o enlace compartido de Drive"
                           className="w-full px-5 py-4 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-xs font-bold outline-none border-2 border-transparent focus:border-accent-500 transition-all font-mono"
                         />
                       </div>
+                      {selectedNode.data.mediaUrl && (
+                        <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
+                          <img src={selectedNode.data.mediaUrl} alt="Vista previa multimedia" className="aspect-video w-full object-cover" onError={(event) => { event.currentTarget.alt = 'No se pudo cargar la vista previa. Verifica que el enlace sea público.'; event.currentTarget.className = 'hidden'; }} />
+                          <p className="px-3 py-2 text-xs text-slate-500">Vista previa</p>
+                        </div>
+                      )}
                       <div>
                         <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4 block">Pie de Foto (Opcional)</label>
                         <input
@@ -1663,43 +1842,35 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
 
                   {selectedNode.type === 'handoff' && (
                     <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
-                      <div className="bg-accent-50 dark:bg-accent-500/5 p-6 rounded-sm border border-accent-100 dark:border-accent-500/10 text-center mb-6">
-                        <div className="w-16 h-16 bg-white dark:bg-slate-800 rounded-sm shadow-lg flex items-center justify-center mx-auto mb-4 text-accent-600">
-                          <HiMiniUserPlus className="w-8 h-8" />
-                        </div>
-                        <h4 className="text-xs font-black uppercase tracking-tight text-accent-900 dark:text-accent-400 mb-2">Pase a Humano</h4>
-                        <p className="text-[10px] font-medium text-accent-600/70 leading-relaxed uppercase">El bot preguntará al cliente si desea hablar con un asesor. Si acepta, se pausará y se notificará al equipo; si rechaza, el flujo continuará.</p>
-                      </div>
-
                       <div>
                         <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4 block">Pregunta / Mensaje</label>
                         <textarea
                           value={selectedNode.data.message || ''}
                           onChange={(e) => updateNodeData({ message: e.target.value })}
                           placeholder="Ej: ¿Te gustaría hablar con uno de nuestros asesores humanos?"
-                          className="w-full p-5 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-sm outline-none border-2 border-transparent focus:border-accent-500 transition-all min-h-[100px]"
+                          className="w-full p-4 bg-white dark:bg-slate-900/60 rounded-xl text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/10 transition-all min-h-[100px]"
                         />
                       </div>
 
                       <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 block">Botón Aceptar</label>
+                        <div className="rounded-2xl border border-emerald-200/80 dark:border-emerald-500/20 bg-emerald-50/50 dark:bg-emerald-500/5 p-3">
+                          <label className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 mb-2"><CheckCircle2 className="w-3.5 h-3.5" /> Botón aceptar</label>
                           <input
                             type="text"
                             value={selectedNode.data.acceptLabel || ''}
                             onChange={(e) => updateNodeData({ acceptLabel: e.target.value })}
                             placeholder="✅ Sí, asesor"
-                            className="w-full px-4 py-3.5 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-xs font-bold outline-none border-2 border-transparent focus:border-emerald-500 transition-all"
+                            className="w-full px-3 py-3 bg-white dark:bg-slate-900/70 rounded-xl text-xs font-semibold outline-none border border-emerald-200 dark:border-emerald-800/60 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 transition-all"
                           />
                         </div>
-                        <div>
-                          <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 block">Botón Rechazar</label>
+                        <div className="rounded-2xl border border-rose-200/80 dark:border-rose-500/20 bg-rose-50/50 dark:bg-rose-500/5 p-3">
+                          <label className="flex items-center gap-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 mb-2"><AlertCircle className="w-3.5 h-3.5" /> Botón rechazar</label>
                           <input
                             type="text"
                             value={selectedNode.data.declineLabel || ''}
                             onChange={(e) => updateNodeData({ declineLabel: e.target.value })}
                             placeholder="❌ No, gracias"
-                            className="w-full px-4 py-3.5 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-xs font-bold outline-none border-2 border-transparent focus:border-rose-500 transition-all"
+                            className="w-full px-3 py-3 bg-white dark:bg-slate-900/70 rounded-xl text-xs font-semibold outline-none border border-rose-200 dark:border-rose-800/60 focus:border-rose-500 focus:ring-4 focus:ring-rose-500/10 transition-all"
                           />
                         </div>
                       </div>
@@ -1711,7 +1882,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                           value={selectedNode.data.acceptedMessage || ''}
                           onChange={(e) => updateNodeData({ acceptedMessage: e.target.value })}
                           placeholder="Perfecto. En breve un asesor humano te atenderá."
-                          className="w-full px-4 py-3.5 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-xs font-bold outline-none border-2 border-transparent focus:border-accent-500 transition-all"
+                          className="w-full px-4 py-3.5 bg-white dark:bg-slate-900/60 rounded-xl text-xs font-semibold outline-none border border-slate-200 dark:border-slate-700 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/10 transition-all"
                         />
                         <p className="mt-2 text-[9px] font-bold text-slate-400 uppercase tracking-wide">Conecta el handle <span className="text-rose-500">"No, gracias"</span> a otro nodo para definir qué pasa si el cliente no quiere asesor.</p>
                       </div>
@@ -1719,18 +1890,22 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                       <button
                         type="button"
                         onClick={() => updateNodeData({ notifyAgents: !(selectedNode.data.notifyAgents !== false) })}
-                        className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-sm border-2 transition-all ${selectedNode.data.notifyAgents !== false
+                        aria-pressed={selectedNode.data.notifyAgents !== false}
+                        className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl border-2 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 ${selectedNode.data.notifyAgents !== false
                           ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/10'
                           : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50'
                           }`}
                       >
-                        <div className="text-left">
-                          <p className="text-[11px] font-black uppercase tracking-wide text-slate-700 dark:text-slate-200">Notificar al equipo</p>
-                          <p className="text-[9px] font-medium text-slate-400 mt-0.5">Enviar notificación interna cuando un cliente pida asesor</p>
+                        <div className="flex items-center gap-3 text-left">
+                          <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${selectedNode.data.notifyAgents !== false ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-500 dark:bg-slate-700'}`}><UserCheck className="w-4 h-4" /></span>
+                          <div>
+                            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">Notificar al equipo</p>
+                            <p className="text-xs text-slate-400 mt-0.5">Aviso interno cuando un cliente pida asesor</p>
+                          </div>
                         </div>
-                        <div className={`w-10 h-5 rounded-full relative transition-colors shrink-0 ${selectedNode.data.notifyAgents !== false ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'}`}>
-                          <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${selectedNode.data.notifyAgents !== false ? 'left-[22px]' : 'left-0.5'}`} />
-                        </div>
+                        <span role="switch" aria-checked={selectedNode.data.notifyAgents !== false} className={`w-11 h-6 rounded-full relative transition-colors shrink-0 ${selectedNode.data.notifyAgents !== false ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'}`}>
+                          <span className={`absolute top-1 w-4 h-4 rounded-full bg-white shadow transition-all ${selectedNode.data.notifyAgents !== false ? 'left-[25px]' : 'left-1'}`} />
+                        </span>
                       </button>
                     </div>
                   )}
@@ -1766,24 +1941,19 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                         <>
                           <div>
                             <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4 block">Modelo</label>
-                            <select value={selectedNode.data.model || ''}
-                              onChange={(e) => updateNodeData({ model: e.target.value })}
-                              className="w-full px-4 py-4 bg-slate-50 dark:bg-slate-800/50 rounded-sm text-xs font-bold outline-none border-2 border-transparent focus:border-violet-500 transition-all">
-                              <option value="">Seleccionar modelo</option>
-                              {selectedNode.data.provider === 'openai' ? (
-                                <>
-                                  <option value="gpt-4o">GPT-4o</option>
-                                  <option value="gpt-4o-mini">GPT-4o Mini</option>
-                                  <option value="gpt-3.5-turbo">GPT-3.5 Turbo</option>
-                                </>
-                              ) : (
-                                <>
-                                  <option value="claude-3-opus">Claude 3 Opus</option>
-                                  <option value="claude-3-sonnet">Claude 3 Sonnet</option>
-                                  <option value="claude-3-haiku">Claude 3 Haiku</option>
-                                </>
-                              )}
-                            </select>
+                            <Dropdown value={selectedNode.data.model || ''}
+                              onChange={(v) => updateNodeData({ model: v })}
+                              placeholder="Seleccionar modelo"
+                              className="bg-slate-50 dark:bg-slate-800/50 rounded-sm text-xs font-bold border-2 border-transparent focus:border-violet-500 px-4 py-4 h-auto"
+                              options={selectedNode.data.provider === 'openai' ? [
+                                { value: 'gpt-4o', label: 'GPT-4o' },
+                                { value: 'gpt-4o-mini', label: 'GPT-4o Mini' },
+                                { value: 'gpt-3.5-turbo', label: 'GPT-3.5 Turbo' },
+                              ] : [
+                                { value: 'claude-3-opus', label: 'Claude 3 Opus' },
+                                { value: 'claude-3-sonnet', label: 'Claude 3 Sonnet' },
+                                { value: 'claude-3-haiku', label: 'Claude 3 Haiku' },
+                              ]} />
                           </div>
 
                           <div>
@@ -1918,27 +2088,24 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                           </Link>
                         </div>
                         {knowledgeBases.length > 0 ? (
-                          <select
+                          <Dropdown
                             value={selectedNode.data.knowledgeBaseId || ''}
-                            onChange={(e) => {
-                              const kbId = e.target.value;
-                              const kb = knowledgeBases.find(k => k.id === kbId);
+                            onChange={(v) => {
+                              const kb = knowledgeBases.find(k => k.id === v);
                               updateNodeData({
-                                knowledgeBaseId: kbId,
+                                knowledgeBaseId: v,
                                 knowledgeBaseName: kb ? kb.name : '',
                               });
                               setRagTestResult(null);
                               setRagTestError(null);
                             }}
-                            className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl text-xs font-bold outline-none border-2 border-slate-200/80 dark:border-slate-700 focus:border-teal-500 transition-all text-slate-900 dark:text-white"
-                          >
-                            <option value="">Selecciona una base de conocimiento...</option>
-                            {knowledgeBases.map(kb => (
-                              <option key={kb.id} value={kb.id}>
-                                {kb.name} {typeof kb.documentCount === 'number' ? `(${kb.documentCount} docs)` : ''}
-                              </option>
-                            ))}
-                          </select>
+                            placeholder="Selecciona una base de conocimiento..."
+                            className="bg-slate-50 dark:bg-slate-800/70 rounded-xl text-xs font-bold border-2 border-slate-200/80 dark:border-slate-700 focus:border-teal-500 px-4 py-3 h-auto"
+                            options={knowledgeBases.map(kb => ({
+                              value: kb.id,
+                              label: `${kb.name} ${typeof kb.documentCount === 'number' ? `(${kb.documentCount} docs)` : ''}`,
+                            }))}
+                          />
                         ) : (
                           <div className="p-3.5 rounded-xl border border-dashed border-amber-300 dark:border-amber-700/60 bg-amber-50/50 dark:bg-amber-950/10 text-xs text-amber-700 dark:text-amber-300 space-y-2">
                             <p className="font-semibold">{loadingKbs ? 'Cargando bases de conocimiento...' : 'No tienes bases de conocimiento creadas.'}</p>

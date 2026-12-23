@@ -13,7 +13,8 @@ export const MediaNode = ({ data }: any) => {
         {data.mediaUrl ? (
           <div className="space-y-3">
             <div className="aspect-video bg-slate-50 dark:bg-slate-800 rounded-xl flex items-center justify-center border border-slate-200 dark:border-slate-700 overflow-hidden">
-              <Play className="w-8 h-8 text-slate-300 dark:text-slate-600" />
+              <img src={data.mediaUrl} alt={data.caption || 'Vista previa del contenido multimedia'} className="w-full h-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
+              <Play className="absolute w-8 h-8 text-white drop-shadow" />
             </div>
             <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold truncate font-mono">{data.mediaUrl}</div>
             {data.caption && (

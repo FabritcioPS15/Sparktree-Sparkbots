@@ -33,19 +33,35 @@
     --accent-contrast: 0 0 0;
     --radius: 16px;
     --table-cell-padding: 12px 16px;
-    --font-family: 'Outfit', 'Plus Jakarta Sans', 'Inter', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
     --badge-success: 16 185 129;
     --badge-warning: 245 158 11;
     --badge-danger: 244 63 94;
     --badge-info: 14 165 233;
+
+    /* ===== H4.6 — Design tokens de overlays =====
+       Altura del TopHeader (Header.tsx usa h-14 = 3.5rem). */
+    --app-header-height: 3.5rem;
+    /* Aire vertical que un diálogo debe dejar bajo el header y sobre el borde
+       inferior del viewport (incluye safe-area en móviles). */
+    --dialog-vertical-spacing: 2rem;
+    /* Escala de capas (ver AGENTS.md → "Overlays y z-index").
+       sidebar/header 40-70 · dropdowns/menús 80 · modales 90 · toasts 100 */
+    --z-dropdown: 80;
+    --z-modal: 90;
+    --z-toast: 100;
   }
 
-  html, body, #root {
+  html, body, #root, button, input, select, textarea {
     font-family: var(--font-family);
   }
 }
 
 @layer components {
+
+  .crm-title { @apply text-xl font-bold leading-7 text-slate-900 dark:text-white; }
+  .crm-section { @apply text-base font-semibold leading-6 text-slate-900 dark:text-white; }
+  .crm-copy { @apply text-sm leading-5 text-slate-600 dark:text-slate-300; }
+  .crm-cell { padding: var(--table-cell-padding); }
 
   /* Unified Card Component */
   .card-panel {

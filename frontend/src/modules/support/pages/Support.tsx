@@ -18,7 +18,7 @@ export const Support = () => {
       title: 'Base de Conocimiento',
       description: 'Contenido para respuestas automáticas del bot',
       icon: Bot,
-      path: '/knowledge-base',
+      path: '/knowledge-bases',
       color: 'bg-accent-500/10 text-accent-600 dark:text-accent-400',
     },
     {

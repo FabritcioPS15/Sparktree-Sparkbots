@@ -75,6 +75,22 @@ export const getContacts = async () => {
   }
 };
 
+// V6 — directorio paginado en servidor: devuelve { items, total } sin
+// descargar la colección completa. Usado por Clientes en la vista por
+// defecto (sin filtros de canal/agente/estado).
+export const getContactsPage = async (params: {
+  limit: number;
+  offset: number;
+  search?: string;
+  sort?: 'recent' | 'name';
+}) => {
+  const response = await api.get('/conversations/contacts/paged', { params });
+  return {
+    items: Array.isArray(response.data?.items) ? response.data.items : [],
+    total: typeof response.data?.total === 'number' ? response.data.total : 0,
+  };
+};
+
 export const assignAgentToConversation = async (conversationId: string, userId: string) => {
   try {
     const response = await api.post('/assignment/assign', { conversationId, userId });

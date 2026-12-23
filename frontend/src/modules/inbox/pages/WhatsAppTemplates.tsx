@@ -450,6 +450,7 @@ const TemplateFormModal = ({
     <Modal
       open={open}
       onClose={onClose}
+      size="xl"
       title={isEditing ? `Editar Template: ${editingTemplate?.name}` : 'Nuevo Template de WhatsApp'}
       icon={<Cloud className="w-5 h-5 text-emerald-500" />}
       footer={
@@ -559,19 +560,19 @@ const TemplateFormModal = ({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Categoría</label>
-              <select value={form.category} onChange={e => setField('category', e.target.value)} className="w-full mt-1.5 px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white">
-                <option value="MARKETING">Marketing</option>
-                <option value="UTILITY">Utilidad</option>
-                <option value="AUTHENTICATION">Autenticación</option>
-              </select>
+              <Dropdown className="mt-1.5" value={form.category}
+                onChange={(v) => setField('category', v)}
+                options={[
+                  { value: 'MARKETING', label: 'Marketing' },
+                  { value: 'UTILITY', label: 'Utilidad' },
+                  { value: 'AUTHENTICATION', label: 'Autenticación' },
+                ]} />
             </div>
             <div>
               <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Idioma</label>
-              <select value={form.language} disabled={isEditing} onChange={e => setField('language', e.target.value)} className="w-full mt-1.5 px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-sm text-slate-900 dark:text-white disabled:opacity-60">
-                {Object.entries(LANGUAGE_LABELS).map(([code, label]) => (
-                  <option key={code} value={code}>{label}</option>
-                ))}
-              </select>
+              <Dropdown className="mt-1.5" value={form.language} disabled={isEditing}
+                onChange={(v) => setField('language', v)}
+                options={Object.entries(LANGUAGE_LABELS).map(([code, label]) => ({ value: code, label }))} />
             </div>
           </div>
 
@@ -607,11 +608,13 @@ const TemplateFormModal = ({
             <div className="space-y-2">
               {buttons.map((btn, i) => (
                 <div key={i} className="flex items-center gap-2 p-2.5 bg-slate-50 dark:bg-white/5 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <select value={btn.type} onChange={e => updateButton(i, 'type', e.target.value)} className="text-xs px-2 py-1.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg outline-none text-slate-900 dark:text-white">
-                    <option value="QUICK_REPLY">Respuesta rápida</option>
-                    <option value="PHONE_NUMBER">Teléfono</option>
-                    <option value="URL">URL</option>
-                  </select>
+                  <Dropdown className="h-8 text-xs shrink-0" value={btn.type}
+                    onChange={(v) => updateButton(i, 'type', v)}
+                    options={[
+                      { value: 'QUICK_REPLY', label: 'Respuesta rápida' },
+                      { value: 'PHONE_NUMBER', label: 'Teléfono' },
+                      { value: 'URL', label: 'URL' },
+                    ]} />
                   <input value={btn.text} onChange={e => updateButton(i, 'text', e.target.value)} placeholder="Texto del botón" className="flex-1 text-xs px-3 py-1.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg outline-none text-slate-900 dark:text-white placeholder-slate-400/60" />
                   {btn.type === 'PHONE_NUMBER' && <input value={btn.phone_number || ''} onChange={e => updateButton(i, 'phone_number', e.target.value)} placeholder="+51..." className="w-24 text-xs px-2 py-1.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg outline-none text-slate-900 dark:text-white" />}
                   {btn.type === 'URL' && <input value={btn.url || ''} onChange={e => updateButton(i, 'url', e.target.value)} placeholder="https://..." className="w-32 text-xs px-2 py-1.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg outline-none text-slate-900 dark:text-white" />}
@@ -1193,7 +1196,7 @@ export const WhatsAppTemplates = () => {
   if (!loadingConnections && cloudConnections.length === 0) {
     return (
       <PageContainer>
-        <PageHeader title="Templates de WhatsApp" description="Gestiona los templates oficiales de Meta/WhatsApp Cloud API" icon={Cloud} />
+        <PageHeader title="Templates oficiales de WhatsApp" description="Templates aprobados por Meta para la API oficial de WhatsApp — distintos de las plantillas de mensajes internas" icon={Cloud} />
         <PageBody>
           <div className="flex flex-col items-center justify-center py-20 text-center">
             <div className="relative mb-6">
@@ -1232,8 +1235,8 @@ export const WhatsAppTemplates = () => {
   return (
     <PageContainer>
       <PageHeader
-        title="Templates de WhatsApp"
-        description="Templates oficiales de Meta — gestiona y crea templates para campañas masivas"
+        title="Templates oficiales de WhatsApp"
+        description="Templates aprobados por Meta (WhatsApp Cloud API) — para plantillas de texto internas ve a Plantillas de Mensajes"
         icon={Cloud}
         action={
           <div className="flex flex-wrap items-center justify-end gap-2">
@@ -1241,19 +1244,13 @@ export const WhatsAppTemplates = () => {
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
               <MessageSquare className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               {cloudConnections.length > 1 ? (
-                <div className="relative min-w-0">
-                  <select
+                <div className="min-w-0 max-w-[160px]">
+                  <Dropdown
                     value={selectedConnectionId}
-                    onChange={e => setSelectedConnectionId(e.target.value)}
-                    className="w-full max-w-[150px] pr-4 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-transparent outline-none appearance-none truncate cursor-pointer"
-                  >
-                    {cloudConnections.map(c => (
-                      <option key={c.id} value={c.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
-                        {c.display_name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-0 top-1/2 -translate-y-1/2 w-3 h-3 text-emerald-600 dark:text-emerald-400 pointer-events-none" />
+                    onChange={setSelectedConnectionId}
+                    options={cloudConnections.map(c => ({ value: c.id, label: c.display_name }))}
+                    className="h-7 px-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-transparent border-transparent dark:border-transparent shadow-none focus:ring-0 focus:border-transparent"
+                  />
                 </div>
               ) : (
                 <span

@@ -1,3 +1,4 @@
+import { rowIdentity } from './rowIdentity';
 import React, { useState, useEffect } from 'react';
 import { cn } from '../../utils/cn';
 import { ChevronRight, MessageSquare, CheckSquare, Square } from 'lucide-react';
@@ -14,6 +15,8 @@ export interface ResponsiveColumn<T> {
 
 export interface ResponsiveListProps<T> {
   data: T[];
+  view?: 'table' | 'grid';
+  emptyState?: React.ReactNode;
   columns: ResponsiveColumn<T>[];
   loading?: boolean;
   pagination?: {
@@ -39,6 +42,8 @@ export interface ResponsiveListProps<T> {
 
 export function ResponsiveList<T extends Record<string, any>>({
   data,
+  view = 'table',
+  emptyState,
   columns,
   loading = false,
   pagination,
@@ -47,20 +52,15 @@ export function ResponsiveList<T extends Record<string, any>>({
   selectedIds,
   emptyMessage = 'No hay datos disponibles',
   className,
-  getId = (row) => row.id || row._id || String(Math.random()),
+  getId = rowIdentity,
   actions,
 }: ResponsiveListProps<T>) {
-  const [isMobile, setIsMobile] = useState(false);
-  const [viewMode, setViewMode] = useState<'table' | 'card'>('table');
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
   const [expandedCards, setExpandedCards] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     const checkMobile = () => {
       setIsMobile(window.innerWidth < 768);
-      // Auto-switch to card view on mobile
-      if (window.innerWidth < 768) {
-        setViewMode('card');
-      }
     };
 
     checkMobile();
@@ -88,6 +88,7 @@ export function ResponsiveList<T extends Record<string, any>>({
   }
 
   if (data.length === 0) {
+    if (emptyState) return <>{emptyState}</>;
     return (
       <div className="flex flex-col items-center justify-center h-64 text-slate-500 dark:text-slate-400 p-8">
         <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mb-4">
@@ -99,14 +100,15 @@ export function ResponsiveList<T extends Record<string, any>>({
   }
 
   // Mobile Card View
-  if (isMobile || viewMode === 'card') {
+  if (isMobile || view === 'grid') {
     return (
-      <div className={cn('space-y-3', className)}>
+      <div className={cn('grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3', className)}>
         {data.map((row) => {
           const id = getId(row);
           const isSelected = selectedIds?.has(id);
           const isExpanded = expandedCards.has(id);
           const highPriorityCols = getHighPriorityColumns();
+          const rowActions = actions?.(row) ?? [];
 
           return (
             <div
@@ -124,7 +126,7 @@ export function ResponsiveList<T extends Record<string, any>>({
                   {/* Selection Checkbox */}
                   {onRowSelect && (
                     <button
-                      onClick={(e) => { e.stopPropagation(); onRowSelect(row, !isSelected); }}
+                      aria-label="Seleccionar registro" aria-pressed={!!isSelected} onClick={(e) => { e.stopPropagation(); onRowSelect(row, !isSelected); }}
                       className="mt-1 p-1.5 rounded-lg transition-all flex-shrink-0 hover:bg-slate-100 dark:hover:bg-slate-800"
                     >
                       {isSelected ? (
@@ -137,12 +139,12 @@ export function ResponsiveList<T extends Record<string, any>>({
 
                   {/* Main Content */}
                   <div className="flex-1 min-w-0 space-y-3">
-                    {highPriorityCols.slice(0, 2).map((col, index) => (
+                    {highPriorityCols.slice(0, view === "grid" && !isMobile ? 4 : 2).map((col, index) => (
                       <div key={String(col.key)} className={index === 0 ? "" : "pt-2 border-t border-slate-100 dark:border-slate-700/30"}>
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                        <p className={cn(LIST_HEADER, 'mb-1')}>
                           {col.header}
                         </p>
-                        <div className={cn("text-sm text-slate-900 dark:text-white font-medium", col.className)}>
+                        <div className={cn(LIST_CELL, "font-medium break-words", col.className)}>
                           {col.render ? col.render(row[col.key as keyof T], row) : String(row[col.key as keyof T] ?? '')}
                         </div>
                       </div>
@@ -151,7 +153,8 @@ export function ResponsiveList<T extends Record<string, any>>({
 
                   {/* Actions */}
                   <div className="flex flex-col items-center gap-1 flex-shrink-0 ml-2">
-                    <button
+                    {rowActions.map((action, i) => action.element && <React.Fragment key={i}>{action.element}</React.Fragment>)}
+                    <button type="button" aria-label={isExpanded ? 'Ocultar detalles' : 'Mostrar detalles'} aria-expanded={isExpanded}
                       onClick={(e) => { e.stopPropagation(); toggleCardExpand(id); }}
                       className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                     >
@@ -165,21 +168,21 @@ export function ResponsiveList<T extends Record<string, any>>({
               {isExpanded && (
                 <div className="px-4 pb-4 pt-0 border-t border-slate-100 dark:border-slate-700/30">
                   <div className="pt-3 space-y-3">
-                    {columns.filter(col => !highPriorityCols.slice(0, 2).includes(col)).map((col) => (
+                    {columns.filter(col => !highPriorityCols.slice(0, view === "grid" && !isMobile ? 4 : 2).includes(col)).map((col) => (
                       <div key={String(col.key)} className="flex items-start justify-between">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider min-w-[100px]">
+                        <p className={cn(LIST_HEADER, 'min-w-[100px]')}>
                           {col.header}
                         </p>
-                        <div className={cn("text-sm text-slate-700 dark:text-slate-300 text-right flex-1 ml-4", col.className)}>
+                        <div className={cn(LIST_CELL, "text-right flex-1 min-w-0 break-words ml-4", col.className)}>
                           {col.render ? col.render(row[col.key as keyof T], row) : String(row[col.key as keyof T] ?? '')}
                         </div>
                       </div>
                     ))}
 
                     {/* Quick Actions */}
-                    {actions && actions(row).length > 0 && (
+                    {rowActions.some(action => !action.element) && (
                       <div className="flex flex-wrap gap-2 pt-2 mt-4 border-t border-slate-100 dark:border-slate-700/30">
-                        {actions(row).map((action, idx) => (
+                        {rowActions.filter(action => !action.element).map((action, idx) => (
                           action.element ? (
                             <React.Fragment key={idx}>{action.element}</React.Fragment>
                           ) : (
@@ -209,20 +212,20 @@ export function ResponsiveList<T extends Record<string, any>>({
 
         {/* Mobile Pagination */}
         {pagination && pagination.totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 bg-white dark:bg-dark-card rounded-xl border border-slate-200 dark:border-slate-700/50">
+          <div className="col-span-full flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-white dark:bg-dark-card rounded-xl border border-slate-200 dark:border-slate-700/50">
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Página {pagination.currentPage} de {pagination.totalPages}
             </p>
             <div className="flex gap-2">
               <button
-                onClick={() => pagination.onPageChange(pagination.currentPage - 1)}
+                aria-label="Página anterior" onClick={() => pagination.onPageChange(pagination.currentPage - 1)}
                 disabled={pagination.currentPage === 1}
                 className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 <ChevronRight className="w-4 h-4 rotate-180" />
               </button>
               <button
-                onClick={() => pagination.onPageChange(pagination.currentPage + 1)}
+                aria-label="Página siguiente" onClick={() => pagination.onPageChange(pagination.currentPage + 1)}
                 disabled={pagination.currentPage === pagination.totalPages}
                 className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
@@ -246,7 +249,7 @@ export function ResponsiveList<T extends Record<string, any>>({
                 <th className="w-10 px-4 py-3">
                   <input
                     type="checkbox"
-                    checked={selectedIds?.size === data.length}
+                    aria-label="Seleccionar esta página" checked={data.every(row => selectedIds?.has(getId(row)))}
                     onChange={(e) => {
                       const allSelected = e.target.checked;
                       data.forEach(row => onRowSelect?.(row, allSelected));
@@ -259,7 +262,7 @@ export function ResponsiveList<T extends Record<string, any>>({
                 <th
                   key={String(column.key)}
                   className={cn(
-                    'text-left px-4 py-3',
+                    'text-left crm-cell',
                     LIST_HEADER,
                     column.className
                   )}
@@ -287,9 +290,9 @@ export function ResponsiveList<T extends Record<string, any>>({
                   )}
                 >
                   {onRowSelect && (
-                    <td className="px-4 py-3">
+                    <td className="crm-cell">
                       <button
-                        onClick={(e) => { e.stopPropagation(); onRowSelect(row, !isSelected); }}
+                        aria-label="Seleccionar registro" aria-pressed={!!isSelected} onClick={(e) => { e.stopPropagation(); onRowSelect(row, !isSelected); }}
                         className="p-1 rounded-lg transition-all"
                       >
                         {isSelected ? (
@@ -303,13 +306,13 @@ export function ResponsiveList<T extends Record<string, any>>({
                   {columns.map((column) => (
                     <td
                       key={String(column.key)}
-                      className={cn('px-4 py-3', LIST_CELL, column.className)}
+                      className={cn('crm-cell', LIST_CELL, column.className)}
                     >
                       {column.render ? column.render(row[column.key as keyof T], row) : String(row[column.key as keyof T] ?? '')}
                     </td>
                   ))}
                   {actions && (
-                    <td className="px-4 py-3">
+                    <td className="crm-cell">
                       <div className="flex items-center gap-1 justify-end">
                         {actions(row).map((action, idx) => (
                           action.element ? (
@@ -347,14 +350,14 @@ export function ResponsiveList<T extends Record<string, any>>({
           </p>
           <div className="flex gap-2">
             <button
-              onClick={() => pagination.onPageChange(pagination.currentPage - 1)}
+              aria-label="Página anterior" onClick={() => pagination.onPageChange(pagination.currentPage - 1)}
               disabled={pagination.currentPage === 1}
               className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               <ChevronRight className="w-4 h-4 rotate-180" />
             </button>
             <button
-              onClick={() => pagination.onPageChange(pagination.currentPage + 1)}
+              aria-label="Página siguiente" onClick={() => pagination.onPageChange(pagination.currentPage + 1)}
               disabled={pagination.currentPage === pagination.totalPages}
               className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >

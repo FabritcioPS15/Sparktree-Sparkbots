@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MessageCircle, ExternalLink, Loader2, Phone, Building2, Kanban, Check } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
+import { Dropdown } from '../../../components/ui/Dropdown';
 import { getConversationMessages } from '../../../services/api';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
@@ -18,7 +19,8 @@ const PIPELINE_STAGES = [
   { value: 'prospecting', label: 'Prospectación' },
   { value: 'qualification', label: 'Calificación' },
   { value: 'negotiation', label: 'Negociación' },
-  { value: 'closed', label: 'Cerrado' },
+  { value: 'closed_won', label: 'Ganada' },
+  { value: 'closed_lost', label: 'Perdida' },
 ];
 
 const CHANNEL_LABELS: Record<string, string> = {
@@ -194,15 +196,12 @@ export const ClientConversationModal = ({ open, onClose, client, conversations, 
                     placeholder="Valor"
                     className="px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:border-accent-500"
                   />
-                  <select
+                  <Dropdown
+                    className="h-8 px-2 text-xs rounded-lg shrink-0"
                     value={dealForm.stage}
-                    onChange={(e) => setDealForm({ ...dealForm, stage: e.target.value })}
-                    className="px-2 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:border-accent-500"
-                  >
-                    {PIPELINE_STAGES.map((s) => (
-                      <option key={s.value} value={s.value}>{s.label}</option>
-                    ))}
-                  </select>
+                    onChange={(v) => setDealForm({ ...dealForm, stage: v })}
+                    options={PIPELINE_STAGES.map((s) => ({ value: s.value, label: s.label }))}
+                  />
                   <input
                     type="number"
                     min={0}

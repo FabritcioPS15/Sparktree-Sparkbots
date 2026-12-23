@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Edit, Trash2, MessageSquare, FileText, BarChart3, Copy, ListFilter, Megaphone, Bell, Smile, Repeat, Clock, Tag } from 'lucide-react';
+import { Plus, Edit, Trash2, MessageSquare, FileText, Copy } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
@@ -11,9 +11,11 @@ import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
 import { DataTable } from '../../../components/ui/DataTable';
 import { Modal } from '../../../components/ui/Modal';
+import { Dropdown } from '../../../components/ui/Dropdown';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { SearchBar } from '../../../components/ui/SearchBar';
-import { Dropdown } from '../../../components/ui/Dropdown';
+import { ErrorState } from '../../../components/ui/ErrorState';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import {
@@ -213,7 +215,7 @@ export const MessageTemplates = () => {
     <PageContainer>
       <PageHeader
         title="Plantillas de Mensajes"
-        description="Crea y reutiliza mensajes para campañas, recordatorios de revisión vehicular, cobranzas y más"
+        description="Plantillas de texto internas para mensajes manuales, campañas y recordatorios — no requieren aprobación de Meta (para templates oficiales de WhatsApp ve a Templates WhatsApp)"
         icon={MessageSquare}
         action={
           <div className="flex items-center gap-3">
@@ -228,28 +230,24 @@ export const MessageTemplates = () => {
       />
       <PageBody>
         <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
-          <div className="flex flex-col sm:flex-row gap-3 mb-4">
-            <SearchBar value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); }} placeholder="Buscar plantillas..." />
-            <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-col gap-3 mb-4 lg:flex-row lg:items-center">
+            <SearchBar value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); }} placeholder="Buscar plantillas..." className="flex-1" />
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <Dropdown
                 value={filterCategory}
                 onChange={(v) => { setFilterCategory(v); }}
                 options={[
-                  { value: 'all', label: 'Todas las Categorías', icon: ListFilter },
-                  { value: 'transactional', label: 'Transaccional', icon: MessageSquare },
-                  { value: 'marketing', label: 'Marketing', icon: Megaphone },
-                  { value: 'notification', label: 'Notificación', icon: Bell },
-                  { value: 'greeting', label: 'Saludo', icon: Smile },
-                  { value: 'followup', label: 'Seguimiento', icon: Repeat },
-                  { value: 'reminder', label: 'Recordatorio', icon: Clock },
-                  { value: 'other', label: 'Otro', icon: Tag },
+                  { value: 'all', label: 'Todas las categorías' },
+                  ...CATEGORY_OPTIONS,
                 ]}
               />
               <ViewToggle value={viewMode} onChange={setViewMode} />
             </div>
           </div>
 
-          {viewMode === 'grid' ? (
+          {templatesQuery.isError ? (
+            <ErrorState message="No se pudieron cargar las plantillas" onRetry={() => templatesQuery.refetch()} />
+          ) : viewMode === 'grid' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {filtered.map((t) => (
                 <div key={t.id} className="group bg-white dark:bg-slate-800/60 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/60 hover:border-accent-500/40 hover:shadow-lg hover:shadow-accent-500/5 transition-all">
@@ -277,16 +275,16 @@ export const MessageTemplates = () => {
                 </div>
               ))}
               {filtered.length === 0 && !loading && (
-                <div className="col-span-full flex flex-col items-center justify-center py-16 text-center">
-                  <div className="p-4 bg-accent-500/10 rounded-2xl mb-4">
-                    <MessageSquare className="w-10 h-10 text-accent-500" />
-                  </div>
-                  <h3 className="text-base font-black text-slate-900 dark:text-white mb-1">No hay plantillas</h3>
-                  <p className="text-xs text-slate-400 max-w-sm mb-5">Crea tu primera plantilla para reutilizar mensajes en campañas y recordatorios.</p>
+                <div className="col-span-full">
+                  <EmptyState
+                    icon={MessageSquare}
+                    title={searchTerm || filterCategory !== 'all' ? 'No hay coincidencias' : 'No hay plantillas'}
+                    description={searchTerm || filterCategory !== 'all' ? 'Prueba con otros filtros o limpia la búsqueda.' : 'Crea tu primera plantilla para reutilizar mensajes.'}
+                  />
                   <Can permission="templates.manage">
-                    <button onClick={openCreate} className="flex items-center gap-2 px-5 h-10 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-sm font-black rounded-xl hover:opacity-90 transition-all">
+                    {!searchTerm && filterCategory === 'all' && <button type="button" onClick={openCreate} className="mx-auto flex items-center gap-2 px-5 h-10 bg-accent-500 text-black text-sm font-semibold rounded-xl hover:bg-accent-600 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-2">
                       <Plus className="w-4 h-4" /> Crear plantilla
-                    </button>
+                    </button>}
                   </Can>
                 </div>
               )}
@@ -345,15 +343,12 @@ export const MessageTemplates = () => {
           </div>
           <div>
             <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Categoría</label>
-            <select
+            <Dropdown
+              className="mt-1.5"
               value={formData.category}
-              onChange={(e) => setFormData((prev) => ({ ...prev, category: e.target.value }))}
-              className="w-full mt-1.5 px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm font-bold text-slate-900 dark:text-white"
-            >
-              {CATEGORY_OPTIONS.map((c) => (
-                <option key={c.value} value={c.value}>{c.label}</option>
-              ))}
-            </select>
+              onChange={(v) => setFormData((prev) => ({ ...prev, category: v }))}
+              options={CATEGORY_OPTIONS.map((c) => ({ value: c.value, label: c.label }))}
+            />
           </div>
           <div>
             <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Contenido del mensaje</label>

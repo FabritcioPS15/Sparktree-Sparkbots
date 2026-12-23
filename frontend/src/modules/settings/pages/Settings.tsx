@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   Settings as SettingsIcon, Save, CheckCircle, User, Building2, MessageSquare, Mail,
   CreditCard, Users, ShieldCheck, Shield, Brain, BookOpen, PlugZap, ArrowRight,
-  ExternalLink, Plus, Trash2, Clock, LogOut, ShieldAlert, Lock, History,
+  ExternalLink, Plus, Trash2, Clock, LogOut, ShieldAlert, Lock, History, PanelLeft,
 } from 'lucide-react';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } from 'react-icons/fa';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -20,6 +20,7 @@ import {
 import { queryKeys } from '../../../services/queryKeys';
 import { WorkspaceBranding } from '../components/WorkspaceBranding';
 import { TeamManagement } from '../components/TeamManagement';
+import { NavigationPreferences } from '../components/NavigationPreferences';
 import { Loader } from '../../../components/ui/Loader';
 import type { PlatformType } from '../../../contexts/ConnectionsContext';
 
@@ -28,7 +29,7 @@ const RolesPermissions = lazy(() => import('../../system/pages/RolesPermissions'
 const AuditLogs = lazy(() => import('../../system/pages/AuditLogs').then((m) => ({ default: m.AuditLogs })));
 
 type SectionId =
-  | 'profile' | 'workspace' | 'chat' | 'email' | 'billing' | 'users' | 'business-hours'
+  | 'profile' | 'workspace-nav' | 'workspace' | 'chat' | 'email' | 'billing' | 'users' | 'business-hours'
   | 'security-profile' | 'security-workspace' | 'ai' | 'knowledge' | 'integrations'
   | 'organizations' | 'roles-permissions' | 'audit-logs';
 
@@ -42,7 +43,10 @@ interface NavItem {
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Perfil',
-    items: [{ id: 'profile', label: 'Configuración del perfil', icon: User }],
+    items: [
+      { id: 'profile', label: 'Configuración del perfil', icon: User },
+      { id: 'workspace-nav', label: 'Personalización del espacio', icon: PanelLeft },
+    ],
   },
   {
     label: 'Espacio de trabajo',
@@ -117,7 +121,7 @@ const SectionCard = ({ title, description, action, children }: {
 
 const Field = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="space-y-2">
-    <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">{label}</label>
+    <label className={`${LIST_HEADER} ml-1 block`}>{label}</label>
     {children}
   </div>
 );
@@ -584,7 +588,7 @@ const AISection = () => {
       </SectionCard>
 
       <SectionCard title="Asistentes y automatizaciones" description="Los bots del constructor usan el proveedor configurado.">
-        <Link to="/flows" className={linkButtonClass}>Abrir constructor de bots <ArrowRight className="w-3.5 h-3.5" /></Link>
+        <Link to="/flow-manager" className={linkButtonClass}>Abrir constructor de bots <ArrowRight className="w-3.5 h-3.5" /></Link>
       </SectionCard>
     </div>
   );
@@ -644,7 +648,7 @@ const KnowledgeSection = () => {
       <SectionCard
         title="Base de Conocimiento"
         description="Artículos y contenido para respuestas de atención y soporte."
-        action={<Link to="/knowledge-base" className={linkButtonClass}>Gestionar artículos <ArrowRight className="w-3.5 h-3.5" /></Link>}
+        action={<Link to="/knowledge-bases" className={linkButtonClass}>Gestionar artículos <ArrowRight className="w-3.5 h-3.5" /></Link>}
       >
         <p className={LIST_SECONDARY}>Organiza la información que utilizan los agentes para responder a tus clientes.</p>
       </SectionCard>
@@ -743,6 +747,7 @@ export const Settings = () => {
 
   const renderSection = () => {
     switch (active) {
+      case 'workspace-nav': return <NavigationPreferences />;
       case 'workspace': return <WorkspaceBranding organizationId={organizationId} />;
       case 'chat': return <ChatSection />;
       case 'email': return <EmailSection user={user} />;
@@ -776,8 +781,9 @@ export const Settings = () => {
                     <button
                       key={item.id}
                       type="button"
+                      aria-pressed={isActive}
                       onClick={() => setActive(item.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[12px] font-bold transition-all ${
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[12px] font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-500 ${
                         isActive
                           ? 'bg-accent-500/10 text-accent-600 dark:text-accent-400'
                           : 'text-slate-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-white/5'
@@ -801,8 +807,9 @@ export const Settings = () => {
                   <button
                     key={item.id}
                     type="button"
+                    aria-pressed={isActive}
                     onClick={() => setActive(item.id)}
-                    className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold transition-colors border ${
+                    className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
                       isActive
                         ? 'bg-accent-500/10 text-accent-600 dark:text-accent-400 border-accent-500/30'
                         : 'bg-white dark:bg-dark-card/60 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10'

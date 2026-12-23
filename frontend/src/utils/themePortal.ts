@@ -5,7 +5,7 @@
  * afecta su posicionamiento.
  */
 export const getPortalContainer = (anchor?: HTMLElement | null): HTMLElement => {
-  const scope = anchor?.closest?.('[data-theme-scope]');
+  const scope = anchor?.closest?.('[role="dialog"][aria-modal="true"], [data-theme-scope]');
   if (scope instanceof HTMLElement) return scope;
   return document.querySelector<HTMLElement>('[data-theme-scope="content"]') || document.body;
 };

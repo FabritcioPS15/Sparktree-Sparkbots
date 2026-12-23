@@ -1,12 +1,12 @@
 import { Handle, Position, useNodesData } from '@xyflow/react';
-import { CheckCircle2 } from 'lucide-react';
+import { Check, CheckCircle2, X } from 'lucide-react';
 
 export const ConfirmationNode = ({ id, data: initialData }: any) => {
   const nodeData = useNodesData(id);
   const data = nodeData?.data || initialData;
   const question = data.bodyText || data.question || '¿Confirmas esta acción?';
-  const yesLabel = data.yesLabel || '✅ Sí';
-  const noLabel = data.noLabel || '❌ No';
+  const yesLabel = data.yesLabel || 'Sí';
+  const noLabel = data.noLabel || 'No';
 
   return (
     <div className="bg-white dark:bg-gray-950 rounded-2xl shadow-lg border border-accent-200 dark:border-accent-900/50 w-[320px] overflow-hidden transition-all hover:shadow-accent-500/10 group node-container">
@@ -23,8 +23,9 @@ export const ConfirmationNode = ({ id, data: initialData }: any) => {
         )}
         <div className="grid grid-cols-2 gap-2 pt-1">
           <div className="relative">
-            <div className="px-3 py-2.5 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-800/50 rounded-xl text-xs font-black text-emerald-600 dark:text-emerald-400 text-center uppercase tracking-widest">
-              {yesLabel}
+            <div className="flex items-center justify-center gap-1.5 px-3 py-2.5 bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-500/15 dark:to-slate-900 border border-emerald-200 dark:border-emerald-700/60 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white"><Check className="h-3 w-3" /></span>
+              <span className="truncate">{yesLabel}</span>
             </div>
             <Handle
               type="source"
@@ -34,8 +35,9 @@ export const ConfirmationNode = ({ id, data: initialData }: any) => {
             />
           </div>
           <div className="relative">
-            <div className="px-3 py-2.5 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-800/50 rounded-xl text-xs font-black text-rose-600 dark:text-rose-400 text-center uppercase tracking-widest">
-              {noLabel}
+            <div className="flex items-center justify-center gap-1.5 px-3 py-2.5 bg-gradient-to-br from-rose-50 to-white dark:from-rose-500/15 dark:to-slate-900 border border-rose-200 dark:border-rose-700/60 rounded-xl text-xs font-bold text-rose-700 dark:text-rose-300 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-white"><X className="h-3 w-3" /></span>
+              <span className="truncate">{noLabel}</span>
             </div>
             <Handle
               type="source"

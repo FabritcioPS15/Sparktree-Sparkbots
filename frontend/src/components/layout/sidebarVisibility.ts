@@ -35,3 +35,20 @@ export const filterSidebarGroups = <T extends SidebarMenuGroup>(
       ),
     }))
     .filter((group) => group.items.length > 0);
+
+/**
+ * H4.5 — Preferencias personales de navegación (solo UX).
+ * Oculta ítems de nivel superior ya autorizados; NUNCA habilita acceso.
+ * Los subItems heredan la visibilidad de su ítem padre. Grupos que quedan
+ * vacíos se eliminan para mantener el menú coherente.
+ */
+export const applyHiddenModules = <T extends SidebarMenuGroup>(
+  groups: T[],
+  hidden: ReadonlySet<string>
+): T[] =>
+  groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !hidden.has(item.path)),
+    }))
+    .filter((group) => group.items.length > 0);

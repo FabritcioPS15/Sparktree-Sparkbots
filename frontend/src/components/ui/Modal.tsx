@@ -15,22 +15,28 @@ interface ModalProps {
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
   className?: string;
   decorated?: boolean;
+  /** true durante operaciones críticas: bloquea Escape, backdrop y botón cerrar. */
+  loading?: boolean;
 }
 
 const sizeClasses = {
-  sm: 'max-w-sm',
-  md: 'max-w-md',
-  lg: 'max-w-lg',
-  xl: 'max-w-xl',
-  full: 'max-w-4xl lg:max-w-5xl',
+  // En arbitrary values de Tailwind los espacios de calc() se escriben "_";
+  // sin ellos el navegador descarta la declaración entera (bug silencioso).
+  sm: 'max-w-[min(24rem,calc(100vw_-_1rem))] sm:max-w-[min(24rem,calc(100vw_-_2rem))]',
+  md: 'max-w-[min(28rem,calc(100vw_-_1rem))] sm:max-w-[min(28rem,calc(100vw_-_2rem))]',
+  lg: 'max-w-[min(32rem,calc(100vw_-_1rem))] sm:max-w-[min(32rem,calc(100vw_-_2rem))]',
+  xl: 'max-w-[min(36rem,calc(100vw_-_1rem))] sm:max-w-[min(36rem,calc(100vw_-_2rem))]',
+  full: 'max-w-[min(56rem,calc(100vw_-_1rem))] lg:max-w-[min(64rem,calc(100vw_-_2rem))]',
 };
 
-export const Modal = ({ open, onClose, title, subtitle, icon, headerAction, children, footer, size = 'md', className, decorated = true }: ModalProps) => {
+export const Modal = ({ open, onClose, title, subtitle, icon, headerAction, children, footer, size = 'md', className, decorated = false, loading = false }: ModalProps) => {
   const titleId = useId();
   const subtitleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
+  const loadingRef = useRef(loading);
   onCloseRef.current = onClose;
+  loadingRef.current = loading;
 
   useEffect(() => {
     if (!open) return;
@@ -47,9 +53,11 @@ export const Modal = ({ open, onClose, title, subtitle, icon, headerAction, chil
     });
 
     const handler = (event: KeyboardEvent) => {
+      const stack = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (event.defaultPrevented || event.isComposing || stack[stack.length - 1] !== dialogRef.current) return;
       if (event.key === 'Escape') {
         event.preventDefault();
-        onCloseRef.current();
+        if (!loadingRef.current) onCloseRef.current();
         return;
       }
       if (event.key !== 'Tab') return;
@@ -88,8 +96,8 @@ export const Modal = ({ open, onClose, title, subtitle, icon, headerAction, chil
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200">
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+    <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center px-2 sm:px-4 pt-[calc(var(--app-header-height)_+_1rem)] pb-2 sm:pb-4 animate-in fade-in duration-200">
+      <div className="absolute inset-0 bg-slate-950/45" onClick={loading ? undefined : onClose} />
       <div
         ref={dialogRef}
         role="dialog"
@@ -98,79 +106,42 @@ export const Modal = ({ open, onClose, title, subtitle, icon, headerAction, chil
         aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
         className={cn(
-        'relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full flex flex-col max-h-[92dvh] sm:max-h-[90dvh] overflow-hidden focus:outline-none',
+        'relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full flex flex-col overflow-hidden focus:outline-none',
+        // H4.6 — la altura nunca supera el espacio disponible bajo el TopHeader:
+        // 100dvh - header - margen superior/inferior (safe-area incluida).
+        // OJO: en arbitrary values de Tailwind los espacios se escriben como "_";
+        // sin ellos calc() es inválido y el max-height se descarta entero.
+        'max-h-[calc(100dvh_-_var(--app-header-height)_-_var(--dialog-vertical-spacing))]',
         sizeClasses[size],
         className,
       )}>
-        {/* === DECORATIVE BACKGROUND === */}
-        {decorated && (
-          <>
-            {/* Big blur orbs */}
-            <div className="absolute -top-32 -right-32 w-72 h-72 bg-accent-500/10 blur-[150px] rounded-full pointer-events-none" />
-            <div className="absolute -bottom-32 -left-32 w-64 h-64 bg-accent-500/5 blur-[120px] rounded-full pointer-events-none" />
-            <div className="absolute top-1/4 -left-20 w-40 h-40 bg-blue-500/5 blur-[100px] rounded-full pointer-events-none" />
-
-            {/* Subtle grid pattern overlay */}
-            <div className="absolute inset-0 opacity-[0.015] pointer-events-none" style={{ backgroundImage: `radial-gradient(circle, currentColor 1px, transparent 1px)`, backgroundSize: '24px 24px' }} />
-
-            {/* Top light flare */}
-            <div className="absolute top-0 left-1/4 w-1/2 h-px bg-gradient-to-r from-transparent via-accent-500/40 to-transparent pointer-events-none" />
-          </>
-        )}
-
-        {/* === TOP ACCENT STRIP === */}
-        <div className="relative z-10 shrink-0">
-          <div className="h-2 w-full bg-gradient-to-r from-accent-500 via-accent-400 to-accent-500 shadow-[0_0_20px_rgba(250,204,21,0.15)]" />
-          <div className="h-px w-full bg-gradient-to-r from-transparent via-accent-500/20 to-transparent" />
-        </div>
-
-        {/* === HEADER === */}
+        {decorated && <div className="h-1 shrink-0 bg-accent-500" />}
         {title && (
-          <div className="relative z-10">
-            {/* Subtle header background */}
-            <div className="absolute inset-0 bg-gradient-to-b from-accent-500/[0.02] to-transparent pointer-events-none" />
-            <div className="absolute top-0 right-0 w-32 h-32 bg-accent-500/5 blur-[60px] rounded-full pointer-events-none" />
-
-            <div className="relative flex items-start justify-between gap-3 sm:gap-4 px-4 sm:px-6 pt-4 sm:pt-5 pb-0">
-              <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
-                {icon && (
-                  <div className="shrink-0 mt-0.5 relative">
-                    {/* Icon glow */}
-                    <div className="absolute inset-0 bg-accent-500/20 blur-xl rounded-full" />
-                    {icon}
-                  </div>
-                )}
+          <div className="shrink-0 border-b border-slate-200 dark:border-white/10">
+            <div className="flex items-center justify-between gap-3 px-4 py-4 sm:px-5">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                {icon && <div className="shrink-0">{icon}</div>}
                 <div className="min-w-0">
-                  <h3 id={titleId} className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-snug break-words">{title}</h3>
+                  <h3 id={titleId} className="crm-section break-words">{title}</h3>
                   {subtitle && <p id={subtitleId} className="text-xs sm:text-sm text-slate-500 mt-0.5">{subtitle}</p>}
                 </div>
               </div>
               {headerAction}
-              <button type="button" onClick={onClose} aria-label="Cerrar diálogo" className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+              <button type="button" onClick={onClose} disabled={loading} aria-label="Cerrar diálogo" className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-40 disabled:pointer-events-none">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Decorative corner accent */}
-            <div className="absolute top-0 right-0 w-16 h-16 overflow-hidden pointer-events-none">
-              <div className="absolute top-0 right-0 w-8 h-8 bg-gradient-to-bl from-accent-500/10 to-transparent rounded-bl-full" />
-            </div>
           </div>
         )}
-
-        {/* === SEPARATOR === */}
-        {title && <div className="relative z-10 mx-4 sm:mx-6 mt-3 sm:mt-4 mb-0 h-px bg-gradient-to-r from-accent-500/10 via-slate-200 dark:via-slate-700 to-accent-500/10" />}
-
-        {/* === BODY === */}
-        <div className="relative z-10 p-4 sm:p-6 overflow-y-auto custom-scrollbar flex-1 pt-4 sm:pt-5">
+        <div data-dialog-body className="relative z-10 p-4 sm:p-5 overflow-y-auto overflow-x-hidden custom-scrollbar flex-1 min-w-0 pt-4 sm:pt-5">
           {children}
         </div>
 
         {/* === FOOTER === */}
         {footer && (
           <div className="relative z-10 shrink-0">
-            {title && <div className="mx-4 sm:mx-6 h-px bg-gradient-to-r from-accent-500/10 via-slate-200 dark:via-slate-700 to-accent-500/10" />}
-            <div className="px-4 sm:px-6 pt-3 sm:pt-4 pb-3 sm:pb-4">
+            <div className="border-t border-slate-200 px-4 py-3 dark:border-white/10 sm:px-5">
               {footer}
             </div>
           </div>

@@ -14,6 +14,7 @@ import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { ErrorState } from '../../../components/ui/ErrorState';
 import { Modal } from '../../../components/ui/Modal';
+import { Dropdown } from '../../../components/ui/Dropdown';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Badge } from '../../../components/ui/Badge';
 import { LIST_SECONDARY, LIST_HEADER, LIST_PRIMARY, LIST_CELL } from '../../../components/ui/listStyles';
@@ -393,27 +394,21 @@ export const Sla = () => {
                 </div>
                 <div>
                   <label className={LIST_HEADER}>Canal</label>
-                  <select className="mt-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-                    value={filters.channel || ''} onChange={e => setFilters(f => ({ ...f, channel: e.target.value || undefined }))}>
-                    <option value="">Todos</option>
-                    {CHANNELS.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                  <Dropdown className="mt-1 h-9 text-sm" value={filters.channel || ''}
+                    onChange={(v) => setFilters(f => ({ ...f, channel: v || undefined }))}
+                    options={[{ value: '', label: 'Todos' }, ...CHANNELS.map(c => ({ value: c, label: c }))]} />
                 </div>
                 <div>
                   <label className={LIST_HEADER}>Prioridad</label>
-                  <select className="mt-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-                    value={filters.priority || ''} onChange={e => setFilters(f => ({ ...f, priority: e.target.value || undefined }))}>
-                    <option value="">Todas</option>
-                    {CONV_PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
-                  </select>
+                  <Dropdown className="mt-1 h-9 text-sm" value={filters.priority || ''}
+                    onChange={(v) => setFilters(f => ({ ...f, priority: v || undefined }))}
+                    options={[{ value: '', label: 'Todas' }, ...CONV_PRIORITIES.map(p => ({ value: p, label: p }))]} />
                 </div>
                 <div>
                   <label className={LIST_HEADER}>Estado SLA</label>
-                  <select className="mt-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-                    value={filters.status || ''} onChange={e => setFilters(f => ({ ...f, status: e.target.value || undefined }))}>
-                    <option value="">Todos</option>
-                    {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                  </select>
+                  <Dropdown className="mt-1 h-9 text-sm" value={filters.status || ''}
+                    onChange={(v) => setFilters(f => ({ ...f, status: v || undefined }))}
+                    options={[{ value: '', label: 'Todos' }, ...Object.entries(STATUS_LABELS).map(([k, v]) => ({ value: k, label: v }))]} />
                 </div>
                 <button onClick={() => setFilters({})} className="px-3 py-2 text-xs font-bold uppercase tracking-widest text-slate-500 hover:text-slate-700 dark:hover:text-slate-300">
                   Limpiar
@@ -493,13 +488,14 @@ export const Sla = () => {
                 <Card className="p-5 mb-6">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className={`${LIST_HEADER}`}>Rendimiento por {breakdownBy === 'agent' ? 'agente' : breakdownBy === 'department' ? 'departamento' : breakdownBy === 'channel' ? 'canal' : 'prioridad'}</h3>
-                    <select value={breakdownBy} onChange={e => setBreakdownBy(e.target.value as any)}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
-                      <option value="agent">Agente</option>
-                      <option value="department">Departamento</option>
-                      <option value="channel">Canal</option>
-                      <option value="priority">Prioridad</option>
-                    </select>
+                    <Dropdown className="h-8 text-xs" value={breakdownBy}
+                      onChange={(v) => setBreakdownBy(v as any)}
+                      options={[
+                        { value: 'agent', label: 'Agente' },
+                        { value: 'department', label: 'Departamento' },
+                        { value: 'channel', label: 'Canal' },
+                        { value: 'priority', label: 'Prioridad' },
+                      ]} />
                   </div>
                   {breakdown.length === 0 ? (
                     <p className={LIST_SECONDARY}>Sin datos para el desglose.</p>
@@ -686,30 +682,24 @@ export const Sla = () => {
                 </div>
                 <div>
                   <label className={LIST_HEADER}>Canal (vacío = todos)</label>
-                  <select value={policyModal.form.channel || ''}
-                    onChange={e => setPolicyModal({ ...policyModal, form: { ...policyModal.form, channel: e.target.value || null } })}
-                    className="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
-                    <option value="">Todos</option>
-                    {CHANNELS.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                  <Dropdown className="mt-1" value={policyModal.form.channel || ''}
+                    onChange={(v) => setPolicyModal({ ...policyModal, form: { ...policyModal.form, channel: v || null } })}
+                    options={[{ value: '', label: 'Todos' }, ...CHANNELS.map(c => ({ value: c, label: c }))]} />
                 </div>
                 <div>
                   <label className={LIST_HEADER}>Prioridad de conversación</label>
-                  <select value={policyModal.form.conversation_priority || ''}
-                    onChange={e => setPolicyModal({ ...policyModal, form: { ...policyModal.form, conversation_priority: e.target.value || null } })}
-                    className="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
-                    <option value="">Cualquiera</option>
-                    {CONV_PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
-                  </select>
+                  <Dropdown className="mt-1" value={policyModal.form.conversation_priority || ''}
+                    onChange={(v) => setPolicyModal({ ...policyModal, form: { ...policyModal.form, conversation_priority: v || null } })}
+                    options={[{ value: '', label: 'Cualquiera' }, ...CONV_PRIORITIES.map(p => ({ value: p, label: p }))]} />
                 </div>
                 <div>
                   <label className={LIST_HEADER}>Modo de tiempo</label>
-                  <select value={policyModal.form.business_hours_mode}
-                    onChange={e => setPolicyModal({ ...policyModal, form: { ...policyModal.form, business_hours_mode: e.target.value as any } })}
-                    className="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
-                    <option value="business">Horario laboral</option>
-                    <option value="calendar">Tiempo calendario</option>
-                  </select>
+                  <Dropdown className="mt-1" value={policyModal.form.business_hours_mode}
+                    onChange={(v) => setPolicyModal({ ...policyModal, form: { ...policyModal.form, business_hours_mode: v as any } })}
+                    options={[
+                      { value: 'business', label: 'Horario laboral' },
+                      { value: 'calendar', label: 'Tiempo calendario' },
+                    ]} />
                 </div>
               </div>
 
@@ -788,10 +778,9 @@ export const Sla = () => {
             <div className="space-y-4">
               <div>
                 <label className={LIST_HEADER}>Día</label>
-                <select value={intervalForm.day_of_week} onChange={e => setIntervalForm({ ...intervalForm, day_of_week: Number(e.target.value) })}
-                  className="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
-                  {DAY_NAMES.slice(1).map((name, i) => <option key={i + 1} value={i + 1}>{name}</option>)}
-                </select>
+                <Dropdown className="mt-1" value={String(intervalForm.day_of_week)}
+                  onChange={(v) => setIntervalForm({ ...intervalForm, day_of_week: Number(v) })}
+                  options={DAY_NAMES.slice(1).map((name, i) => ({ value: String(i + 1), label: name }))} />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>

@@ -138,7 +138,9 @@ describe('Tasks page', () => {
     renderPage();
     await screen.findByText('Llamar al cliente');
     fireEvent.click(screen.getByText('Nueva tarea'));
-    fireEvent.click(screen.getByText('Guardar'));
+    // jsdom no asocia botones submit vía atributo `form` fuera del <form>:
+    // se envía el submit directamente sobre el formulario del editor.
+    fireEvent.submit(document.getElementById('task-editor')!);
     await waitFor(() =>
       expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
     );

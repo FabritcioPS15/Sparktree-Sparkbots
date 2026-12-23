@@ -1,17 +1,17 @@
 import { FaFacebookMessenger } from 'react-icons/fa';
-import { MetaConnectionConfig } from '../components/MetaConnectionConfig';
+import { SocialConnectionConfig } from '../components/SocialConnectionConfig';
 
 export const FacebookConfig = () => (
-  <MetaConnectionConfig
+  <SocialConnectionConfig
     platform="facebook_messenger"
-    title="Conexión de"
-    highlight="Messenger"
-    description="Autoriza una Página de Facebook para recibir y responder mensajes."
+    title="Messenger"
+    accountLabel="Conectar Messenger"
+    description="Responde desde el CRM a quienes escriban a tu página de Facebook."
     icon={FaFacebookMessenger}
     requirements={[
-      'Debes ser administrador de una Página de Facebook.',
-      'La Página debe tener Messenger habilitado.',
-      'Debes autorizar los permisos de mensajería y administración de la Página.',
+      'Inicia sesión en Facebook con una cuenta que administre la página.',
+      'Selecciona la página que tiene Messenger habilitado.',
+      'Autoriza el acceso a los mensajes y a la administración de la página.',
     ]}
   />
 );

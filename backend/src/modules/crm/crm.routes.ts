@@ -114,6 +114,7 @@ router.get('/clients', async (req, res) => {
       .select('*')
       .eq('organization_id', orgId)
       .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
       .range(offset, offset + limit - 1);
 
     if (error) {
@@ -467,9 +468,13 @@ router.get('/dashboard', async (req, res) => {
       closed: (deals || []).filter((d: any) => normalizeStage(d.stage) === 'closed').length
     };
 
-    // Calculate total value
+    // Mantener totalValue por compatibilidad; pipelineValue solo incluye deals abiertos.
     const totalValue = (deals || []).reduce((sum: number, deal: any) => sum + (deal.value || 0), 0);
+    const pipelineValue = (deals || [])
+      .filter((deal: any) => deal.stage !== 'closed_won' && deal.stage !== 'closed_lost')
+      .reduce((sum: number, deal: any) => sum + (deal.value || 0), 0);
     const wonValue = (deals || []).filter((d: any) => d.stage === 'closed_won').reduce((sum: number, deal: any) => sum + (deal.value || 0), 0);
+    const lostValue = (deals || []).filter((d: any) => d.stage === 'closed_lost').reduce((sum: number, deal: any) => sum + (deal.value || 0), 0);
 
     res.json({
       totalClients,
@@ -478,7 +483,9 @@ router.get('/dashboard', async (req, res) => {
       clientsByStatus,
       dealsByStage,
       totalValue,
+      pipelineValue,
       wonValue,
+      lostValue,
       conversionRate: totalClients > 0 ? Math.round((clientsByStatus.customer / totalClients) * 100) : 0
     });
   } catch (err) {

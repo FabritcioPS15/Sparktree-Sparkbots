@@ -11,7 +11,8 @@ const startsWith = (prefix: string) => (p: string) => p === prefix || p.startsWi
  */
 const KNOWN_ROUTES: { path: string; label: string; parent?: string }[] = [
   // Raíz
-  { path: '/', label: 'Dashboard' },
+  { path: '/', label: 'Resumen' },
+  { path: '/my-day', label: 'Mi día' },
 
   // Clientes
   { path: '/clients/potentials', label: 'Clientes potenciales', parent: '/clients' },
@@ -24,13 +25,17 @@ const KNOWN_ROUTES: { path: string; label: string; parent?: string }[] = [
   { path: '/analytics', label: 'Analíticas' },
   { path: '/reports', label: 'Reportes' },
 
+  { path: '/tasks', label: 'Tareas' },
+  { path: '/reminders', label: 'Recordatorios' },
+
   // Pipelines
   { path: '/pipeline', label: 'Embudo de ventas' },
-  { path: '/leads', label: 'Todos los leads' },
+  { path: '/leads', label: 'Leads' },
 
   // CRM
   { path: '/crm', label: 'CRM' },
-  { path: '/reminders', label: 'Recordatorios' },
+  { path: '/sla', label: 'SLA' },
+  { path: '/surveys', label: 'Encuestas' },
 
   // Ventas & Comercial
   { path: '/catalogs', label: 'Catálogos' },
@@ -43,13 +48,13 @@ const KNOWN_ROUTES: { path: string; label: string; parent?: string }[] = [
   { path: '/flow-manager', label: 'Constructor de Bots' },
   { path: '/flows', label: 'Constructor de Bots' },
   { path: '/message-templates', label: 'Plantillas de Mensajes' },
-  { path: '/whatsapp-templates', label: 'Templates WhatsApp' },
+  { path: '/whatsapp-templates', label: 'Templates WhatsApp (Meta)' },
 
   // Canales & Integraciones
   { path: '/connections', label: 'Conexiones' },
-  { path: '/whatsapp', label: 'Líneas de WhatsApp', parent: '/connections' },
-  { path: '/whatsapp-api', label: 'API de WhatsApp', parent: '/connections' },
-  { path: '/whatsapp-qr', label: 'WhatsApp (QR)', parent: '/connections' },
+  { path: '/whatsapp', label: 'WhatsApp', parent: '/connections' },
+  { path: '/whatsapp-api', label: 'Cloud API', parent: '/whatsapp' },
+  { path: '/whatsapp-qr', label: 'Código QR', parent: '/whatsapp' },
   { path: '/instagram-config', label: 'Instagram', parent: '/connections' },
   { path: '/tiktok-config', label: 'TikTok', parent: '/connections' },
   { path: '/telegram-config', label: 'Telegram', parent: '/connections' },
@@ -67,8 +72,7 @@ const KNOWN_ROUTES: { path: string; label: string; parent?: string }[] = [
   { path: '/settings', label: 'Ajustes' },
   { path: '/support', label: 'Atención' },
   { path: '/business-hours', label: 'Horarios de Atención' },
-  { path: '/knowledge-bases', label: 'Base de Conocimiento' },
-  { path: '/knowledge-base', label: 'Base de Conocimiento' },
+  { path: '/knowledge-bases', label: 'Bases de conocimiento' },
   { path: '/agents', label: 'Agentes' },
   { path: '/notifications', label: 'Notificaciones' },
   { path: '/roles-permissions', label: 'Roles y Permisos' },

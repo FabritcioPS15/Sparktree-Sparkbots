@@ -1,7 +1,8 @@
+import { Button } from '../../../components/ui/Button';
 import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Plus, CheckCircle2, RotateCcw, XCircle, Trash2, UserPlus, Pencil,
+  Plus, CheckCircle2, RotateCcw, XCircle, Trash2, Pencil,
   Phone, Video, Mail, MessageSquare, FileText, ListTodo, Columns3, List,
 } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -9,7 +10,6 @@ import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
 import { DataTable } from '../../../components/ui/DataTable';
 import { Badge } from '../../../components/ui/Badge';
-import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { Modal } from '../../../components/ui/Modal';
 import { KebabMenu } from '../../../components/ui/KebabMenu';
@@ -27,13 +27,14 @@ import { Can } from '../../../components/auth/Can';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { queryKeys } from '../../../services/queryKeys';
 import {
-  getTasks, getMyTasks, getTask, createTask, updateTask, assignTask,
+  getTasks, getMyTasks, createTask, updateTask, assignTask,
   completeTask, reopenTask, cancelTask, deleteTask,
 } from '../../../services/domains/tasks';
 import { getTeamUsers } from '../../../services/domains/users';
 import { getCrmClients, getCrmDeals } from '../../../services/domains/crm';
 import { getContacts, getConversations } from '../../../services/domains/conversations';
 import { EntityActivityTimeline } from '../components/EntityActivityTimeline';
+import { InternalNotesPanel } from '../../notes/components/InternalNotesPanel';
 
 const TASK_TYPES = [
   { value: 'general', label: 'General' },
@@ -197,7 +198,7 @@ export const Tasks = () => {
   };
 
   const notifyError = (fallback: string) =>
-    addNotification({ type: 'error', title: 'Error', message: fallback });
+    addNotification({ scope: 'user', category: 'general', type: 'error', title: 'Error', message: fallback });
 
   const openCreate = () => {
     setEditing(null);
@@ -244,14 +245,14 @@ export const Tasks = () => {
       payload.assigned_to = form.assigned_to || null;
       return createTask(payload);
     },
-    onSuccess: async (task: any) => {
+    onSuccess: async () => {
       // Si se editó y cambió el responsable, usar el endpoint de asignación
       if (editing && canAssign && form.assigned_to !== (editing.assigned_to || '')) {
         try { await assignTask(editing.id, form.assigned_to || null); } catch { /* la edición ya se guardó */ }
       }
       setShowForm(false);
       invalidate();
-      addNotification({ type: 'success', title: 'Guardado', message: editing ? 'Tarea actualizada.' : 'Tarea creada.' });
+      addNotification({ scope: 'user', category: 'general', type: 'success', title: 'Guardado', message: editing ? 'Tarea actualizada.' : 'Tarea creada.' });
     },
     onError: (err: any) => notifyError(err?.response?.data?.error || 'No se pudo guardar la tarea.'),
     onSettled: () => setSaving(false),
@@ -266,9 +267,10 @@ export const Tasks = () => {
       throw new Error('Acción desconocida');
     },
     onSuccess: (_d, vars) => {
+      if (vars.action === 'delete') setDeleteTarget(null);
       invalidate();
       if (vars.action === 'delete') setDetail(null);
-      addNotification({ type: 'success', title: 'Listo', message: 'La tarea se actualizó.' });
+      addNotification({ scope: 'user', category: 'general', type: 'success', title: 'Listo', message: 'La tarea se actualizó.' });
     },
     onError: () => notifyError('No se pudo completar la acción.'),
   });
@@ -353,8 +355,9 @@ export const Tasks = () => {
   ];
 
   const handleSubmit = () => {
+    if (saving) return;
     if (!form.title.trim()) {
-      addNotification({ type: 'error', title: 'Error', message: 'El título es obligatorio.' });
+      addNotification({ scope: 'user', category: 'general', type: 'error', title: 'Error', message: 'El título es obligatorio.' });
       return;
     }
     setSaving(true);
@@ -371,14 +374,18 @@ export const Tasks = () => {
             <CountBadge count={total} />
             <div className="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
               <button
+                type="button"
+                aria-pressed={view === 'list'}
                 onClick={() => setView('list')}
-                className={`px-3 py-1.5 text-sm flex items-center gap-1 ${view === 'list' ? 'bg-blue-600 text-white' : 'text-gray-600 dark:text-gray-300'}`}
+                className={`px-3 py-1.5 text-sm flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${view === 'list' ? 'bg-accent-500 text-black' : 'text-gray-600 dark:text-gray-300'}`}
               >
                 <List className="w-4 h-4" /> Lista
               </button>
               <button
+                type="button"
+                aria-pressed={view === 'kanban'}
                 onClick={() => setView('kanban')}
-                className={`px-3 py-1.5 text-sm flex items-center gap-1 ${view === 'kanban' ? 'bg-blue-600 text-white' : 'text-gray-600 dark:text-gray-300'}`}
+                className={`px-3 py-1.5 text-sm flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${view === 'kanban' ? 'bg-accent-500 text-black' : 'text-gray-600 dark:text-gray-300'}`}
               >
                 <Columns3 className="w-4 h-4" /> Kanban
               </button>
@@ -392,23 +399,28 @@ export const Tasks = () => {
         }
       />
       <PageBody>
-        <div className="flex flex-wrap items-center gap-2 mb-4">
+        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="flex min-w-0 items-center gap-2 overflow-x-auto pb-1">
           {scopeTabs.map(tab => (
             <button
               key={tab.key}
+              type="button"
+              aria-pressed={scope === tab.key}
               onClick={() => { setScope(tab.key as any); setPage(1); }}
-              className={`px-3 py-1.5 rounded-full text-sm ${scope === tab.key
-                ? 'bg-blue-600 text-white'
+              className={`shrink-0 px-3 py-1.5 rounded-lg text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${scope === tab.key
+                ? 'bg-accent-500 text-black'
                 : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'}`}
             >
               {tab.label}
             </button>
           ))}
-          <div className="flex-1" />
-          <SearchBar value={search} onChange={(e: any) => { setSearch(e.target.value); setPage(1); }} placeholder="Buscar tareas…" className="w-56" />
-          <Dropdown value={statusFilter} onChange={(v: string) => { setStatusFilter(v); setPage(1); }} options={[{ value: '', label: 'Todos los estados' }, ...STATUS_OPTIONS]} placeholder="Estado" />
-          <Dropdown value={priorityFilter} onChange={(v: string) => { setPriorityFilter(v); setPage(1); }} options={[{ value: '', label: 'Todas las prioridades' }, ...PRIORITIES]} placeholder="Prioridad" />
-          <Dropdown value={assigneeFilter} onChange={(v: string) => { setAssigneeFilter(v); setPage(1); }} options={memberOptions} placeholder="Responsable" />
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-1">
+            <SearchBar value={search} onChange={(e: any) => { setSearch(e.target.value); setPage(1); }} placeholder="Buscar tareas…" className="w-full lg:min-w-48" />
+            <Dropdown value={statusFilter} onChange={(v: string) => { setStatusFilter(v); setPage(1); }} options={[{ value: '', label: 'Todos los estados' }, ...STATUS_OPTIONS]} placeholder="Estado" />
+            <Dropdown value={priorityFilter} onChange={(v: string) => { setPriorityFilter(v); setPage(1); }} options={[{ value: '', label: 'Todas las prioridades' }, ...PRIORITIES]} placeholder="Prioridad" />
+            <Dropdown value={assigneeFilter} onChange={(v: string) => { setAssigneeFilter(v); setPage(1); }} options={memberOptions} placeholder="Responsable" />
+          </div>
         </div>
 
         {tasksQuery.isLoading ? (
@@ -474,75 +486,78 @@ export const Tasks = () => {
         open={showForm}
         onClose={() => setShowForm(false)}
         title={editing ? 'Editar tarea' : 'Nueva tarea'}
-        size="xl"
+        size="lg"
+        loading={saving}
         footer={
-          <div className="flex justify-end gap-2">
-            <HeaderButton variant="secondary" onClick={() => setShowForm(false)}>Cancelar</HeaderButton>
-            <HeaderButton variant="primary" onClick={handleSubmit} disabled={saving}>{saving ? 'Guardando…' : 'Guardar'}</HeaderButton>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" disabled={saving} onClick={() => setShowForm(false)}>Cancelar</Button>
+            <Button type="submit" form="task-editor" isLoading={saving}>{editing ? 'Guardar cambios' : 'Crear tarea'}</Button>
           </div>
         }
       >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <form id="task-editor" onSubmit={event => { event.preventDefault(); handleSubmit(); }}>
+        <fieldset disabled={saving} className="grid min-w-0 grid-cols-1 md:grid-cols-2 gap-4">
           <div className="md:col-span-2">
-            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Título *</label>
-            <input
-              className="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm"
+            <label htmlFor="task-field-0" className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300">Título *</label>
+            <input id="task-field-0" data-autofocus required
+              className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm"
               value={form.title}
               onChange={e => setForm({ ...form, title: e.target.value })}
               maxLength={255}
             />
           </div>
           <div className="md:col-span-2">
-            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Descripción</label>
-            <textarea
-              className="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm"
+            <label htmlFor="task-field-1" className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300">Descripción</label>
+            <textarea id="task-field-1"
+              className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm"
               rows={2}
               value={form.description}
               onChange={e => setForm({ ...form, description: e.target.value })}
             />
           </div>
           <div>
-            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Tipo</label>
-            <Dropdown value={form.type} onChange={(v: string) => setForm({ ...form, type: v })} options={TASK_TYPES} />
+            <label htmlFor="task-field-2" className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300">Tipo</label>
+            <Dropdown id="task-field-2" value={form.type} onChange={(v: string) => setForm({ ...form, type: v })} options={TASK_TYPES} />
           </div>
           <div>
-            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Prioridad</label>
-            <Dropdown value={form.priority} onChange={(v: string) => setForm({ ...form, priority: v })} options={PRIORITIES} />
+            <label htmlFor="task-field-3" className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300">Prioridad</label>
+            <Dropdown id="task-field-3" value={form.priority} onChange={(v: string) => setForm({ ...form, priority: v })} options={PRIORITIES} />
           </div>
           <div>
-            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Responsable</label>
-            <Dropdown
+            <label htmlFor="task-field-4" className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300">Responsable</label>
+            <Dropdown id="task-field-4" disabled={!canAssign} searchable
               value={form.assigned_to}
               onChange={(v: string) => setForm({ ...form, assigned_to: v })}
               options={[{ value: '', label: 'Sin asignar' }, ...team.map((m: any) => ({ value: m.id, label: m.name || m.full_name || m.email }))]}
             />
           </div>
           <div>
-            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Fecha límite</label>
-            <input
+            <label htmlFor="task-field-5" className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300">Fecha límite</label>
+            <input id="task-field-5"
               type="datetime-local"
-              className="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm"
               value={form.due_at}
               onChange={e => setForm({ ...form, due_at: e.target.value })}
             />
           </div>
           <div>
-            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Cliente (CRM)</label>
-            <Dropdown value={form.client_id} onChange={(v: string) => setForm({ ...form, client_id: v })} options={clientOptions} />
+            <label htmlFor="task-field-6" className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300">Cliente (CRM)</label>
+            <Dropdown id="task-field-6" searchable value={form.client_id} onChange={(v: string) => setForm({ ...form, client_id: v })} options={clientOptions} />
           </div>
           <div>
-            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Negocio</label>
-            <Dropdown value={form.deal_id} onChange={(v: string) => setForm({ ...form, deal_id: v })} options={dealOptions} />
+            <label htmlFor="task-field-7" className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300">Negocio</label>
+            <Dropdown id="task-field-7" searchable value={form.deal_id} onChange={(v: string) => setForm({ ...form, deal_id: v })} options={dealOptions} />
           </div>
           <div>
-            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Contacto</label>
-            <Dropdown value={form.contact_id} onChange={(v: string) => setForm({ ...form, contact_id: v })} options={contactOptions} />
+            <label htmlFor="task-field-8" className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300">Contacto</label>
+            <Dropdown id="task-field-8" searchable value={form.contact_id} onChange={(v: string) => setForm({ ...form, contact_id: v })} options={contactOptions} />
           </div>
           <div>
-            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Conversación</label>
-            <Dropdown value={form.conversation_id} onChange={(v: string) => setForm({ ...form, conversation_id: v })} options={conversationOptions} />
+            <label htmlFor="task-field-9" className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300">Conversación</label>
+            <Dropdown id="task-field-9" searchable value={form.conversation_id} onChange={(v: string) => setForm({ ...form, conversation_id: v })} options={conversationOptions} />
           </div>
-        </div>
+        </fieldset>
+        </form>
       </Modal>
 
       {/* Detalle */}
@@ -551,7 +566,7 @@ export const Tasks = () => {
         onClose={() => setDetail(null)}
         title={detail?.title || 'Tarea'}
         subtitle={detail ? `${TYPE_LABEL[detail.type] || detail.type} · ${STATUS_LABEL[detail.status] || detail.status}` : undefined}
-        size="lg"
+        size="xl"
         footer={
           <div className="flex justify-end">
             <HeaderButton variant="secondary" onClick={() => setDetail(null)}>Cerrar</HeaderButton>
@@ -587,6 +602,10 @@ export const Tasks = () => {
               <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">Actividad</h4>
               <EntityActivityTimeline taskId={detail.id} />
             </div>
+            <div>
+              <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">Notas internas</h4>
+              <InternalNotesPanel entityType="task" entityId={detail.id} />
+            </div>
           </div>
         )}
       </Modal>
@@ -594,7 +613,8 @@ export const Tasks = () => {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={() => { actionMutation.mutate({ action: 'delete', id: deleteTarget.id }); setDeleteTarget(null); }}
+        isLoading={actionMutation.isLoading}
+        onConfirm={() => actionMutation.mutate({ action: 'delete', id: deleteTarget.id })}
         title="Eliminar tarea"
         message={`¿Eliminar "${deleteTarget?.title}"? El historial de actividad se conserva.`}
         confirmText="Eliminar"

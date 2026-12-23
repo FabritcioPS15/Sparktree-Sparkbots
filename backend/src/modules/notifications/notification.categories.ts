@@ -13,6 +13,7 @@ export const NOTIFICATION_CATEGORIES = [
   { id: 'billing', label: 'Facturación' },
   { id: 'system', label: 'Sistema' },
   { id: 'messages', label: 'Mensajes' },
+  { id: 'mentions', label: 'Menciones' },
 ] as const;
 
 export type NotificationCategoryId = (typeof NOTIFICATION_CATEGORIES)[number]['id'];

@@ -219,7 +219,7 @@ export const MyDay = () => {
   return (
     <PageContainer>
       <PageHeader
-        title={`Hola, ${user?.name?.split(' ')[0] || 'equipo'}`}
+        title={`Hola, ${user?.full_name?.split(' ')[0] || 'equipo'}`}
         description={`${today} · Tu resumen del día`}
         action={
           <button
@@ -236,11 +236,11 @@ export const MyDay = () => {
         <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3 mb-6">
           <KpiCard icon={MessageSquare} label="Conversaciones" value={summary?.openConversations ?? 0} />
           <KpiCard icon={MailOpen} label="Por responder" value={summary?.needsReply ?? 0} tone={(summary?.needsReply ?? 0) > 0 ? 'warning' : 'default'} />
-          <KpiCard icon={Timer} label="SLA por vencer" value={(summary?.slaWarning ?? 0) + (summary?.slaActive ?? 0)} tone="warning" />
+          <KpiCard icon={Timer} label="SLA en advertencia" value={summary?.slaWarning ?? 0} tone="warning" />
           <KpiCard icon={AlertTriangle} label="SLA incumplidos" value={summary?.slaBreached ?? 0} tone={summary?.slaBreached ? 'danger' : 'default'} />
-          <KpiCard icon={ListTodo} label="Tareas pendientes" value={(summary?.tasksPending ?? 0) + (summary?.tasksInProgress ?? 0)} />
-          <KpiCard icon={Clock} label="Tareas vencidas" value={summary?.tasksOverdue ?? 0} tone={summary?.tasksOverdue ? 'danger' : 'default'} />
-          <KpiCard icon={UserPlus} label="Sin asignar" value={summary?.unassignedOpen ?? 0} tone="success" />
+          {canSeeTasks && <KpiCard icon={ListTodo} label="Tareas pendientes" value={(summary?.tasksPending ?? 0) + (summary?.tasksInProgress ?? 0)} />}
+          {canSeeTasks && <KpiCard icon={Clock} label="Tareas vencidas" value={summary?.tasksOverdue ?? 0} tone={summary?.tasksOverdue ? 'danger' : 'default'} />}
+          {canAssign && <KpiCard icon={UserPlus} label="Sin asignar" value={summary?.unassignedOpen ?? 0} tone="success" />}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -293,7 +293,7 @@ export const MyDay = () => {
                       <TaskRow
                         key={t.id}
                         task={t}
-                        onComplete={canSeeTasks ? handleCompleteTask : undefined}
+                        onComplete={can('tasks.manage') ? handleCompleteTask : undefined}
                         completing={completingTaskId === t.id}
                       />
                     ))

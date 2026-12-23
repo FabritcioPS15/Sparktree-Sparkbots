@@ -13,16 +13,16 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 const variantStyles: Record<string, string> = {
   default: 'bg-slate-500/10 text-slate-600 dark:text-slate-300 ring-1 ring-inset ring-slate-500/25',
   primary: 'bg-accent-500/10 text-accent-600 dark:text-accent-400 ring-1 ring-inset ring-accent-500/25',
-  success: 'bg-[rgb(var(--badge-success)/0.12)] text-[rgb(var(--badge-success))] ring-1 ring-inset ring-[rgb(var(--badge-success)/0.3)]',
-  warning: 'bg-[rgb(var(--badge-warning)/0.14)] text-[rgb(var(--badge-warning))] ring-1 ring-inset ring-[rgb(var(--badge-warning)/0.3)]',
-  danger: 'bg-[rgb(var(--badge-danger)/0.12)] text-[rgb(var(--badge-danger))] ring-1 ring-inset ring-[rgb(var(--badge-danger)/0.3)]',
-  info: 'bg-[rgb(var(--badge-info)/0.12)] text-[rgb(var(--badge-info))] ring-1 ring-inset ring-[rgb(var(--badge-info)/0.3)]',
+  success: 'bg-[rgb(var(--badge-success)/0.12)] text-emerald-800 dark:text-emerald-300 ring-1 ring-inset ring-[rgb(var(--badge-success)/0.3)]',
+  warning: 'bg-[rgb(var(--badge-warning)/0.14)] text-amber-900 dark:text-amber-300 ring-1 ring-inset ring-[rgb(var(--badge-warning)/0.3)]',
+  danger: 'bg-[rgb(var(--badge-danger)/0.12)] text-rose-800 dark:text-rose-300 ring-1 ring-inset ring-[rgb(var(--badge-danger)/0.3)]',
+  info: 'bg-[rgb(var(--badge-info)/0.12)] text-sky-800 dark:text-sky-300 ring-1 ring-inset ring-[rgb(var(--badge-info)/0.3)]',
 };
 
 const sizeStyles: Record<string, string> = {
-  xs: 'px-2 py-0.5 text-[9px]',
-  sm: 'px-2.5 py-0.5 text-[10px]',
-  md: 'px-3 py-1 text-[11px]',
+  xs: 'px-2 py-0.5 text-xs',
+  sm: 'px-2.5 py-0.5 text-xs',
+  md: 'px-3 py-1 text-xs',
 };
 
 const shapeStyles: Record<string, string> = {
@@ -37,7 +37,7 @@ export const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
       <span
         ref={ref}
         className={cn(
-          'inline-flex items-center justify-center gap-1.5 font-bold uppercase tracking-wide leading-none whitespace-nowrap',
+          'inline-flex items-center justify-center gap-1.5 font-semibold leading-4 whitespace-nowrap',
           sizeStyles[size],
           shapeStyles[shape],
           variantStyles[variant],
@@ -47,7 +47,7 @@ export const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
       >
         {dot && (
           <span
-            className={cn('w-1.5 h-1.5 rounded-full shrink-0', dotColor || 'bg-current')}
+            className={cn('w-1.5 h-1.5 rounded-full shrink-0', dotColor || ({ success: 'bg-[rgb(var(--badge-success))]', warning: 'bg-[rgb(var(--badge-warning))]', danger: 'bg-[rgb(var(--badge-danger))]', info: 'bg-[rgb(var(--badge-info))]', default: 'bg-slate-500', primary: 'bg-current' })[variant])}
             style={dotColor && !dotColor.startsWith('bg-') ? { backgroundColor: dotColor } : undefined}
           />
         )}

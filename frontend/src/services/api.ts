@@ -32,3 +32,5 @@ export * from './domains/workQueue';
 export * from './domains/csat';
 export * from './domains/aiAssistant';
 export * from './domains/announcements';
+export * from './domains/internalNotes';
+export * from './domains/navigationPreferences';

@@ -77,6 +77,9 @@ export const Tooltip = ({ content, children, delay = 500, placement = 'top', cla
       <div
         ref={triggerRef}
         onMouseEnter={handleMouseEnter}
+        onFocus={handleMouseEnter}
+        onBlur={handleMouseLeave}
+        onKeyDown={event => { if (event.key === 'Escape') handleMouseLeave(); }}
         onMouseLeave={handleMouseLeave}
         className={className}
       >
@@ -85,7 +88,8 @@ export const Tooltip = ({ content, children, delay = 500, placement = 'top', cla
 
       {isVisible && createPortal(
         <div
-          style={{ position: 'fixed', top: position.top, left: position.left, zIndex: 9999 }}
+          role="tooltip"
+          style={{ position: 'fixed', top: position.top, left: position.left, zIndex: 'var(--z-dropdown)', pointerEvents: 'none' }}
           className="bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-medium px-3 py-2 rounded-lg shadow-xl shadow-black/20 max-w-xs whitespace-normal break-words animate-in fade-in duration-200"
         >
           {content}

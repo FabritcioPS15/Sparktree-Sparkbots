@@ -101,7 +101,7 @@ export const moduleSynonyms: ModuleSynonym[] = [
   // Base de Conocimiento
   {
     keywords: ['conocimiento', 'faq', 'preguntas', 'respuestas', 'knowledge', 'base', 'ayuda', 'help'],
-    path: '/knowledge-base',
+    path: '/knowledge-bases',
     label: 'Base Conocimiento'
   },
   // Notificaciones

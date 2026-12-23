@@ -366,28 +366,15 @@ export const Organizations = ({ embedded = false }: { embedded?: boolean }) => {
         </BodyWrapper>
 
         {/* Modal Reusable Structure */}
-        {(isModalOpen || editingOrg) && (
-          <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-black/40 backdrop-blur-md animate-in fade-in duration-300">
-            <div className="bg-white dark:bg-[#0f1115] w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-2xl sm:rounded-[2rem] border border-slate-200 dark:border-white/5 shadow-2xl relative">
-              {/* Background decoration */}
-              <div className="absolute top-0 right-0 w-32 h-32 bg-accent-500/5 blur-3xl rounded-full -mr-16 -mt-16 pointer-events-none" />
-
-              <div className="p-5 sm:p-8 relative z-10">
-                <div className="flex items-center gap-4 mb-8">
-                  <div className="p-3 bg-accent-500/10 rounded-2xl text-accent-500 shadow-lg shadow-accent-500/10">
-                    <Building2 className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h2 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
-                      {editingOrg ? 'Editar Empresa' : 'Nueva Empresa'}
-                    </h2>
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">
-                      {editingOrg ? 'Modifica los datos de la organización' : 'Registra una nueva empresa en el sistema'}
-                    </p>
-                  </div>
-                </div>
-
-                <form onSubmit={editingOrg ? handleUpdateOrg : handleCreateOrg} className="space-y-6">
+        <Modal
+          open={!!(isModalOpen || editingOrg)}
+          onClose={() => { setIsModalOpen(false); setEditingOrg(null); setFormData({ name: '', plan: 'free' }); }}
+          title={editingOrg ? 'Editar Empresa' : 'Nueva Empresa'}
+          subtitle={editingOrg ? 'Modifica los datos de la organización' : 'Registra una nueva empresa en el sistema'}
+          size="md"
+          icon={<div className="w-10 h-10 rounded-xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center text-accent-500"><Building2 className="w-5 h-5" /></div>}
+        >
+              <form onSubmit={editingOrg ? handleUpdateOrg : handleCreateOrg} className="space-y-6">
                   <div className="space-y-2">
                     <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest px-1">Nombre Comercial</label>
                     <div className="relative">
@@ -448,10 +435,7 @@ export const Organizations = ({ embedded = false }: { embedded?: boolean }) => {
                     </button>
                   </div>
                 </form>
-              </div>
-            </div>
-          </div>
-        )}
+        </Modal>
 
         {/* Plans Info Modal */}
         <Modal

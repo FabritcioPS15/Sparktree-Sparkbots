@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Building2, Mail, User } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { acceptOrganizationInvitation, previewOrganizationInvitation } from '../../../services/api';

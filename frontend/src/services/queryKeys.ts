@@ -27,6 +27,8 @@ export const queryKeys = {
   },
   crm: {
     clients: (orgId: OrgId) => tenantKey(orgId, 'crm', 'clients'),
+    // V6 — página server-side del directorio (sin filtros cliente).
+    clientsPage: (orgId: OrgId, params?: unknown) => tenantKey(orgId, 'crm', 'clients-page', params ?? null),
     leads: (orgId: OrgId) => tenantKey(orgId, 'crm', 'leads'),
     deals: (orgId: OrgId) => tenantKey(orgId, 'crm', 'deals'),
     pipeline: (orgId: OrgId) => tenantKey(orgId, 'crm', 'pipeline'),
@@ -79,6 +81,7 @@ export const queryKeys = {
     messages: (orgId: OrgId, id: string) => tenantKey(orgId, 'conversations', 'messages', id),
     searchContacts: (orgId: OrgId, q: string) => tenantKey(orgId, 'conversations', 'search-contacts', q),
     searchAll: (orgId: OrgId, q: string) => tenantKey(orgId, 'conversations', 'search-all', q),
+    searchGlobal: (orgId: OrgId, q: string) => tenantKey(orgId, 'conversations', 'search-global', q),
     pendingCount: (orgId: OrgId) => tenantKey(orgId, 'conversations', 'pending-count'),
   },
   templates: {
@@ -106,6 +109,11 @@ export const queryKeys = {
   activities: {
     list: (orgId: OrgId, filters?: unknown) => tenantKey(orgId, 'activities', 'list', filters ?? null),
   },
+  internalNotes: {
+    list: (orgId: OrgId, entityType: string, entityId: string) =>
+      tenantKey(orgId, 'internal-notes', 'list', entityType, entityId),
+    members: (orgId: OrgId) => tenantKey(orgId, 'internal-notes', 'members'),
+  },
   campaigns: {
     list: (orgId: OrgId) => tenantKey(orgId, 'campaigns', 'list'),
   },
@@ -119,6 +127,11 @@ export const queryKeys = {
   notifications: {
     list: (orgId: OrgId, filters?: unknown) => tenantKey(orgId, 'notifications', 'list', filters ?? null),
     preferences: (orgId: OrgId) => tenantKey(orgId, 'notifications', 'preferences'),
+  },
+  navigationPreferences: {
+    // V5: la caché se separa por organización Y usuario (mismo user.id en
+    // dos empresas no comparte preferencias).
+    get: (orgId: OrgId, userId?: string | null) => tenantKey(orgId, 'navigation-preferences', userId ?? 'anonymous'),
   },
   announcements: {
     current: (orgId: OrgId) => tenantKey(orgId, 'announcements', 'current'),

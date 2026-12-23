@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import { Modal } from '../../../components/ui/Modal';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { getKnowledgeBases, createKnowledgeBase, deleteKnowledgeBase, getKnowledgeDocuments, addDocument, deleteDocument, ragQuery } from '../../../services/api';
@@ -368,9 +369,22 @@ export const KnowledgeBases = () => {
       </div>
 
       {showCreate && (
-        <div className="fixed inset-0 z-[100000] bg-black/50 flex items-center justify-center" onClick={() => setShowCreate(false)}>
-          <div className="bg-white dark:bg-dark-card rounded-2xl shadow-2xl w-[420px] p-6" onClick={e => e.stopPropagation()}>
-            <h2 className="font-black text-lg text-slate-900 dark:text-white mb-4">Nueva Base de Conocimiento</h2>
+        <Modal
+          open={showCreate}
+          onClose={() => setShowCreate(false)}
+          title="Nueva Base de Conocimiento"
+          size="md"
+          footer={
+            <div className="flex justify-end gap-3">
+              <button onClick={() => setShowCreate(false)}
+                className="px-5 py-2.5 text-sm font-bold text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 transition-colors">Cancelar</button>
+              <button onClick={handleCreate} disabled={!newName.trim()}
+                className="px-6 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-800 transition-all disabled:opacity-50">
+                Crear Base
+              </button>
+            </div>
+          }
+        >
             <div className="space-y-4">
               <div>
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">Nombre</label>
@@ -385,22 +399,27 @@ export const KnowledgeBases = () => {
                   placeholder="¿Qué información contiene esta base?" />
               </div>
             </div>
-            <div className="flex justify-end gap-3 mt-6">
-              <button onClick={() => setShowCreate(false)}
-                className="px-5 py-2.5 text-sm font-bold text-slate-500 hover:text-slate-700 transition-colors">Cancelar</button>
-              <button onClick={handleCreate} disabled={!newName.trim()}
-                className="px-6 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-800 transition-all disabled:opacity-50">
-                Crear Base
-              </button>
-            </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {showAddDoc && selectedBase && (
-        <div className="fixed inset-0 z-[100000] bg-black/50 flex items-center justify-center p-3 sm:p-4" onClick={() => setShowAddDoc(false)}>
-          <div className="bg-white dark:bg-dark-card rounded-2xl shadow-2xl w-full max-w-[480px] max-h-[90dvh] overflow-y-auto custom-scrollbar p-4 sm:p-6" onClick={e => e.stopPropagation()}>
-            <h2 className="font-black text-lg text-slate-900 dark:text-white mb-4">Agregar Documento</h2>
+        <Modal
+          open={showAddDoc}
+          onClose={() => setShowAddDoc(false)}
+          title="Agregar Documento"
+          subtitle={selectedBase.name}
+          size="md"
+          footer={
+            <div className="flex justify-end gap-3">
+              <button onClick={() => setShowAddDoc(false)}
+                className="px-5 py-2.5 text-sm font-bold text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 transition-colors">Cancelar</button>
+              <button onClick={handleAddDocument}
+                className="px-6 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-800 transition-all">
+                Agregar
+              </button>
+            </div>
+          }
+        >
             <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-lg p-1 mb-4">
               <button onClick={() => setDocTab('text')}
                 className={`flex-1 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${
@@ -437,16 +456,7 @@ export const KnowledgeBases = () => {
                   placeholder="https://..." />
               </div>
             )}
-            <div className="flex justify-end gap-3 mt-6">
-              <button onClick={() => setShowAddDoc(false)}
-                className="px-5 py-2.5 text-sm font-bold text-slate-500 hover:text-slate-700 transition-colors">Cancelar</button>
-              <button onClick={handleAddDocument}
-                className="px-6 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-800 transition-all">
-                Agregar
-              </button>
-            </div>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
 

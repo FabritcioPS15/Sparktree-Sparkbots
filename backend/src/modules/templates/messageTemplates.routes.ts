@@ -6,22 +6,26 @@ import { supabase } from '../../core/config/supabase';
 
 const router = express.Router();
 
-async function getActiveCloudConnection(connectionId: string, organizationId: string) {
-  const { data, error } = await supabase
+async function getActiveCloudConnection(connectionId: string, organizationId: string, requireConnected = true) {
+  let query = supabase
     .from('platform_connections')
     .select('*')
     .eq('id', connectionId)
     .eq('organization_id', organizationId)
-    .eq('status', 'connected')
-    .in('platform_type', ['whatsapp', 'whatsapp_cloud'])
-    .maybeSingle();
+    .in('platform_type', ['whatsapp', 'whatsapp_cloud']);
+  if (requireConnected) query = query.eq('status', 'connected');
+
+  const { data, error } = await query.maybeSingle();
 
   if (error) throw error;
   if (!data) return null;
 
   await whatsappCloudService.initializeConnection(data);
   const connection = whatsappCloudService.getConnection(data.id);
-  if (!connection || connection.organizationId !== organizationId || connection.status !== 'connected') {
+  if (!connection || connection.organizationId !== organizationId) {
+    return null;
+  }
+  if (requireConnected && connection.status !== 'connected') {
     return null;
   }
   return connection;
@@ -170,9 +174,11 @@ router.get('/meta-templates', async (req: any, res: any) => {
       return res.status(400).json({ error: 'Se requiere el connectionId de la conexión Cloud API' });
     }
 
-    const connection = await getActiveCloudConnection(connectionId, orgId);
+    // Listar templates no exige status 'connected': las credenciales de Meta
+    // bastan para consultar el WABA (igual que /platform/connections/:id/templates).
+    const connection = await getActiveCloudConnection(connectionId, orgId, false);
     if (!connection) {
-      return res.status(404).json({ error: 'La conexión Cloud API no pertenece a esta organización o no está activa' });
+      return res.status(404).json({ error: 'La conexión Cloud API no pertenece a esta organización' });
     }
 
     const templates = await whatsappCloudService.getMetaTemplates(connection.id);

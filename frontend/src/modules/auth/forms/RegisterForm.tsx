@@ -6,6 +6,7 @@ import { ArrowRight, Building2, Globe, Mail, User } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { getPublicPlans, register } from '../../../services/api';
 import { cn } from '../../../utils/cn';
+import { Dropdown } from '../../../components/ui/Dropdown';
 import {
   AuthAlert,
   AuthButton,
@@ -233,23 +234,17 @@ export const RegisterForm = () => {
         <label htmlFor="register-plan" className="block text-[10.5px] font-semibold uppercase tracking-[0.13em] text-slate-500">
           Plan de la tienda
         </label>
-        <select
-          id="register-plan"
-          name="planId"
+        <Dropdown
           value={planId}
           disabled={loadingPlans || plans.length === 0}
-          onChange={(event) => { setPlanId(event.target.value); clearError('plan'); }}
-          aria-invalid={Boolean(errors.plan)}
-          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-[13.5px] font-medium text-slate-900 outline-none transition-all focus:border-[#3750f0] focus:ring-4 focus:ring-[#3750f0]/10 disabled:bg-slate-50 [@media(max-height:620px)]:py-1.5 [@media(min-height:621px)_and_(max-height:720px)]:py-2.5"
-        >
-          {loadingPlans && <option value="">Cargando planes...</option>}
-          {!loadingPlans && plans.length === 0 && <option value="">No hay planes disponibles</option>}
-          {plans.map((plan) => (
-            <option key={plan.id} value={plan.id}>
-              {plan.name} · {plan.price === 0 ? 'Gratis' : `S/. ${plan.price}/mes`}
-            </option>
-          ))}
-        </select>
+          placeholder={loadingPlans ? 'Cargando planes...' : plans.length === 0 ? 'No hay planes disponibles' : 'Selecciona un plan'}
+          onChange={(v) => { setPlanId(v); clearError('plan'); }}
+          options={plans.map((plan) => ({
+            value: plan.id,
+            label: `${plan.name} · ${plan.price === 0 ? 'Gratis' : `S/. ${plan.price}/mes`}`,
+          }))}
+          className="h-auto rounded-xl border-slate-200 bg-white px-3 py-3 text-[13.5px] font-medium text-slate-900 focus:ring-[#3750f0]/10 focus:border-[#3750f0] disabled:bg-slate-50 [@media(max-height:620px)]:py-1.5 [@media(min-height:621px)_and_(max-height:720px)]:py-2.5"
+        />
         <p className="text-[10.5px] text-slate-400">
           {plans.find((plan) => plan.id === planId)?.type === 'free'
             ? 'Empieza gratis y mejora tu plan cuando lo necesites.'

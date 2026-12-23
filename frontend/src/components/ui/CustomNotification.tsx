@@ -85,7 +85,7 @@ export const CustomNotification = ({
   return (
     <div
       className={`
-        mb-3 w-80 sm:w-96 rounded-xl overflow-hidden
+        mb-3 max-w-full w-80 sm:w-96 rounded-xl overflow-hidden
         border border-gray-200 dark:border-gray-700 border-l-4
         bg-white dark:bg-gray-900
         shadow-lg dark:shadow-black/30

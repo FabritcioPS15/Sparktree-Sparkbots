@@ -966,6 +966,58 @@ router.get('/contacts', async (req, res) => {
   }
 });
 
+// GET /api/conversations/contacts/paged - V6: directorio paginado en servidor.
+// Devuelve { items, total } para que el frontend no tenga que descargar la
+// colección completa. Soporta search (nombre/teléfono) y sort (recent|name).
+// Los filtros de canal/agente/estado siguen resolviéndose en cliente porque
+// dependen de normalización multi-campo (detectChannel) que no es portable
+// a SQL de forma fiable.
+router.get('/contacts/paged', async (req, res) => {
+  try {
+    const orgId = (req as any).organizationId;
+    if (!orgId) return res.status(404).json({ error: 'Organization not found' });
+
+    const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 24, 1), 100);
+    const offsetParam = parseInt(req.query.offset as string);
+    const pageParam = parseInt(req.query.page as string);
+    const offset = Number.isFinite(offsetParam) && offsetParam >= 0
+      ? offsetParam
+      : Number.isFinite(pageParam) && pageParam > 1
+        ? (pageParam - 1) * limit
+        : 0;
+    const search = sanitizeSearchTerm(req.query.search);
+    const sort = req.query.sort === 'name' ? 'name' : 'recent';
+
+    let query = supabase
+      .from('contacts')
+      .select('*', { count: 'exact' })
+      .eq('organization_id', orgId);
+
+    if (search) {
+      query = query.or(`profile_name.ilike.%${search}%,phone_number.ilike.%${search}%`);
+    }
+
+    query = sort === 'name'
+      ? query.order('profile_name', { ascending: true, nullsFirst: false })
+      : query
+          .order('last_active_at', { ascending: false, nullsFirst: false })
+          .order('created_at', { ascending: false });
+
+    const { data: contacts, count, error } = await query.range(offset, offset + limit - 1);
+
+    if (error) {
+      console.error('Error fetching paged contacts:', error);
+      return res.status(500).json({ error: 'Failed to fetch contacts' });
+    }
+
+    res.json({ items: contacts || [], total: count ?? 0 });
+  } catch (error) {
+    if (sendQuotaError(res, error)) return;
+    console.error('Error fetching paged contacts:', error);
+    res.status(500).json({ error: 'Failed to fetch contacts' });
+  }
+});
+
 // GET /api/conversations/:id - single conversation with the same shape as the
 // list endpoint. Used for deep links to conversations outside the loaded pages.
 // NOTE: must stay registered AFTER /contacts and /pending-reply-count so the

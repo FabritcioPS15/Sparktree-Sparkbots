@@ -1,3 +1,4 @@
+import { rowIdentity } from './rowIdentity';
 import React from 'react';
 import { cn } from '../../utils/cn';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -13,6 +14,7 @@ export interface Column<T> {
 
 export interface DataTableProps<T> {
   data: T[];
+  getId?: (row: T) => string;
   columns: Column<T>[];
   loading?: boolean;
   pagination?: {
@@ -27,6 +29,7 @@ export interface DataTableProps<T> {
 
 export function DataTable<T extends Record<string, any>>({
   data,
+  getId = rowIdentity,
   columns,
   loading = false,
   pagination,
@@ -60,7 +63,7 @@ export function DataTable<T extends Record<string, any>>({
                 <th
                   key={String(column.key)}
                   className={cn(
-                    'text-left px-4 py-3',
+                    'text-left crm-cell',
                     LIST_HEADER,
                     column.className
                   )}
@@ -73,7 +76,7 @@ export function DataTable<T extends Record<string, any>>({
           <tbody>
             {data.map((row, index) => (
               <tr
-                key={index}
+                key={getId(row)}
                 onClick={() => onRowClick?.(row)}
                 className={cn(
                   'border-b border-slate-100 dark:border-slate-800/50 hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors',
@@ -84,7 +87,7 @@ export function DataTable<T extends Record<string, any>>({
                 {columns.map((column) => (
                   <td
                     key={String(column.key)}
-                    className={cn('px-4 py-3', LIST_CELL, column.className)}
+                    className={cn('crm-cell', LIST_CELL, column.className)}
                   >
                     {column.render ? column.render(row[column.key as keyof T], row) : String(row[column.key as keyof T] ?? '')}
                   </td>

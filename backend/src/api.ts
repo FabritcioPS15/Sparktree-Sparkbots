@@ -12,6 +12,7 @@ import promClient from 'prom-client';
 // Import all routes
 import authRoutes from './modules/auth/auth.routes';
 import userRoutes from './modules/users/users.routes';
+import navigationPreferencesRoutes from './modules/users/navigationPreferences.routes';
 import conversationRoutes from './modules/chat/conversations.routes';
 import analyticsRoutes from './modules/analytics/analytics.routes';
 import settingsRoutes from './modules/settings/settings.routes';
@@ -339,6 +340,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/organizations', organizationRoutes);
 
 // Routers con gates internos por endpoint (permisos finos o duales)
+app.use('/api/users', navigationPreferencesRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/notifications', notificationRoutes);

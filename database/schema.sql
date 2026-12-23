@@ -244,28 +244,28 @@ BEGIN
 END $$;
 
 -- ========================================
--- DATOS INICIALES (DEMO)
+-- DATOS INICIALES (DEMO) — DESHABILITADOS
 -- ========================================
-
--- Insertar organizaciones de demo
-INSERT INTO public.organizations (id, name, plan, max_whatsapp_connections) VALUES 
-  ('1', 'Sparktree Admin', 'enterprise', 5),
-  ('2', 'Empresa Demo S.A.', 'basic', 2)
-ON CONFLICT (id) DO NOTHING;
-
--- Insertar usuarios de demo
-INSERT INTO public.users (id, organization_id, email, full_name, role, password_hash) VALUES 
-  ('1', '1', 'admin+fabpsandoval@gmail.com', 'Super Administrador', 'super_admin', 'hashed_password_placeholder'),
-  ('2', '1', 'staff+fabpsandoval@gmail.com', 'Administrador Staff', 'staff', 'hashed_password_placeholder'),
-  ('3', '2', 'empresa@demo.com', 'Empresa Demo S.A.', 'empresa', 'hashed_password_placeholder')
-ON CONFLICT (id) DO NOTHING;
-
--- Insertar conexiones WhatsApp de demo
-INSERT INTO public.whatsapp_connections (id, organization_id, user_id, display_name, phone_number, status, last_connected_at) VALUES 
-  ('1', '2', '3', 'Número Principal', '+5491112345678', 'connected', '2024-03-17T08:00:00Z'),
-  ('2', '2', '3', 'Número Secundario', '+5491187654321', 'disconnected', NULL),
-  ('3', '1', '1', 'Soporte Cliente', '+5491155556666', 'connected', '2024-03-16T15:30:00Z')
-ON CONFLICT (id) DO NOTHING;
+-- Los inserts originales usaban ids '1','2','3' que no son UUID válidos
+-- (las PKs son uuid) y abortaban cualquier instalación desde cero.
+-- Datos de prueba opcionales en: seed_data.sql / database/seeds/
+--
+-- INSERT INTO public.organizations (id, name, plan, max_whatsapp_connections) VALUES
+--   ('1', 'Sparktree Admin', 'enterprise', 5),
+--   ('2', 'Empresa Demo S.A.', 'basic', 2)
+-- ON CONFLICT (id) DO NOTHING;
+--
+-- INSERT INTO public.users (id, organization_id, email, full_name, role, password_hash) VALUES
+--   ('1', '1', 'admin+fabpsandoval@gmail.com', 'Super Administrador', 'super_admin', 'hashed_password_placeholder'),
+--   ('2', '1', 'staff+fabpsandoval@gmail.com', 'Administrador Staff', 'staff', 'hashed_password_placeholder'),
+--   ('3', '2', 'empresa@demo.com', 'Empresa Demo S.A.', 'empresa', 'hashed_password_placeholder')
+-- ON CONFLICT (id) DO NOTHING;
+--
+-- INSERT INTO public.whatsapp_connections (id, organization_id, user_id, display_name, phone_number, status, last_connected_at) VALUES
+--   ('1', '2', '3', 'Número Principal', '+5491112345678', 'connected', '2024-03-17T08:00:00Z'),
+--   ('2', '2', '3', 'Número Secundario', '+5491187654321', 'disconnected', NULL),
+--   ('3', '1', '1', 'Soporte Cliente', '+5491155556666', 'connected', '2024-03-16T15:30:00Z')
+-- ON CONFLICT (id) DO NOTHING;
 
 -- ========================================
 -- COMENTARIOS FINALES

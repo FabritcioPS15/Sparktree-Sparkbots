@@ -15,7 +15,7 @@ import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageBody } from '../../../components/layout/PageBody';
 
 const platforms = [
-  { id: 'whatsapp', name: 'WhatsApp', icon: FaWhatsapp, color: 'from-emerald-500 to-emerald-600', shadow: 'shadow-emerald-500/20', bg: 'bg-emerald-500/10', text: 'text-emerald-500', description: 'WhatsApp Business API (QR o Cloud API)', route: '/whatsapp-qr' },
+  { id: 'whatsapp', name: 'WhatsApp', icon: FaWhatsapp, color: 'from-emerald-500 to-emerald-600', shadow: 'shadow-emerald-500/20', bg: 'bg-emerald-500/10', text: 'text-emerald-500', description: 'Código QR o Cloud API de Meta', route: '/whatsapp' },
   { id: 'telegram', name: 'Telegram', icon: FaTelegram, color: 'from-blue-500 to-blue-600', shadow: 'shadow-blue-500/20', bg: 'bg-blue-500/10', text: 'text-blue-500', description: 'Bot de Telegram (Token de Bot)', route: '/telegram-config' },
   { id: 'instagram', name: 'Instagram', icon: FaInstagram, color: 'from-pink-500 to-purple-600', shadow: 'shadow-pink-500/20', bg: 'bg-pink-500/10', text: 'text-pink-500', description: 'Instagram Messaging API (OAuth)', route: '/instagram-config' },
   { id: 'facebook_messenger', name: 'Facebook Messenger', icon: FaFacebookMessenger, color: 'from-blue-600 to-blue-700', shadow: 'shadow-blue-500/20', bg: 'bg-blue-500/10', text: 'text-blue-500', description: 'Facebook Messenger Platform (OAuth)', route: '/facebook-config' },
@@ -40,10 +40,10 @@ export const Connections = () => {
     setDisconnecting(true);
     try {
       await removeConnection(disconnectTarget.id);
-      addNotification({ type: 'success', title: 'Desconectado', message: `${disconnectTarget.name} fue desconectado correctamente.` });
+      addNotification({ scope: 'user', category: 'general', type: 'success', title: 'Desconectado', message: `${disconnectTarget.name} fue desconectado correctamente.` });
     } catch (err) {
       console.error('Error disconnecting:', err);
-      addNotification({ type: 'error', title: 'Error', message: `No se pudo desconectar ${disconnectTarget.name}.` });
+      addNotification({ scope: 'user', category: 'general', type: 'error', title: 'Error', message: `No se pudo desconectar ${disconnectTarget.name}.` });
     } finally {
       setDisconnecting(false);
       setDisconnectTarget(null);

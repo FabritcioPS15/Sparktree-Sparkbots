@@ -6,148 +6,27 @@ import { useAuth } from '../../contexts/AuthContext';
 import { UserMenu } from './UserMenu';
 import { useNotifications as useNotificationContext } from '../../contexts/NotificationContext';
 import {
-  LayoutDashboard, Users, MessageSquare, BarChart3,
-  TrendingUp, Store,
-  ChevronLeft, ChevronRight, ChevronDown,
-  ShoppingBag, Tag, MessageSquareText, Sparkles,
-  Bot, Bell, Webhook,
-  Activity, Globe, DollarSign,
-  Mail, Calendar as CalendarIcon, Plus, Minus,
-  FileText, Megaphone, Cloud, Settings, HelpCircle,
-  PanelLeftClose, PanelLeftOpen, Kanban, Goal, ListTodo, Timer, Sun, Star
+  ChevronLeft, ChevronDown, Plus, Minus,
+  Bell, Settings, HelpCircle,
+  PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
-import { SiDialogflow } from 'react-icons/si';
-import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } from 'react-icons/fa';
-import { IoShareSocialSharp } from 'react-icons/io5';
 import { usePermissions } from '../../hooks/usePermissions';
 import { hasRouteAccess } from '../../modules/auth/constants';
-import { filterSidebarGroups } from './sidebarVisibility';
+import { filterSidebarGroups, applyHiddenModules } from './sidebarVisibility';
+import { useNavigationPreferences } from '../../hooks/useNavigationPreferences';
+import { sidebarGroups } from './navigationItems';
+import type { MenuItem, SidebarGroup, SubMenuItem } from './navigationItems';
 import type { Permission } from '../../types/permissions';
 
-interface SubMenuItem {
-  label: string;
-  path: string;
-  icon?: any;
-  permission?: Permission;
-  subItems?: SubMenuItem[];
-}
+// Re-exports de compatibilidad: el catálogo de preferencias y las pruebas
+// siguen importando el catálogo desde este módulo.
+export { sidebarGroups };
+export type { MenuItem, SubMenuItem, SidebarGroup };
 
-interface MenuItem {
-  icon: any;
-  label: string;
-  path: string;
-  permission?: Permission;
-  subItems?: SubMenuItem[];
-}
-
-interface SidebarGroup {
-  id: string;
-  name: string;
-  icon: any;
-  roles?: string[];
-  items: MenuItem[];
-}
-
-const sidebarGroups: SidebarGroup[] = [
-  {
-    id: 'principal',
-    name: 'Principal',
-    icon: LayoutDashboard,
-    items: [
-      { icon: LayoutDashboard, label: 'Dashboard', path: '/', permission: 'dashboard.read' },
-      { icon: Sun, label: 'Mi día', path: '/my-day', permission: 'conversations.read' },
-      { icon: MessageSquare, label: 'Conversaciones', path: '/conversations', permission: 'conversations.read' },
-      { icon: Mail, label: 'Correo', path: '/email', permission: 'settings.read' },
-      { icon: CalendarIcon, label: 'Calendario', path: '/calendar', permission: 'calendar.read' },
-      { icon: BarChart3, label: 'Analíticas', path: '/analytics', permission: 'reports.read' },
-    ]
-  },
-  {
-    id: 'pipelines',
-    name: 'Pipelines',
-    icon: Kanban,
-    items: [
-      { icon: Goal, label: 'Embudo de ventas', path: '/pipeline', permission: 'crm.read' },
-      { icon: ListTodo, label: 'Tareas', path: '/tasks', permission: 'tasks.read' },
-      { icon: TrendingUp, label: 'Todos los leads', path: '/leads', permission: 'leads.read' },
-    ]
-  },
-  {
-    id: 'crm',
-    name: 'Clientes & Atención',
-    icon: Users,
-    items: [
-      { icon: Users, label: 'Clientes', path: '/clients', permission: 'contacts.read' },
-      { icon: Sparkles, label: 'Clientes potenciales', path: '/clients/potentials', permission: 'leads.read' },
-      { icon: Bell, label: 'Recordatorios', path: '/reminders', permission: 'reminders.read' },
-      { icon: Timer, label: 'SLA', path: '/sla', permission: 'sla.read' },
-      { icon: Star, label: 'Encuestas', path: '/surveys', permission: 'reports.read' },
-    ]
-  },
-  {
-    id: 'sales',
-    name: 'Ventas & Comercial',
-    icon: ShoppingBag,
-    items: [
-      { icon: Store, label: 'Catálogos', path: '/catalogs', permission: 'catalogs.read' },
-      { icon: ShoppingBag, label: 'Pedidos', path: '/orders', permission: 'orders.read' },
-      { icon: FileText, label: 'Cotizaciones', path: '/cotizaciones', permission: 'quotes.read' },
-      { icon: Tag, label: 'Promociones', path: '/promotions', permission: 'promotions.read' },
-      { icon: Megaphone, label: 'Campañas', path: '/campaigns', permission: 'campaigns.read' },
-    ]
-  },
-  {
-    id: 'automation',
-    name: 'IA & Automatización',
-    icon: Bot,
-    items: [
-      { icon: SiDialogflow, label: 'Constructor de Bots', path: '/flow-manager', permission: 'automations.read' },
-      { icon: MessageSquareText, label: 'Plantillas de Mensajes', path: '/message-templates', permission: 'templates.read' },
-      { icon: Cloud, label: 'Templates WhatsApp', path: '/whatsapp-templates', permission: 'integrations.read' },
-    ]
-  },
-  {
-    id: 'channels',
-    name: 'Canales & Integraciones',
-    icon: IoShareSocialSharp,
-    items: [
-      {
-        icon: IoShareSocialSharp,
-        label: 'Conexiones',
-        path: '/connections',
-        permission: 'integrations.read',
-        subItems: [
-          {
-            label: 'WhatsApp',
-            path: '/whatsapp',
-            icon: FaWhatsapp,
-            subItems: [
-              { label: 'Conectar por QR', path: '/whatsapp-qr' },
-              { label: 'API de WhatsApp', path: '/whatsapp-api' },
-            ],
-          },
-          { label: 'Instagram', path: '/instagram-config', icon: FaInstagram },
-          { label: 'TikTok', path: '/tiktok-config', icon: FaTiktok },
-          { label: 'Telegram', path: '/telegram-config', icon: FaTelegram },
-          { label: 'Messenger', path: '/facebook-config', icon: FaFacebookMessenger },
-        ],
-      },
-      { icon: Webhook, label: 'Webhooks / API', path: '/webhooks', permission: 'integrations.read' },
-    ]
-  },
-  {
-    id: 'superadmin',
-    name: 'Super Admin',
-    icon: Globe,
-    roles: ['super_admin'],
-    items: [
-      { icon: Globe, label: 'Todas las Empresas', path: '/superadmin/companies', permission: 'platform.manage' },
-      { icon: Users, label: 'Usuarios y Roles', path: '/admin/staff', permission: 'platform.manage' },
-      { icon: DollarSign, label: 'Métricas del Negocio', path: '/superadmin/business-metrics', permission: 'platform.manage' },
-      { icon: Activity, label: 'Logs del Sistema', path: '/superadmin/system-logs', permission: 'platform.manage' },
-    ]
-  }
-];
+const pathMatchesItem = (pathname: string, item: MenuItem): boolean => {
+  if (pathname === item.path) return true;
+  return !!item.subItems?.some(sub => pathname === sub.path || !!sub.subItems?.some(n => pathname === n.path));
+};
 
 interface SidebarProps {
   onCollapsedChange?: (collapsed: boolean) => void;
@@ -160,21 +39,30 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
   const navigate = useNavigate();
   const { user } = useAuth();
   const { can } = usePermissions();
+  const { hiddenModules } = useNavigationPreferences();
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true');
   const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set(['/connections', '/whatsapp-qr']));
-
-  // Estado para los grupos abiertos (acordeón)
-  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set(['principal', 'pipelines', 'crm', 'sales', 'automation', 'channels', 'superadmin']));
 
   // Filtrar grupos e ítems visibles según rol (prefijos de ruta) y permisos
   // efectivos de la organización activa. La autorización real sigue en el
   // servidor; esto solo oculta UI.
   const getVisibleGroups = (): SidebarGroup[] => {
     const role = user?.role || 'empresa';
-    return filterSidebarGroups(sidebarGroups, role, can);
+    // RBAC primero (autoridad), preferencias personales después (solo ocultan).
+    return applyHiddenModules(filterSidebarGroups(sidebarGroups, role, can), hiddenModules);
   };
 
   const visibleGroups = getVisibleGroups();
+
+  // V5 — acordeón: solo el grupo que contiene la ruta activa está abierto.
+  const activeGroupId = visibleGroups.find(group =>
+    group.items.some(item => pathMatchesItem(location.pathname, item))
+  )?.id ?? null;
+
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() =>
+    new Set(activeGroupId ? [activeGroupId] : [])
+  );
+
   const [collapsedMenu, setCollapsedMenu] = useState<{
     groupId: string;
     top: number;
@@ -257,22 +145,13 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
     });
   };
 
-  // Auto-expander el grupo correspondiente a la ruta actual
+  // Al cambiar de ruta, el acordeón muestra solo el grupo activo.
   useEffect(() => {
-    const currentPath = location.pathname;
-    visibleGroups.forEach(group => {
-      const containsActivePath = group.items.some(item => {
-        if (item.path === currentPath) return true;
-        if (item.subItems) {
-          return item.subItems.some(sub => sub.path === currentPath || sub.subItems?.some(n => n.path === currentPath));
-        }
-        return false;
-      });
-      if (containsActivePath) {
-        setOpenGroups(prev => new Set([...prev, group.id]));
-      }
-    });
-  }, [location.pathname]);
+    if (!activeGroupId) return;
+    setOpenGroups(prev =>
+      prev.size === 1 && prev.has(activeGroupId) ? prev : new Set([activeGroupId])
+    );
+  }, [activeGroupId]);
 
   const toggleCollapsed = () => {
     const next = !collapsed;
@@ -284,13 +163,9 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
 
   const toggleGroup = (groupId: string) => {
     setOpenGroups(prev => {
-      const next = new Set(prev);
-      if (next.has(groupId)) {
-        next.delete(groupId);
-      } else {
-        next.add(groupId);
-      }
-      return next;
+      // Acordeón: abrir un grupo cierra los demás; pulsar el abierto lo cierra.
+      if (prev.size === 1 && prev.has(groupId)) return new Set();
+      return new Set([groupId]);
     });
   };
 
@@ -306,17 +181,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
     });
   };
 
-  const isPathOrChildActive = (item: MenuItem): boolean => {
-    if (location.pathname === item.path) return true;
-    if (item.subItems) {
-      return item.subItems.some(sub => {
-        if (location.pathname === sub.path) return true;
-        if (sub.subItems) return sub.subItems.some(n => location.pathname === n.path);
-        return false;
-      });
-    }
-    return false;
-  };
+  const isPathOrChildActive = (item: MenuItem): boolean => pathMatchesItem(location.pathname, item);
 
   let unreadNotificationsCount = 0;
   try {
@@ -341,7 +206,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
         permission: 'conversations.read' as Permission,
       },
       {
-        label: 'Centro de Notificaciones',
+        label: 'Notificaciones',
         path: '/notifications',
         icon: Bell,
         badge: unreadNotificationsCount,
@@ -425,6 +290,12 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
             const isGroupOpen = openGroups.has(group.id);
             const isGroupActive = group.items.some(item => isPathOrChildActive(item));
             const sideCollapsed = collapsed && !mobile;
+            // V5 — grupo de un solo destino sin submenús = acceso directo.
+            const singleDirectItem = group.items.length === 1 && !group.items[0].subItems?.length
+              ? group.items[0]
+              : null;
+            const DirectIcon = singleDirectItem?.icon;
+            const isDirectActive = !!singleDirectItem && location.pathname === singleDirectItem.path;
 
             return (
               <div key={group.id} className="space-y-1 pt-1">
@@ -432,6 +303,25 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
                 {!sideCollapsed ? (
                   <div>
                     <div className="mx-2 mb-1.5 h-px bg-gradient-to-r from-transparent via-slate-200 dark:via-slate-800/80 to-transparent" />
+                    {singleDirectItem && DirectIcon ? (
+                      <Link
+                        to={singleDirectItem.path}
+                        onClick={() => { if (mobile && onMobileClose) onMobileClose(); }}
+                        aria-current={isDirectActive ? 'page' : undefined}
+                        className={`w-full group/btn flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm font-semibold transition-all duration-200 ${isDirectActive
+                          ? 'bg-accent-500/10 text-slate-900 dark:text-accent-300 border border-accent-500/20'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-white/5'
+                          }`}
+                      >
+                        <div className={`w-6 h-6 rounded-lg flex items-center justify-center transition-colors shrink-0 ${isDirectActive
+                          ? 'bg-accent-500 text-white shadow-xs'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-400 group-hover/btn:text-slate-600 dark:group-hover/btn:text-slate-200'
+                          }`}>
+                          <DirectIcon className="w-3.5 h-3.5" />
+                        </div>
+                        <span className="truncate flex-1 text-left">{singleDirectItem.label}</span>
+                      </Link>
+                    ) : (
                     <button
                       type="button"
                       onClick={() => toggleGroup(group.id)}
@@ -447,7 +337,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
                           }`}>
                           <GroupIcon className="w-3.5 h-3.5" />
                         </div>
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider truncate">{group.name}</span>
+                        <span className="text-xs font-semibold truncate">{group.name}</span>
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -462,16 +352,24 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
                         </div>
                       </div>
                     </button>
+                    )}
                   </div>
                 ) : (
                   <div className="flex justify-center py-1">
                     <button
                       ref={node => { collapsedGroupButtons.current[group.id] = node; }}
                       type="button"
-                      onClick={() => toggleCollapsedGroup(group.id)}
-                      aria-label={group.name}
-                      aria-expanded={activeCollapsedGroupId === group.id}
-                      aria-controls={activeCollapsedGroupId === group.id ? `sidebar-group-${group.id}` : undefined}
+                      onClick={() => {
+                        if (singleDirectItem) {
+                          setCollapsedMenu(null);
+                          navigate(singleDirectItem.path);
+                          return;
+                        }
+                        toggleCollapsedGroup(group.id);
+                      }}
+                      aria-label={singleDirectItem ? singleDirectItem.label : group.name}
+                      aria-expanded={singleDirectItem ? undefined : activeCollapsedGroupId === group.id}
+                      aria-controls={!singleDirectItem && activeCollapsedGroupId === group.id ? `sidebar-group-${group.id}` : undefined}
                       title={group.name}
                       className={`group/header relative flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1a1a1a] ${activeCollapsedGroupId === group.id
                         ? 'bg-accent-500 text-white shadow-md shadow-accent-500/20'
@@ -488,8 +386,8 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
                   </div>
                 )}
 
-                {/* Ítems del Grupo */}
-                {!sideCollapsed && isGroupOpen && (
+                {/* Ítems del Grupo (los grupos de acceso directo no listan ítems) */}
+                {!sideCollapsed && isGroupOpen && !singleDirectItem && (
                   <div className={`${sideCollapsed ? 'space-y-1' : 'pl-1 space-y-0.5 border-l-2 border-slate-100 dark:border-slate-800 ml-2 mt-0.5'}`}>
                     {group.items.map((item) => {
                       const Icon = item.icon;
@@ -532,7 +430,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
 
                             {!sideCollapsed && (
                               <>
-                                <span className="text-[11.5px] truncate flex-1 leading-none">{item.label}</span>
+                                <span className="text-sm truncate flex-1 leading-5">{item.label}</span>
                                 {hasSubItems && (
                                   <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
                                 )}
@@ -663,7 +561,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
 
                   {!sideCollapsed && (
                     <>
-                      <span className="text-[11.5px] truncate flex-1 leading-none">{action.label}</span>
+                      <span className="text-sm truncate flex-1 leading-5">{action.label}</span>
                       {action.badge && action.badge > 0 ? (
                         <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400">
                           {action.badge}
@@ -703,7 +601,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
         <div
           ref={collapsedFlyoutRef}
           id={`sidebar-group-${activeCollapsedGroup.id}`}
-          className="fixed z-[80] flex max-h-[calc(100vh-24px)] w-64 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-950/15 dark:border-slate-700 dark:bg-[#202020] dark:shadow-black/40"
+          className="fixed z-[80] flex max-h-[calc(100vh_-_24px)] w-64 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-950/15 dark:border-slate-700 dark:bg-[#202020] dark:shadow-black/40"
           style={{ top: collapsedMenu.top, left: collapsedMenu.left }}
         >
           <div className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-3 dark:border-white/10">

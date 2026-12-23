@@ -26,6 +26,23 @@ const pillColors: Record<string, string> = {
   red: 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/20',
 };
 
+/** Para vistas cuyo título visible ya está en la barra de navegación. */
+export const CompactPageHeader = ({ title, children, action }: {
+  title: string;
+  children?: React.ReactNode;
+  action?: React.ReactNode;
+}) => (
+  <>
+    <h1 className="sr-only">{title}</h1>
+    {(children || action) && (
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+        {children}
+        {action}
+      </div>
+    )}
+  </>
+);
+
 export const PageHeader = ({ title, highlight, description, icon: Icon, action, meta }: PageHeaderProps) => {
   return (
     <div className="-mx-4 md:-mx-6 mb-5">
@@ -37,7 +54,7 @@ export const PageHeader = ({ title, highlight, description, icon: Icon, action, 
         {/* Left accent bar */}
         <div className="absolute left-0 top-2 bottom-2 w-1.5 bg-gradient-to-b from-accent-500 via-accent-500/70 to-accent-500/20 rounded-r-full" />
 
-        <div className="flex items-center gap-4 relative z-10 min-w-0">
+        <div className="flex flex-1 items-center gap-4 relative z-10 min-w-0">
           {Icon && (
             <div className="hidden sm:flex p-2.5 bg-accent-500/15 rounded-xl text-accent-500 dark:text-accent-400 border border-accent-500/30 dark:border-accent-500/20 shadow-lg shadow-accent-500/25 shrink-0">
               <Icon className="w-5 h-5" strokeWidth={1.5} />
@@ -79,7 +96,7 @@ export const PageHeader = ({ title, highlight, description, icon: Icon, action, 
         </div>
 
         {action && (
-          <div className="relative z-10 flex items-center shrink-0">
+          <div className="relative z-10 flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto md:shrink-0 md:justify-end [&>div]:max-w-full [&>div]:flex-wrap">
             {action}
           </div>
         )}

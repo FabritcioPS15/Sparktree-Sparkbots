@@ -455,11 +455,12 @@ export const CreateCampaignModal = ({ open, onClose, onCreated }: CreateCampaign
                       <span className="text-xs text-violet-400">Cargando templates de Meta...</span>
                     </div>
                   ) : metaTemplates.length > 0 ? (
-                    <select
+                    <Dropdown
+                      className="mt-1.5 border-violet-300 dark:border-violet-700"
                       value={metaTemplateName}
-                      onChange={(e) => {
-                        const tpl = metaTemplates.find((t: any) => t.name === e.target.value);
-                        setMetaTemplateName(e.target.value);
+                      onChange={(tplName) => {
+                        const tpl = metaTemplates.find((t: any) => t.name === tplName);
+                        setMetaTemplateName(tplName);
                         setMetaTemplateLanguage(tpl?.language || 'es');
                         if (tpl) {
                           const bodyComp = tpl.components?.find((c: any) => c.type === 'BODY');
@@ -468,15 +469,15 @@ export const CreateCampaignModal = ({ open, onClose, onCreated }: CreateCampaign
                           }
                         }
                       }}
-                      className="w-full mt-1.5 px-4 py-3 dark:bg-white/5 border border-violet-300 dark:border-violet-700 rounded-xl focus:border-violet-500/50 focus:ring-4 focus:ring-violet-500/5 outline-none transition-all text-sm font-bold text-slate-900 dark:text-white"
-                    >
-                      <option value="">Seleccionar template...</option>
-                      {metaTemplates.map((t: any) => (
-                        <option key={t.name} value={t.name}>
-                          {t.name} — {t.language} ({t.status})
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Seleccionar template..."
+                      options={[
+                        { value: '', label: 'Seleccionar template...' },
+                        ...metaTemplates.map((t: any) => ({
+                          value: t.name,
+                          label: `${t.name} — ${t.language} (${t.status})`,
+                        })),
+                      ]}
+                    />
                   ) : (
                     <input
                       type="text"
