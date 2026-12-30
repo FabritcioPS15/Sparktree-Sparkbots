@@ -1,3 +1,4 @@
+import { EmojiText } from '../../../components/ui/EmojiText';
 import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -583,7 +584,7 @@ export const Reminders = () => {
                           </div>
                           <div className="min-w-0">
                             <p className={`${LIST_PRIMARY} leading-tight truncate max-w-[150px]`}>
-                              {reminder.name}
+                              <EmojiText>{reminder.name}</EmojiText>
                             </p>
                             <div className="flex items-center gap-1 mt-0.5">
                               <ScheduleIcon className="w-3 h-3 text-slate-400" />

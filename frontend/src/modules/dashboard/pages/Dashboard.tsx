@@ -23,16 +23,10 @@ import { ActivityTimeline } from '../components/ActivityTimeline';
 import { MainChart } from '../components/MainChart';
 import { DashboardCard } from '../components/DashboardCard';
 import { WorkspaceSetupChecklist } from '../components/WorkspaceSetupChecklist';
+import { DashboardTutorial } from '../components/DashboardTutorial';
 
 const formatCurrency = (value: number) =>
   value.toLocaleString('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 0 });
-
-const getGreeting = () => {
-  const hour = new Date().getHours();
-  if (hour >= 6 && hour < 12) return 'Buenos días,';
-  if (hour >= 12 && hour < 19) return 'Buenas tardes,';
-  return 'Buenas noches,';
-};
 
 export const Dashboard = () => {
   const navigate = useNavigate();
@@ -147,8 +141,6 @@ export const Dashboard = () => {
   );
 
   const connectedChannels = connections.filter(c => c.status === 'connected').length;
-  const firstName = user?.full_name?.split(' ')[0] || 'usuario';
-
   const quickActions = [
     { name: 'Nuevo Cliente', path: '/clients', icon: UserPlus, color: 'text-primary-500' },
     { name: 'Nueva Cotización', path: '/cotizaciones', icon: FileText, color: 'text-violet-500' },
@@ -160,40 +152,46 @@ export const Dashboard = () => {
 
   return (
     <PageContainer>
-      <PageHeader
-        title={getGreeting()}
-        highlight={firstName}
-        description="Este es el resumen de actividad y rendimiento de tu espacio de trabajo."
-        icon={LayoutDashboard}
-        meta={[
-          { label: 'Canales conectados', value: `${connectedChannels}/${connections.length}`, color: connectedChannels > 0 ? 'emerald' : 'amber', icon: Activity },
-          { label: 'Clientes', value: crm.totalClients.toLocaleString(), color: 'blue', icon: Users },
-          { label: 'Oportunidades', value: crm.totalDeals.toLocaleString(), color: 'violet', icon: Target },
-        ]}
-        action={
-          <div className="flex flex-wrap gap-2">
-            <HeaderButton
-              variant="ghost"
-              onClick={() => navigate('/analytics')}
-              icon={<Activity className="w-4 h-4" />}
-            >
-              Ver Analíticas
-            </HeaderButton>
-            <HeaderButton
-              variant="primary"
-              onClick={() => navigate('/flow-manager')}
-              icon={<Play className="w-4 h-4" />}
-            >
-              Crear Flujo
-            </HeaderButton>
-          </div>
-        }
-      />
-
       <PageBody>
         <div className="space-y-5">
+          <section className="relative isolate overflow-hidden rounded-xl border border-slate-800 bg-[#0b1d2a] text-white shadow-sm dark:border-slate-700" aria-label="Resumen del espacio de trabajo">
+            <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_85%_45%,rgba(17,120,103,.36),transparent_42%),linear-gradient(115deg,#0b1d2a,#112c3a)]" />
+            <div className="relative flex min-h-[150px] flex-col justify-between gap-4 px-5 py-5 sm:flex-row sm:items-center sm:px-7">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-emerald-200/80">SparkBot · Resumen operativo</p>
+                <h2 className="mt-2 max-w-xl text-xl font-semibold leading-tight tracking-tight sm:text-2xl">Todo tu CRM, conectado.</h2>
+                <p className="mt-1.5 max-w-lg text-xs leading-relaxed text-slate-300 sm:text-sm">
+                  Revisa clientes, conversaciones y resultados desde un mismo lugar.
+                </p>
+                <div className="mt-3 inline-flex items-center gap-2 text-xs font-medium text-slate-200">
+                  <span className={`h-2 w-2 rounded-full ${connectedChannels ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+                  {connectedChannels ? `${connectedChannels} canal${connectedChannels === 1 ? '' : 'es'} conectado${connectedChannels === 1 ? '' : 's'}` : 'Conecta tu primer canal para comenzar'}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                <DashboardTutorial userId={user?.id} />
+                <HeaderButton
+                  variant="ghost"
+                  className="!text-slate-200 hover:!bg-white/10 hover:!text-white"
+                  onClick={() => navigate('/analytics')}
+                  icon={<Activity className="h-4 w-4" />}
+                >
+                  Ver analíticas
+                </HeaderButton>
+                <HeaderButton
+                  variant="primary"
+                  className="border border-white/15"
+                  onClick={() => navigate('/flow-manager')}
+                  icon={<Play className="h-4 w-4" />}
+                >
+                  Crear flujo
+                </HeaderButton>
+              </div>
+            </div>
+          </section>
+
           {/* KPIs Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div data-tour="dashboard-kpis" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
             <MetricCard
               title="Clientes"
               value={dashboardStats.totalContacts.toLocaleString()}
@@ -235,20 +233,22 @@ export const Dashboard = () => {
           />
 
           {/* Main Chart */}
-          <MainChart
-            data={messagesData}
-            loading={chartLoading}
-            selectedRange={selectedTimeRange}
-            onRangeChange={handleRangeChange}
-            showCustomRange={showCustomRange}
-            startDate={startDate}
-            endDate={endDate}
-            onStartDateChange={setStartDate}
-            onEndDateChange={setEndDate}
-          />
+          <div data-tour="dashboard-chart">
+            <MainChart
+              data={messagesData}
+              loading={chartLoading}
+              selectedRange={selectedTimeRange}
+              onRangeChange={handleRangeChange}
+              showCustomRange={showCustomRange}
+              startDate={startDate}
+              endDate={endDate}
+              onStartDateChange={setStartDate}
+              onEndDateChange={setEndDate}
+            />
+          </div>
 
           {/* Insights + Activity */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div data-tour="dashboard-insights" className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <AIInsights insights={dashboardInsights} />
             <ActivityTimeline activities={dashboardActivity} />
           </div>
@@ -256,7 +256,7 @@ export const Dashboard = () => {
           {/* Bottom Grids */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {/* Canales */}
-            <DashboardCard title="Estado de Canales" icon={<Box className="w-4 h-4" />}>
+            <DashboardCard data-tour="dashboard-channels" title="Estado de Canales" icon={<Box className="w-4 h-4" />}>
               <div className="space-y-3 mt-4">
                 {platformData.map((platform) => {
                   const connection = connections.find(c => c.platform_type === platform.id);
@@ -285,7 +285,7 @@ export const Dashboard = () => {
             </DashboardCard>
 
             {/* Quick Actions */}
-            <DashboardCard title="Acciones Rápidas" icon={<Zap className="w-4 h-4" />}>
+            <DashboardCard data-tour="dashboard-quick-actions" title="Acciones Rápidas" icon={<Zap className="w-4 h-4" />}>
               <div className="grid grid-cols-2 gap-3 mt-4">
                 {quickActions.map(action => {
                   const Icon = action.icon;

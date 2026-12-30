@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
-import { Clock, ImagePlus, Smile, Sticker as StickerIcon, Trash2, X } from 'lucide-react';
-import { EMOJI_CATEGORIES } from '../data/emojiData';
+import { Search, ImagePlus, Smile, Sticker as StickerIcon, Trash2, X } from 'lucide-react';
+import { categories, catalog, byEmoji, normalize } from '../data/emojiData';
+import { artwork } from '../../../components/ui/emojiArtwork';
 import type { ChatSticker } from '../utils/stickerLibrary';
 
 type Props = {
@@ -15,7 +16,7 @@ type Props = {
 };
 
 const tabClass = (active: boolean) =>
-  `flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${
+  `flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all ${
     active
       ? 'bg-accent-500/10 text-accent-600 dark:text-accent-400'
       : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-200'
@@ -31,14 +32,18 @@ export const EmojiStickerPicker = ({
   onClose,
 }: Props) => {
   const [tab, setTab] = useState<'emoji' | 'stickers'>('emoji');
-  const [activeCategory, setActiveCategory] = useState<string>(() =>
-    recentEmojis.length > 0 ? 'recent' : EMOJI_CATEGORIES[0].id
-  );
+  const [group, setGroup] = useState(recentEmojis.length ? -1 : 0);
+  const [search, setSearch] = useState('');
+  const [tone, setTone] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const activeEmojis = activeCategory === 'recent'
-    ? recentEmojis
-    : EMOJI_CATEGORIES.find(c => c.id === activeCategory)?.emojis || [];
+  const words = normalize(search.trim()).split(/\s+/);
+  const searching = Boolean(search.trim());
+  const results = searching
+    ? catalog.filter(item => words.every(word => item.keywords.includes(word)))
+    : catalog.filter(item => item.group === group);
+  const items = !searching && group === -1
+    ? recentEmojis.map(unicode => ({ unicode, label: byEmoji.get(unicode) ?? unicode }))
+    : results.map(item => tone && item.skins?.length === 5 ? item.skins[tone - 1] : item);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -47,10 +52,10 @@ export const EmojiStickerPicker = ({
   };
 
   return (
-    <div className="absolute bottom-full right-0 mb-2 w-72 max-w-[calc(100vw_-_24px)] sm:w-[348px] sm:max-w-none bg-white dark:bg-dark-card border border-gray-100 dark:border-white/5 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-      <div className="flex items-center gap-0.5 p-1.5 border-b border-gray-100 dark:border-white/5">
+    <div className="absolute bottom-full right-0 mb-2 w-[400px] max-w-[calc(100vw-2rem)] max-h-[min(440px,65dvh)] flex flex-col bg-white dark:bg-dark-card border border-gray-100 dark:border-white/5 rounded-2xl shadow-2xl z-[var(--z-dropdown)] overflow-y-auto overflow-x-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div className="flex items-center shrink-0 gap-1 p-2 border-b border-gray-100 dark:border-white/5">
         <button type="button" onClick={() => setTab('emoji')} className={tabClass(tab === 'emoji')}>
-          <Smile className="w-3.5 h-3.5" />
+          <Smile className="w-4 h-4" />
           Emojis
         </button>
         <button type="button" onClick={() => setTab('stickers')} className={tabClass(tab === 'stickers')}>
@@ -72,56 +77,50 @@ export const EmojiStickerPicker = ({
 
       {tab === 'emoji' ? (
         <>
-          <div className="flex items-center gap-0.5 px-1.5 py-1 border-b border-gray-100 dark:border-white/5 overflow-x-auto custom-scrollbar">
-            <button
-              type="button"
-              title="Recientes"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setActiveCategory('recent')}
-              className={`shrink-0 w-7 h-7 flex items-center justify-center rounded-lg transition-all ${
-                activeCategory === 'recent' ? 'bg-gray-100 dark:bg-white/10 text-accent-500' : 'text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5'
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5" />
+          <div className="flex shrink-0 items-center gap-2 px-3 pt-3">
+            <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-slate-100 px-3 text-slate-500 focus-within:ring-2 focus-within:ring-accent-500 dark:bg-white/10 dark:text-slate-300">
+              <Search className="h-4 w-4 shrink-0" />
+              <input type="search" aria-label="Buscar emojis" placeholder="Buscar emojis" value={search}
+                onChange={e => setSearch(e.target.value)}
+                className="h-10 w-full min-w-0 bg-transparent text-sm text-slate-900 outline-none dark:text-white" />
+            </label>
+            <button type="button" aria-label="Cambiar tono de piel" title="Cambiar tono de piel"
+              className="h-10 w-10 rounded-xl bg-slate-100 text-xl dark:bg-white/10"
+              onClick={() => setTone(value => (value + 1) % 6)}>
+              {['👋','👋🏻','👋🏼','👋🏽','👋🏾','👋🏿'][tone]}
             </button>
-            <div className="w-px h-4 bg-gray-100 dark:bg-white/10 mx-0.5 shrink-0" />
-            {EMOJI_CATEGORIES.map(category => (
-              <button
-                key={category.id}
-                type="button"
-                title={category.label}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setActiveCategory(category.id)}
-                className={`shrink-0 w-7 h-7 flex items-center justify-center rounded-lg text-[16px] leading-none transition-all ${
-                  activeCategory === category.id ? 'bg-gray-100 dark:bg-white/10 scale-110' : 'hover:bg-gray-50 dark:hover:bg-white/5 opacity-70 hover:opacity-100'
-                }`}
-              >
-                {category.icon}
+          </div>
+          <div className="grid shrink-0 grid-cols-10 gap-0.5 px-2 py-2">
+            {categories.map(({ id, label, icon: Icon }) => (
+              <button key={id} type="button" title={label} aria-label={label} aria-pressed={!searching && group === id}
+                onClick={() => { setGroup(id); setSearch(''); }}
+                className="flex h-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 aria-pressed:bg-accent-500/10 aria-pressed:text-accent-600 dark:text-slate-400 dark:hover:bg-white/10 dark:aria-pressed:text-accent-400">
+                <Icon className="h-[18px] w-[18px]" />
               </button>
             ))}
           </div>
-
-          <div className="max-h-56 overflow-y-auto custom-scrollbar p-2">
-            {activeCategory === 'recent' && recentEmojis.length === 0 ? (
-              <p className="text-[10px] font-bold text-gray-400 text-center py-6">
-                Los emojis que uses aparecerán aquí.
-              </p>
-            ) : (
-              <div className="grid grid-cols-8 gap-0.5">
-                {activeEmojis.map((emoji, i) => (
-                  <button
-                    key={`${emoji}-${i}`}
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => onEmoji(emoji)}
-                    aria-label={`Insertar emoji ${emoji}`}
-                    title={emoji}
-                    className="w-full aspect-square flex items-center justify-center text-[24px] sm:text-[26px] leading-none rounded-xl hover:bg-gray-100 dark:hover:bg-white/10 transition-all hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
-                  >
-                    {emoji}
-                  </button>
-                ))}
+          <div className="flex shrink-0 items-center justify-between border-t border-slate-100 px-4 py-2 text-xs font-semibold text-slate-600 dark:border-white/10 dark:text-slate-300" aria-live="polite">
+            <span>{searching ? 'Resultados' : categories.find(c => c.id === group)?.label}</span>
+            <span className="tabular-nums">{items.length}</span>
+          </div>
+          <div key={group + ':' + search} className="custom-scrollbar min-h-20 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
+            {items.length ? (
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(38px,1fr))] gap-0.5">
+                {items.map(({ unicode, label }) => {
+                  const src = artwork(unicode);
+                  return (
+                    <button key={unicode} type="button" title={label} aria-label={label}
+                      onMouseDown={e => e.preventDefault()} onClick={() => onEmoji(unicode)}
+                      className="group/emoji flex h-10 items-center justify-center rounded-lg text-2xl hover:bg-accent-500/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-500">
+                      {src ? <img src={src} alt="" loading="lazy" draggable={false} className="h-7 w-7 motion-safe:transition-transform motion-safe:group-hover/emoji:scale-110" /> : unicode}
+                    </button>
+                  );
+                })}
               </div>
+            ) : (
+              <p className="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+                {searching ? 'Sin resultados. Prueba con otra palabra.' : 'Los emojis que uses aparecerán aquí.'}
+              </p>
             )}
           </div>
         </>

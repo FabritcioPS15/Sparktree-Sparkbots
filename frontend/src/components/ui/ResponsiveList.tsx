@@ -81,8 +81,9 @@ export function ResponsiveList<T extends Record<string, any>>({
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
+      <div className="flex flex-col items-center justify-center gap-3 h-64">
         <Loader size="md" />
+        <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Cargando…</p>
       </div>
     );
   }

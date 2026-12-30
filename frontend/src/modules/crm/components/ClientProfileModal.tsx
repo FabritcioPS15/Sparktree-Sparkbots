@@ -1,3 +1,4 @@
+import { EmojiText } from '../../../components/ui/EmojiText';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,6 +18,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { queryKeys, tenantKey } from '../../../services/queryKeys';
+import { formatCurrency } from '../../../utils/currency';
 
 interface ClientProfileModalProps {
   open: boolean;
@@ -43,10 +45,10 @@ const last9 = (v?: string) => (v || '').replace(/\D/g, '').slice(-9);
 const formatDate = (value?: string) => {
   if (!value) return '—';
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('es-ES', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('es-PE', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 
-const formatMoney = (v: number) => `S/ ${Number(v || 0).toLocaleString('es-PE', { minimumFractionDigits: 2 })}`;
+const formatMoney = (v: number) => formatCurrency(Number(v || 0));
 
 const STAGE_LABELS: Record<string, string> = {
   prospecting: 'Prospectación',
@@ -290,33 +292,37 @@ export const ClientProfileModal = ({ open, onClose, client, conversations, getPh
             {canManageTasks && (
               <form
                 onSubmit={(event) => { event.preventDefault(); createTaskMutation.mutate(); }}
-                className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50 sm:grid-cols-[minmax(0,1fr)_auto]"
+                className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50 sm:grid-cols-[minmax(0,1fr)_9.5rem_auto]"
               >
-                <label className="sr-only" htmlFor="client-follow-up-title">Descripción del seguimiento</label>
-                <input
-                  id="client-follow-up-title"
-                  value={newTaskTitle}
-                  onChange={(event) => setNewTaskTitle(event.target.value)}
-                  placeholder="Ej. Llamar para confirmar la propuesta"
-                  maxLength={180}
-                  required
-                  className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                />
-                <div className="flex gap-2">
-                  <label className="sr-only" htmlFor="client-follow-up-date">Fecha límite</label>
+                <div className="min-w-0">
+                  <label htmlFor="client-follow-up-title" className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Descripción del seguimiento</label>
+                  <input
+                    id="client-follow-up-title"
+                    value={newTaskTitle}
+                    onChange={(event) => setNewTaskTitle(event.target.value)}
+                    placeholder="Ej. Llamar para confirmar la propuesta"
+                    maxLength={180}
+                    required
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="client-follow-up-date" className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Fecha límite</label>
                   <input
                     id="client-follow-up-date"
                     type="date"
                     value={newTaskDueAt}
                     onChange={(event) => setNewTaskDueAt(event.target.value)}
-                    className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2.5 text-sm text-slate-700 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   />
+                </div>
+                <div className="flex items-end">
                   <button
                     type="submit"
                     disabled={createTaskMutation.isLoading || !newTaskTitle.trim()}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-accent-500 px-3 py-2 text-xs font-bold text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-lg bg-accent-500 px-4 py-2.5 text-sm font-bold text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {createTaskMutation.isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                    {createTaskMutation.isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                     Crear
                   </button>
                 </div>
@@ -340,7 +346,7 @@ export const ClientProfileModal = ({ open, onClose, client, conversations, getPh
                 {taskList.map((task: any) => (
                   <div key={task.id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800/50">
                     <div className="min-w-0 flex-1">
-                      <p className={`${LIST_PRIMARY} truncate`}>{task.title}</p>
+                      <p className={`${LIST_PRIMARY} truncate`}><EmojiText>{task.title}</EmojiText></p>
                       <p className={LIST_SECONDARY}>
                         {task.due_at ? `Vence ${formatDate(task.due_at)}` : 'Sin fecha límite'}
                         {task.assigned_user?.full_name ? ` · ${task.assigned_user.full_name}` : ''}
@@ -367,7 +373,7 @@ export const ClientProfileModal = ({ open, onClose, client, conversations, getPh
         )}
 
         {tab === 'activity' && (
-          <div className="max-h-[55vh] overflow-y-auto custom-scrollbar pr-1">
+          <div className="max-h-[75vh] overflow-y-auto custom-scrollbar pr-1">
             <EntityActivityTimeline contactId={user.id} limit={30} />
           </div>
         )}

@@ -1,3 +1,4 @@
+import { EmojiText } from './EmojiText';
 import React, { useEffect, useState, useRef } from 'react';
 import { Notification as NotificationType } from 'reapop';
 import { CheckCircle, AlertTriangle, Info, X, ShieldAlert, Sparkles } from 'lucide-react';
@@ -106,12 +107,12 @@ export const CustomNotification = ({
         <div className="flex-1 min-w-0">
           {notification.title && (
             <h4 className="text-sm font-bold leading-snug text-gray-900 dark:text-gray-50">
-              {notification.title}
+              <EmojiText>{notification.title}</EmojiText>
             </h4>
           )}
           {notification.message && (
             <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed mt-0.5">
-              {notification.message}
+              <EmojiText>{notification.message}</EmojiText>
             </p>
           )}
           {notification.buttons && notification.buttons.length > 0 && (

@@ -1,3 +1,4 @@
+import { EmojiText } from '../../../components/ui/EmojiText';
 import { useState, useEffect, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -269,13 +270,13 @@ const WhatsAppPreview = ({
         <div className="bg-white dark:bg-[#1f2937] rounded-xl p-3 shadow-sm relative">
           <div className="absolute -left-2 top-3 w-0 h-0 border-t-[6px] border-t-transparent border-r-[8px] border-r-white dark:border-r-[#1f2937] border-b-[6px] border-b-transparent" />
           {header && (
-            <p className="text-[11px] font-black text-slate-900 dark:text-white mb-1.5 leading-snug">{header}</p>
+            <p className="text-[11px] font-black text-slate-900 dark:text-white mb-1.5 leading-snug"><EmojiText>{header}</EmojiText></p>
           )}
           <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
-            {body || <span className="text-slate-400 italic">Escribe el cuerpo del mensaje...</span>}
+            {body ? <EmojiText>{body}</EmojiText> : <span className="text-slate-400 italic">Escribe el cuerpo del mensaje...</span>}
           </p>
           {footer && (
-            <p className="text-[10px] text-slate-400 mt-1.5 leading-snug">{footer}</p>
+            <p className="text-[10px] text-slate-400 mt-1.5 leading-snug"><EmojiText>{footer}</EmojiText></p>
           )}
           <p className="text-right text-[9px] text-slate-400 mt-1">{timeStr} ✓✓</p>
         </div>

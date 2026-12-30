@@ -229,7 +229,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
           className={`
           flex items-center px-3.5
           bg-gradient-to-b from-slate-50/80 to-transparent dark:from-white/[0.02] to-transparent
-          ${sideCollapsed ? 'justify-center h-auto py-3' : 'h-[72px]'}
+          ${sideCollapsed ? 'justify-center h-auto py-3' : 'h-[84px]'}
         `}
         >
           {sideCollapsed ? (
@@ -253,11 +253,11 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
             </button>
           ) : (
             <div className="flex items-center justify-between w-full gap-2">
-              <div className="flex h-14 min-w-0 flex-1 items-center">
+              <div className="flex h-16 min-w-0 flex-1 items-center">
                 <img
-                  src="/Logotipo_SparkTree_Systems.svg"
+                  src="/logo.jpg"
                   alt="SparkTree Systems"
-                  className="h-full w-full object-contain dark:invert"
+                  className="h-full w-full object-contain"
                 />
               </div>
               {!mobile && (

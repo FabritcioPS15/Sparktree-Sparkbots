@@ -1,3 +1,4 @@
+import { EmojiText } from '../../../components/ui/EmojiText';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -121,7 +122,7 @@ const TaskRow = ({ task, onComplete, completing }: { task: WorkQueueTask; onComp
     )}
     <ListTodo className={`w-4 h-4 shrink-0 ${task.overdue ? 'text-red-500' : task.dueToday ? 'text-amber-500' : 'text-slate-400'}`} />
     <div className="flex-1 min-w-0">
-      <p className={`${LIST_PRIMARY} truncate`}>{task.title}</p>
+      <p className={`${LIST_PRIMARY} truncate`}><EmojiText>{task.title}</EmojiText></p>
       <p className={`${LIST_SECONDARY}`}>
         {task.dueAt ? `Vence ${fmtDateTime(task.dueAt)}` : 'Sin fecha límite'}
         {task.status === 'in_progress' && ' · en curso'}

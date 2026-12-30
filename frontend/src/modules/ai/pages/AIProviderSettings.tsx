@@ -291,7 +291,7 @@ export const AIProviderSettings = () => {
       />
 
       <PageBody scrollable={true}>
-        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm p-6 space-y-6">
+        <div className="space-y-5">
 
           {globalError && (
             <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-start gap-3">
@@ -302,7 +302,7 @@ export const AIProviderSettings = () => {
           )}
 
           {/* Info banner */}
-          <div className="p-4 bg-blue-500/5 border border-blue-500/10 rounded-xl flex items-start gap-3">
+          <div className="p-4 bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 rounded-xl flex items-start gap-3">
             <Settings2 className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
             <div>
               <p className="text-xs font-bold text-slate-900 dark:text-white mb-1">Configuración de Proveedores LLM</p>
@@ -313,7 +313,7 @@ export const AIProviderSettings = () => {
           </div>
 
           {/* Provider cards */}
-          <div id="provider-cards" className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div id="provider-cards" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {(Object.entries(providerMeta) as [LLMProvider, typeof providerMeta['openai']][]).map(([key, meta]) => {
               const prov = providers[key];
               const isEditing = editing === key;
@@ -325,20 +325,20 @@ export const AIProviderSettings = () => {
                 : '';
 
               return (
-                <div key={key} className="group bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 shadow-sm overflow-hidden transition-all duration-300 hover:border-accent-500/40 hover:shadow-lg hover:shadow-accent-500/5">
-                  <div className={`p-5 bg-gradient-to-r ${meta.gradient} flex items-center gap-4`}>
-                    <div className="w-12 h-12 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center shadow-lg">
+                <div key={key} className="group flex h-full flex-col bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 shadow-sm overflow-hidden transition-all duration-300 hover:border-accent-500/40 hover:shadow-lg hover:shadow-accent-500/5">
+                  <div className="flex items-center gap-3 border-b border-slate-100 bg-slate-50/70 p-4 dark:border-slate-700/60 dark:bg-slate-900/30">
+                    <div className={`w-11 h-11 shrink-0 rounded-xl bg-gradient-to-br ${meta.gradient} flex items-center justify-center shadow-sm`}>
                       <Icon className="w-6 h-6 text-white" />
                     </div>
                     <div className="flex-1">
-                      <h3 className="text-lg font-black text-white">{meta.name}</h3>
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white">{meta.name}</h3>
                       <div className="flex items-center gap-2 mt-1">
                         {prov.configured ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-emerald-500/30 text-white text-[9px] font-black uppercase tracking-widest rounded-lg">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] font-semibold rounded-md">
                             <Check className="w-3 h-3" /> Configurado
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-white/20 text-white text-[9px] font-black uppercase tracking-widest rounded-lg">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-200/70 text-slate-600 dark:bg-slate-700 dark:text-slate-300 text-[10px] font-semibold rounded-md">
                             No configurado
                           </span>
                         )}
@@ -346,13 +346,14 @@ export const AIProviderSettings = () => {
                     </div>
                     {prov.configured && !isEditing && canConfigure && (
                       <button onClick={() => setEditing(key)}
-                        className="p-2 bg-white/20 hover:bg-white/30 rounded-lg transition-colors">
-                        <Settings2 className="w-4 h-4 text-white" />
+                        aria-label={`Configurar ${meta.name}`}
+                        className="p-2 text-slate-500 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700 rounded-lg transition-colors">
+                        <Settings2 className="w-4 h-4" />
                       </button>
                     )}
                   </div>
 
-                  <div className="p-5 space-y-4">
+                  <div className="flex-1 p-4 space-y-4">
                     {/* Configured view */}
                     {prov.configured && !isEditing && (
                       <>

@@ -92,34 +92,35 @@ export const AuthExperience = () => {
   return (
     <MotionConfig reducedMotion="user">
       <div
-        className="relative flex min-h-dvh bg-[#f6f7fb] text-slate-900 selection:bg-[#3750f0]/20"
+        className="relative flex min-h-dvh bg-[#f4f5f2] text-slate-900 selection:bg-[#3750f0]/20"
         style={{
           ...(organization?.primary_color ? { '--accent-500': organization.primary_color } : {}),
           ...(organization?.secondary_color ? { '--accent-400': organization.secondary_color } : {}),
         } as CSSProperties}
       >
+        <img
+          src="/iniciohero2.jpeg"
+          alt=""
+          aria-hidden
+          className="absolute inset-0 h-full w-full object-cover"
+        />
         <AuthVisualPanel />
 
-        <main className="relative flex min-h-dvh w-full flex-1 flex-col">
+        <main className="relative flex min-h-dvh w-full flex-1 flex-col bg-[#f4f5f2]">
           <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_55%_at_78%_-8%,#e6ecff_0%,transparent_62%)]" />
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_55%_45%_at_0%_100%,#eef1ff_0%,transparent_60%)]" />
-            <div className="absolute inset-0 bg-[radial-gradient(#c7d2fe_0.6px,transparent_0.6px)] bg-[size:22px_22px] opacity-40 [mask-image:radial-gradient(ellipse_65%_60%_at_50%_45%,black,transparent_78%)]" />
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_55%_at_78%_-8%,#e5e9e2_0%,transparent_62%)]" />
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_55%_45%_at_0%_100%,#e8ece7_0%,transparent_60%)]" />
+            <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(255,255,255,.38),transparent_45%)]" />
           </div>
 
-          <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center px-4 py-4 sm:px-8 [@media(max-height:720px)]:py-2 sm:[@media(min-height:721px)]:py-5">
-            <motion.div
-              initial={reduce ? false : { opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4 }}
-              className="mb-4 lg:hidden [@media(max-height:700px)]:mb-1"
-            >
-              <AuthLogo compact />
-            </motion.div>
-
+          <div key={view} className="relative z-10 h-dvh overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex min-h-dvh flex-col items-center justify-center px-4 py-2 sm:px-8">
             <div className="w-full max-w-[436px]">
+              <div className="mb-8 flex justify-center lg:hidden">
+                <AuthLogo />
+              </div>
               {organization && view !== 'invitation' && (
-                <div className="mb-3 flex items-center justify-center gap-2.5 text-slate-600">
+                <div className="mb-2 flex items-center justify-center gap-2.5 text-slate-600">
                   {organization.logo_url && <img src={organization.logo_url} alt="" className="h-7 w-7 rounded-lg object-contain" />}
                   <span className="text-sm font-semibold">{organization.name}</span>
                 </div>
@@ -134,13 +135,8 @@ export const AuthExperience = () => {
                   ease: [0.22, 1, 0.36, 1],
                   layout: { duration: 0.4, ease: [0.22, 1, 0.36, 1] },
                 }}
-                className="relative rounded-[26px] border border-slate-200/70 bg-white/90 p-5 shadow-[0_30px_80px_-45px_rgba(15,23,42,0.55),0_2px_8px_rgba(15,23,42,0.03)] backdrop-blur-xl [@media(max-height:620px)]:p-3.5 [@media(min-height:621px)_and_(max-height:720px)]:p-4 sm:[@media(min-height:721px)]:p-7"
+                className="relative"
               >
-                <div
-                  aria-hidden
-                  className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#3750f0]/35 to-transparent"
-                />
-
                 <AnimatePresence mode="popLayout" initial={false} custom={direction}>
                   <motion.div
                     key={view}
@@ -156,11 +152,12 @@ export const AuthExperience = () => {
                 </AnimatePresence>
               </motion.div>
             </div>
-
-            <p className="mt-4 text-center text-[10.5px] font-medium text-slate-400 [@media(max-height:770px)]:hidden">
-              © {AUTH_YEAR} SparkBot · Automatización multicanal, CRM y ERP
-            </p>
+            </div>
           </div>
+
+          <p className="absolute inset-x-0 bottom-2 z-10 text-center text-[10px] font-medium text-slate-300/70 [@media(max-height:770px)]:hidden">
+            © {AUTH_YEAR} FJ SYSTEMS S.A.C. · RUC 20616923782 · Automatización multicanal, CRM y ERP
+          </p>
         </main>
       </div>
     </MotionConfig>

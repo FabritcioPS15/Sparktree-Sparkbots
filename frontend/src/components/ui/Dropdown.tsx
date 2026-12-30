@@ -49,7 +49,7 @@ export const Dropdown = ({ id, ariaLabel, value, onChange, options, placeholder,
         disabled={disabled}
         onClick={() => { if (disabled) return; setSearch(''); setOpen(!open); }}
         className={cn(
-          "w-full h-10 px-3.5 pr-10 bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all flex items-center",
+          "w-full h-11 px-3.5 pr-10 bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 text-[15px] font-medium text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all flex items-center",
           !selected && 'text-slate-400',
           disabled && 'opacity-50 cursor-not-allowed',
           className,

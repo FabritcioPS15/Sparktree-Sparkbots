@@ -16,6 +16,11 @@ export const login = async (email: string, password: string) => {
   }
 };
 
+export const devLogin = async (email: string, role?: string) => {
+  const response = await api.post('/auth/dev-login', { email, role });
+  return response.data;
+};
+
 export const register = async (data: { email: string; password: string; name: string; organizationName: string; organizationSlug?: string; planId?: string; trialDays?: number }) => {
   try {
     const response = await api.post('/auth/register', data);

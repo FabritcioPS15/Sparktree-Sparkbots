@@ -140,26 +140,10 @@ export const AuthLogoMark = ({ className }: { className?: string }) => (
   </div>
 );
 
-export const AuthLogo = ({ dark = false, compact = false }: { dark?: boolean; compact?: boolean }) => (
-  <div className="flex items-center gap-2.5">
-    <AuthLogoMark
-      className={compact ? 'h-9 w-9 rounded-[11px] [@media(max-height:700px)]:h-6 [@media(max-height:700px)]:w-6 [@media(max-height:700px)]:rounded-[7px]' : undefined}
-    />
-    <div className="leading-tight">
-      <p
-        className={cn(
-          'font-semibold tracking-[-0.01em]',
-          compact ? 'text-[15px] [@media(max-height:700px)]:text-[13px]' : 'text-[16.5px]',
-          dark ? 'text-white' : 'text-slate-900'
-        )}
-      >
-        SparkBot
-      </p>
-      {!compact && (
-        <p className={cn('text-[9px] font-medium uppercase tracking-[0.24em]', dark ? 'text-white/35' : 'text-slate-400')}>
-          Suite multicanal
-        </p>
-      )}
-    </div>
-  </div>
+export const AuthLogo = ({ compact = false }: { dark?: boolean; compact?: boolean }) => (
+  <img
+    src="/Logo.png"
+    alt="SparkBot"
+    className={cn('w-auto object-contain', compact ? 'h-12 [@media(max-height:700px)]:h-8' : 'h-20 [@media(max-height:720px)]:h-14')}
+  />
 );

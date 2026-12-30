@@ -1,3 +1,4 @@
+import { EmojiText } from '../../../components/ui/EmojiText';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -17,7 +18,7 @@ import { SearchBar } from '../../../components/ui/SearchBar';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Modal } from '../../../components/ui/Modal';
 import { Loader } from '../../../components/ui/Loader';
-import { LIST_HEADER, LIST_CELL, LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
+import { LIST_CELL, LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useNotifications, type Notification, type NotificationKind } from '../../../contexts/NotificationContext';
 import { publishNotification } from '../../../services/api';
@@ -441,8 +442,8 @@ export const Notifications = () => {
       <PageBody>
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Centro de <span className="text-accent-500">Notificaciones</span></h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">Historial de alertas, avisos del sistema y publicaciones.</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">Notificaciones</h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Mantente al día con la actividad y los avisos de tu equipo.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <CountBadge count={unreadCount} label="sin leer" />
@@ -472,7 +473,7 @@ export const Notifications = () => {
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900/95">
           <div className="border-b border-slate-200 px-4 pt-4 dark:border-slate-700 sm:px-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-              <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800 sm:inline-flex" role="tablist" aria-label="Historial de notificaciones">
+              <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 dark:bg-slate-800 [&>button]:shrink-0" role="tablist" aria-label="Historial de notificaciones">
                 <button
                   type="button"
                   role="tab"
@@ -502,7 +503,7 @@ export const Notifications = () => {
                 </button>
               </div>
               <p className={`${LIST_SECONDARY} pb-2`}>
-                {activeTab === 'recent' ? 'Alertas de los últimos 7 días' : 'Historial completo de alertas'}
+                {activeTab === 'preferences' ? 'Elige qué avisos quieres recibir' : activeTab === 'recent' ? 'Últimos 7 días' : 'Todo tu historial'}
               </p>
             </div>
           </div>
@@ -511,7 +512,7 @@ export const Notifications = () => {
             <NotificationPreferencesPanel />
           ) : (
           <>
-          <div className="grid gap-3 border-b border-slate-200 p-4 dark:border-slate-700 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_12rem_12rem_12rem_12rem] sm:p-6">
+          <div className="grid gap-3 border-b border-slate-200 p-4 dark:border-slate-700 sm:grid-cols-2 xl:grid-cols-4 [&>div:first-child]:sm:col-span-2 [&>div:first-child]:xl:col-span-4 sm:p-6">
             <SearchBar
               value={searchTerm}
               onChange={(event) => { setSearchTerm(event.target.value); resetPage(); }}
@@ -563,84 +564,11 @@ export const Notifications = () => {
 
           {pageNotifications.length > 0 ? (
             <>
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-700">
-                      <th className={LIST_HEADER}>Notificación</th>
-                      <th className={LIST_HEADER}>Tipo</th>
-                      <th className={LIST_HEADER}>Fecha</th>
-                      <th className={`${LIST_HEADER} text-right`}>Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pageNotifications.map((notification) => (
-                      <tr
-                        key={notification.id}
-                        tabIndex={0}
-                        onClick={() => handleNotificationClick(notification)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault();
-                            handleNotificationClick(notification);
-                          }
-                        }}
-                        className={`cursor-pointer border-b border-slate-100 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-white/5 ${!notification.read ? 'bg-sky-500/5 dark:bg-sky-500/5' : ''}`}
-                      >
-                        <td className="max-w-xl px-6 py-4">
-                          <div className="flex items-start gap-3">
-                            <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${typeStyles[notification.type].icon}`}>
-                              {renderTypeIcon(notification.type)}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <p className={`${LIST_PRIMARY} truncate`}>{notification.title}</p>
-                                {!notification.read && <span className="h-2 w-2 shrink-0 rounded-full bg-sky-500" aria-label="No leída" />}
-                              </div>
-                              <p className={`${LIST_SECONDARY} mt-1 leading-relaxed`}>{notification.message}</p>
-                              {notification.action && (
-                                <button
-                                  type="button"
-                                  onClick={(event) => { event.stopPropagation(); handleNotificationClick(notification); }}
-                                  className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-accent-600 hover:text-accent-700 dark:text-accent-400"
-                                >
-                                  {notification.action.label}
-                                  <ExternalLink className="h-3.5 w-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${typeStyles[notification.type].badge}`}>
-                            {typeLabels[notification.type]}
-                          </span>
-                          <p className={`${LIST_SECONDARY} mt-2`}>{notification.read ? 'Leída' : 'No leída'} · {notification.category}</p>
-                        </td>
-                        <td className={`${LIST_CELL} whitespace-nowrap px-6 py-4 text-slate-500 dark:text-slate-400`}>
-                          {formatTimestamp(notification.timestamp)}
-                        </td>
-                        <td className="px-6 py-4 text-right">{renderActions(notification)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="space-y-3 p-4 md:hidden">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {pageNotifications.map((notification) => (
                   <div
                     key={notification.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => handleNotificationClick(notification)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        handleNotificationClick(notification);
-                      }
-                    }}
-                    className={`rounded-xl border p-4 transition-colors ${!notification.read ? 'border-sky-300 bg-sky-50/60 dark:border-sky-500/30 dark:bg-sky-500/5' : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800/50'}`}
+                    className={`border-l-2 px-4 py-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-500 sm:px-6 ${!notification.read ? 'border-l-accent-500 bg-accent-500/[.04]' : 'border-l-transparent bg-white dark:bg-slate-900/50'}`}
                   >
                     <div className="flex items-start gap-3">
                       <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${typeStyles[notification.type].icon}`}>
@@ -648,10 +576,10 @@ export const Notifications = () => {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start gap-2">
-                          <p className={`${LIST_PRIMARY} min-w-0 flex-1`}>{notification.title}</p>
+                          <button type="button" onClick={() => handleNotificationClick(notification)} className={`${LIST_PRIMARY} min-w-0 flex-1 rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500`}><EmojiText>{notification.title}</EmojiText></button>
                           {renderActions(notification)}
                         </div>
-                        <p className={`${LIST_SECONDARY} mt-2 leading-relaxed`}>{notification.message}</p>
+                        <p className={`${LIST_CELL} mt-2 max-w-3xl whitespace-pre-line break-words leading-relaxed`}><EmojiText>{notification.message}</EmojiText></p>
                         <div className="mt-3 flex flex-wrap items-center gap-2">
                           <span className={`rounded-full px-2 py-1 text-xs font-bold ${typeStyles[notification.type].badge}`}>
                             {typeLabels[notification.type]}

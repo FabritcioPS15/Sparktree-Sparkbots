@@ -1,3 +1,4 @@
+import { EmojiText } from '../../../components/ui/EmojiText';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Send, Play, Pause, Trash2, Eye, Plus, Megaphone, RefreshCw, AlertTriangle, ListFilter, FileText, CheckCircle2, CheckCheck, XCircle } from 'lucide-react';
@@ -308,7 +309,7 @@ export const Campaigns = () => {
                             <Megaphone className="w-5 h-5 text-accent-500" />
                           </div>
                           <div className="min-w-0">
-                            <p className={`${LIST_PRIMARY} leading-tight truncate max-w-[150px]`}>{campaign.name}</p>
+                            <p className={`${LIST_PRIMARY} leading-tight truncate max-w-[150px]`}><EmojiText>{campaign.name}</EmojiText></p>
                             <p className={LIST_SECONDARY}>{new Date(campaign.created_at).toLocaleDateString()}</p>
                           </div>
                         </div>

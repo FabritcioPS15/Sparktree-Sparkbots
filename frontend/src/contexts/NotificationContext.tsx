@@ -1,3 +1,4 @@
+import { EmojiText } from '../components/ui/EmojiText';
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, AlertTriangle, CheckCircle, Info, ArrowRight } from 'lucide-react';
@@ -669,10 +670,10 @@ export const NotificationBell: React.FC = () => {
                     <div className="mt-0.5 shrink-0">{renderNotificationIcon(notification.type)}</div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start gap-2">
-                        <p className={`${LIST_PRIMARY} min-w-0 flex-1`}>{notification.title}</p>
+                        <p className={`${LIST_PRIMARY} min-w-0 flex-1`}><EmojiText>{notification.title}</EmojiText></p>
                         {!notification.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-500" aria-label="No leída" />}
                       </div>
-                      <p className={`${LIST_SECONDARY} mt-1 leading-relaxed`}>{notification.message}</p>
+                      <p className={`${LIST_SECONDARY} mt-1 leading-relaxed`}><EmojiText>{notification.message}</EmojiText></p>
                       <p className={`${LIST_SECONDARY} mt-2 opacity-70`}>
                         {notification.timestamp.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })} · {notification.timestamp.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
                       </p>

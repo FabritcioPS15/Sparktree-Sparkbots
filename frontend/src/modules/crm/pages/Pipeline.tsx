@@ -7,6 +7,7 @@ import { LIST_CELL, LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import dayjs from 'dayjs';
 import { getCrmPipeline, createCrmDeal, updateCrmDeal, deleteCrmDeal, getCrmClients, getContacts, createCrmClient, getConversations } from '../../../services/api';
+import { formatCurrency } from '../../../utils/currency';
 import { ClientConversationModal } from '../components/ClientConversationModal';
 import { InternalNotesPanel } from '../../notes/components/InternalNotesPanel';
 import { localDealScope, getLocalDeals, addLocalDeal, updateLocalDeal, removeLocalDeal, isLocalDealId } from '../utils/localDeals';
@@ -25,7 +26,6 @@ import { useNotifications } from '../../../contexts/NotificationContext';
 import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
-import { CrmSectionNav } from '../components/CrmSectionNav';
 
 type PipelineView = 'horizontal' | 'vertical' | 'all';
 
@@ -120,21 +120,21 @@ export const Pipeline = () => {
       const payload = { ...formData, client_id: clientId };
       if (editingDeal?._local || isLocalDealId(editingDeal?.id)) {
         updateLocalDeal(dealScope, editingDeal.id, payload);
-        addNotification({ type: 'success', title: 'Deal actualizado', message: `"${formData.name}" fue actualizado (guardado local).` });
+        addNotification({ type: 'success', title: 'Oportunidad actualizada', message: `"${formData.name}" fue actualizado (guardado local).` });
       } else if (editingDeal) {
         try {
           await updateCrmDeal(editingDeal.id, payload);
-          addNotification({ type: 'success', title: 'Deal actualizado', message: `"${formData.name}" fue actualizado correctamente.` });
+          addNotification({ type: 'success', title: 'Oportunidad actualizada', message: `"${formData.name}" fue actualizado correctamente.` });
         } catch {
-          addNotification({ type: 'warning', title: 'Sin conexión', message: 'El servidor no respondió; el deal en el servidor no fue modificado.' });
+          addNotification({ type: 'warning', title: 'Sin conexión', message: 'El servidor no respondió; la oportunidad en el servidor no fue modificada.' });
         }
       } else {
         try {
           await createCrmDeal(payload);
-          addNotification({ type: 'success', title: 'Deal creado', message: `"${formData.name}" fue agregado al pipeline.` });
+          addNotification({ type: 'success', title: 'Oportunidad creada', message: `"${formData.name}" fue agregado al pipeline.` });
         } catch {
           addLocalDeal(dealScope, { ...payload, crm_clients: resolveClientSnapshot(clientId) });
-          addNotification({ type: 'warning', title: 'Guardado local', message: 'El servidor no respondió; el deal quedó guardado en este navegador.' });
+          addNotification({ type: 'warning', title: 'Guardado local', message: 'El servidor no respondió; la oportunidad quedó guardada en este navegador.' });
         }
       }
       setShowModal(false);
@@ -143,7 +143,7 @@ export const Pipeline = () => {
       setLocalVersion((v) => v + 1);
       refreshPipeline();
     } catch (error) {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo guardar el deal.' });
+      addNotification({ type: 'error', title: 'Error', message: 'No se pudo guardar la oportunidad.' });
       console.error('Error saving deal:', error);
     }
   };
@@ -163,7 +163,7 @@ export const Pipeline = () => {
   };
 
   const handleDelete = (deal: { id: string; name?: string }) => {
-    setDeleteTarget({ id: deal.id, name: deal.name || 'este deal' });
+    setDeleteTarget({ id: deal.id, name: deal.name || 'esta oportunidad' });
   };
 
   const confirmDelete = async () => {
@@ -260,10 +260,10 @@ export const Pipeline = () => {
   };
 
   const handleAddDealFromChat = async (dealData: { name: string; value: number; stage: string; probability: number }) => {
-    if (!chatTarget?.clientId) throw new Error('El deal no tiene cliente asociado');
+    if (!chatTarget?.clientId) throw new Error('La oportunidad no tiene cliente asociado');
     try {
       await createCrmDeal({ ...dealData, client_id: chatTarget.clientId });
-      addNotification({ type: 'success', title: 'Deal creado', message: `"${dealData.name}" fue agregado al pipeline.` });
+      addNotification({ type: 'success', title: 'Oportunidad creada', message: `"${dealData.name}" fue agregado al pipeline.` });
     } catch {
       addLocalDeal(dealScope, {
         ...dealData,
@@ -272,7 +272,7 @@ export const Pipeline = () => {
           ? { name: chatTarget.client.name, company: chatTarget.client.company, phone: chatTarget.client.phone }
           : null,
       });
-      addNotification({ type: 'warning', title: 'Guardado local', message: 'El servidor no respondió; el deal quedó guardado en este navegador.' });
+      addNotification({ type: 'warning', title: 'Guardado local', message: 'El servidor no respondió; la oportunidad quedó guardada en este navegador.' });
     }
     setLocalVersion((v) => v + 1);
     refreshPipeline();
@@ -352,8 +352,7 @@ export const Pipeline = () => {
     stageGroup(deal.stage) !== 'closed' &&
     typeof deal.expected_close_date === 'string' && deal.expected_close_date.slice(0, 10) < todayKey
   );
-  const formatCurrency = (value: any) => `S/. ${Number(value || 0).toLocaleString('es-PE')}`;
-  const formatDate = (value?: string) => value ? new Date(value).toLocaleDateString('es-ES') : 'Sin fecha';
+  const formatDate = (value?: string) => value ? new Date(value).toLocaleDateString('es-PE') : 'Sin fecha';
 
   // ── Drag & drop de deals entre etapas ──────────────────────────────────
   const handleDealDragStart = (dealId: string) => (e: React.DragEvent) => {
@@ -582,7 +581,6 @@ export const Pipeline = () => {
       />
 
       <PageBody scrollable={true}>
-        <CrmSectionNav />
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div
             role="group"
@@ -744,7 +742,7 @@ export const Pipeline = () => {
         <Modal
           open={showModal}
           onClose={() => { setShowModal(false); setEditingDeal(null); setFormData({ client_id: '', name: '', value: 0, stage: 'prospecting', probability: 10, expected_close_date: '', notes: '' }); }}
-          title={editingDeal ? 'Editar Deal' : 'Nuevo Deal'}
+          title={editingDeal ? 'Editar oportunidad' : 'Nueva oportunidad'}
           icon={<div className="w-10 h-10 bg-gradient-to-br from-accent-500 to-accent-600 rounded-xl flex items-center justify-center shadow-lg"><Goal className="w-5 h-5 text-black" /></div>}
           footer={
             <div className="flex gap-3">
@@ -771,12 +769,12 @@ export const Pipeline = () => {
               />
             </div>
             <div>
-              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Nombre del Deal <span className="text-red-400">*</span></label>
+              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Nombre de la oportunidad <span className="text-red-400">*</span></label>
               <input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 className="w-full h-10 px-3.5 bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all" />
             </div>
             <div>
-              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Valor ($)</label>
+              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Valor (S/.)</label>
               <input type="number" value={formData.value} onChange={(e) => setFormData({ ...formData, value: parseFloat(e.target.value) || 0 })}
                 className="w-full h-10 px-3.5 bg-white dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all" />
             </div>
@@ -824,7 +822,7 @@ export const Pipeline = () => {
           open={!!deleteTarget}
           onClose={() => setDeleteTarget(null)}
           onConfirm={confirmDelete}
-          title="¿Eliminar este deal?"
+          title="¿Eliminar esta oportunidad?"
           message={`Se eliminará "${deleteTarget?.name}" del pipeline. Esta acción no se puede deshacer.`}
           confirmText="Eliminar definitivamente"
           variant="danger"

@@ -50,7 +50,7 @@ export function CollectionToolbar({ search, placeholder, onSearch, filters, orde
   };
   return (
     <div className="mb-4 space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1 basis-36">
           <SearchBar value={search} aria-label={placeholder} placeholder={placeholder}
             onChange={event => onSearch(event.target.value)} onClear={() => onSearch('')} />

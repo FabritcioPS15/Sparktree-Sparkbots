@@ -1,3 +1,4 @@
+import { EmojiText } from '../../../components/ui/EmojiText';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MessageCircle, ExternalLink, Loader2, Phone, Building2, Kanban, Check } from 'lucide-react';
@@ -287,7 +288,7 @@ export const ClientConversationModal = ({ open, onClose, client, conversations, 
                           : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-bl-md'
                       }`}
                     >
-                      <p>{text || `[${msg.type || 'mensaje'}]`}</p>
+                      <p><EmojiText>{text || `[${msg.type || 'mensaje'}]`}</EmojiText></p>
                       <p className="text-[9px] text-slate-400 mt-1 text-right">{formatTime(msg.created_at)}</p>
                     </div>
                   </div>

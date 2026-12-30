@@ -1,3 +1,4 @@
+import { EmojiText } from '../../../components/ui/EmojiText';
 import { Button } from '../../../components/ui/Button';
 import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -441,7 +442,7 @@ export const Tasks = () => {
                     {items.map((task: any) => (
                       <div key={task.id} className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
                         <button className="text-left w-full" onClick={() => setDetail(task)}>
-                          <p className={`${LIST_PRIMARY}`}>{task.title}</p>
+                          <p className={`${LIST_PRIMARY}`}><EmojiText>{task.title}</EmojiText></p>
                           <p className={`${LIST_SECONDARY} mt-1`}>
                             {TYPE_LABEL[task.type] || task.type} · {assigneeName(task.assigned_to)}
                           </p>

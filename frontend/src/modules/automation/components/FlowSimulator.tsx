@@ -1,3 +1,4 @@
+import { EmojiText } from '../../../components/ui/EmojiText';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Send, CheckCheck, Smile, Mic,
@@ -700,7 +701,7 @@ const MessageBubble: React.FC<{ msg: Message; onButtonClick: (btn: any) => void 
           {isDelay && <Clock className="w-3 h-3 shrink-0" />}
           {isWebhook && <Globe className="w-3 h-3 shrink-0" />}
           {isHandoff && <UserCheck className="w-3 h-3 shrink-0" />}
-          <span>{msg.text}</span>
+          <span><EmojiText>{msg.text}</EmojiText></span>
         </div>
       </div>
     );
@@ -752,7 +753,7 @@ const MessageBubble: React.FC<{ msg: Message; onButtonClick: (btn: any) => void 
         )}
 
         {msg.text && (
-          <p className="leading-relaxed whitespace-pre-wrap text-[14px] break-words">{msg.text}</p>
+          <p className="leading-relaxed whitespace-pre-wrap text-[14px] break-words"><EmojiText>{msg.text}</EmojiText></p>
         )}
 
         <div className="flex items-center justify-end gap-1 mt-1">

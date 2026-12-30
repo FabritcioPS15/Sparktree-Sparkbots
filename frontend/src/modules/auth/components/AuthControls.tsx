@@ -314,7 +314,7 @@ export const AuthHeading = ({
   subtitle?: string;
   subtitleClassName?: string;
 }) => (
-  <div className="mb-5 text-center [@media(max-height:620px)]:mb-3 sm:[@media(min-height:621px)]:mb-6">
+  <div className="mb-3 text-center [@media(max-height:620px)]:mb-2 sm:[@media(min-height:621px)]:mb-4">
     <h2 className="text-[23px] font-semibold leading-tight tracking-[-0.025em] text-slate-900 [@media(max-height:620px)]:text-[21px] sm:[@media(min-height:621px)]:text-[26px]">
       {title}
     </h2>

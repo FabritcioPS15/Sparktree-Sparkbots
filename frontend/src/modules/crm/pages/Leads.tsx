@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Phone, Mail, MessageSquare, TrendingUp, Eye, Tag, UserPlus, ListFilter, Sparkles, Target, CheckCircle2, Flame, CircleDot, Snowflake } from 'lucide-react';
-import { getLeads, updateCrmClient } from '../../../services/api';
+import { getLeads, updateLead } from '../../../services/api';
 import { queryKeys } from '../../../services/queryKeys';
 import { formatPhoneNumber } from '../../../utils/phone';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -22,7 +23,6 @@ import { Modal } from '../../../components/ui/Modal';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
-import { CrmSectionNav } from '../components/CrmSectionNav';
 
 interface Lead {
   id: string;
@@ -46,23 +46,32 @@ interface Lead {
   isHappyPath: boolean;
   flowCompleted: string[];
   currentStage: string;
+  conversationId?: string | null;
 }
 
-const mapLead = (contact: any): Lead => ({
-  ...contact,
-  id: contact.id || contact._id,
-  name: contact.profile_name || contact.name || 'Sin nombre',
-  phone: contact.phone_number || contact.phone || 'Sin número',
-  company: contact.company || contact.custom_attributes?.company,
-  email: contact.email || contact.custom_attributes?.email,
-  status: contact.status || contact.custom_attributes?.status || 'new',
-  priority: contact.priority || contact.custom_attributes?.priority || 'medium',
-  score: contact.custom_attributes?.score || 85,
-  currentStage: contact.custom_attributes?.currentStage || 'Interesado',
-  isHappyPath: true,
-  tags: contact.custom_attributes?.tags || ['HOT LEAD'],
-  conversationsCount: contact.conversations_count || 1,
-});
+const mapLead = (contact: any): Lead => {
+  const attrs = contact.custom_attributes || {};
+  return {
+    ...contact,
+    id: contact.id || contact._id,
+    name: contact.profile_name || contact.name || 'Sin nombre',
+    phone: contact.phone_number || contact.phone || 'Sin número',
+    company: contact.company || attrs.company,
+    email: contact.email || attrs.email,
+    status: contact.status || attrs.status || 'new',
+    priority: contact.priority || attrs.priority || 'medium',
+    score: attrs.score ?? 85,
+    notes: attrs.notes || '',
+    budget: attrs.budget,
+    timeline: attrs.timeline,
+    currentStage: attrs.currentStage || attrs.stage || 'Interesado',
+    lastInteraction: contact.last_active_at || contact.created_at,
+    isHappyPath: true,
+    tags: Array.isArray(attrs.tags) ? attrs.tags : [],
+    conversationsCount: contact.conversations_count || 0,
+    conversationId: contact.conversation_id || null,
+  };
+};
 
 const fetchLeads = async (): Promise<Lead[]> => {
   const data = await getLeads();
@@ -70,6 +79,7 @@ const fetchLeads = async (): Promise<Lead[]> => {
 };
 
 export const Leads = () => {
+  const navigate = useNavigate();
   const { addNotification } = useNotifications();
   const queryClient = useQueryClient();
   const { organizationId } = useAuth();
@@ -94,7 +104,7 @@ export const Leads = () => {
   const itemsPerPage = 10;
 
   const updateLeadMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any }) => updateCrmClient(id, data),
+    mutationFn: ({ id, data }: { id: string; data: { name?: string; phone?: string; email?: string } }) => updateLead(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.crm.leads(organizationId) });
     },
@@ -156,6 +166,18 @@ export const Leads = () => {
     }
   };
 
+  const openLeadChat = (lead: Lead) => {
+    if (lead.conversationId) {
+      navigate(`/conversations?conversationId=${lead.conversationId}`);
+    } else {
+      addNotification({
+        type: 'info',
+        title: 'Sin conversación',
+        message: `${lead.name} aún no tiene un chat activo.`,
+      });
+    }
+  };
+
   const handleEditLead = (lead: Lead) => {
     setEditingLead(lead);
     setEditForm({ name: lead.name, phone: lead.phone, email: lead.email || '' });
@@ -167,7 +189,7 @@ export const Leads = () => {
     try {
       await updateLeadMutation.mutateAsync({
         id: editingLead.id,
-        data: { ...editForm, company: '', status: editingLead.status, source: 'whatsapp', notes: '' },
+        data: { name: editForm.name, phone: editForm.phone, email: editForm.email },
       });
       addNotification({ type: 'success', title: 'Lead actualizado', message: `${editForm.name} fue actualizado.` });
       setEditingLead(null);
@@ -189,7 +211,7 @@ export const Leads = () => {
       key: 'lead',
       header: 'Lead / Empresa',
       mobilePriority: 'high',
-      render: (lead) => (
+      render: (_value, lead) => (
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-accent-500/10 flex items-center justify-center font-black text-accent-600 dark:text-accent-400 text-sm group-hover:scale-110 transition-transform">
             {lead.name.charAt(0)}
@@ -212,7 +234,7 @@ export const Leads = () => {
       key: 'contact',
       header: 'Contacto',
       mobilePriority: 'high',
-      render: (lead) => (
+      render: (_value, lead) => (
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
             <div className="p-1 bg-slate-100 dark:bg-slate-800 rounded"><Mail className="w-3 h-3" /></div>
@@ -229,7 +251,7 @@ export const Leads = () => {
       key: 'status',
       header: 'Estado & Score',
       mobilePriority: 'medium',
-      render: (lead) => (
+      render: (_value, lead) => (
         <div className="flex items-center gap-4">
           <div className="space-y-1">
             <Badge variant={getStatusVariant(lead.status)} size="xs" dot>
@@ -276,19 +298,18 @@ export const Leads = () => {
       />
 
       <PageBody>
-        <CrmSectionNav />
         <TableCard>
           {/* ── Barra de filtros unificada ── */}
           <div className="flex flex-col sm:flex-row gap-3 mb-4">
             <SearchBar
               placeholder="Buscar por nombre, empresa o teléfono..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
             />
             <div className="flex flex-wrap items-center gap-2">
               <Dropdown
                 value={statusFilter}
-                onChange={setStatusFilter}
+                onChange={(v) => { setStatusFilter(v); setCurrentPage(1); }}
                 options={[
                   { value: 'all', label: 'Todos los Estados', icon: ListFilter },
                   { value: 'new', label: 'Nuevos', icon: Sparkles },
@@ -299,7 +320,7 @@ export const Leads = () => {
               />
               <Dropdown
                 value={priorityFilter}
-                onChange={setPriorityFilter}
+                onChange={(v) => { setPriorityFilter(v); setCurrentPage(1); }}
                 options={[
                   { value: 'all', label: 'Todas las prioridades', icon: ListFilter },
                   { value: 'high', label: 'Prioridad Alta', icon: Flame },
@@ -322,11 +343,12 @@ export const Leads = () => {
                   element: (
                     <KebabMenu actions={[
                       { label: 'Ver Detalle', icon: <Eye className="w-3.5 h-3.5" />, onClick: () => setSelectedLead(lead) },
-                      { label: 'Enviar Mensaje', icon: <MessageSquare className="w-3.5 h-3.5" />, onClick: () => { } },
+                      { label: 'Enviar Mensaje', icon: <MessageSquare className="w-3.5 h-3.5" />, onClick: () => openLeadChat(lead) },
                     ]} />
                   )
                 }
               ]}
+              emptyMessage="No hay leads que coincidan con los filtros."
               pagination={{
                 currentPage,
                 totalPages,
@@ -453,7 +475,7 @@ export const Leads = () => {
                       </div>
                       <div className="p-8 bg-accent-500/5 rounded-3xl border border-accent-500/20">
                         <p className="text-[10px] font-black text-accent-500 uppercase tracking-widest mb-4">Notas de la IA</p>
-                        <p className="text-slate-700 dark:text-slate-300 font-bold leading-relaxed">{selectedLead.notes}</p>
+                        <p className="text-slate-700 dark:text-slate-300 font-bold leading-relaxed">{selectedLead.notes || 'Sin notas registradas.'}</p>
                       </div>
                     </section>
 
@@ -518,7 +540,7 @@ export const Leads = () => {
               </div>
 
               <div className="p-6 dark:bg-slate-800/20 border-t border-slate-100 dark:border-slate-800/50 flex gap-4">
-                <button className="flex-1 px-8 py-5 bg-accent-600 text-white font-black rounded-2xl shadow-xl shadow-accent-600/20 hover:scale-105 active:scale-95 transition-all text-sm uppercase tracking-widest flex items-center justify-center gap-3">
+                <button onClick={() => { openLeadChat(selectedLead); setSelectedLead(null); }} className="flex-1 px-8 py-5 bg-accent-600 text-white font-black rounded-2xl shadow-xl shadow-accent-600/20 hover:scale-105 active:scale-95 transition-all text-sm uppercase tracking-widest flex items-center justify-center gap-3">
                   <MessageSquare className="w-5 h-5" />
                   Iniciar Chat WhatsApp
                 </button>

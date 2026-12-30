@@ -1,138 +1,100 @@
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  ArrowRight, Bot, BookOpen, ChevronDown, CircleHelp, CreditCard, Headphones,
+  LifeBuoy, MessageCircle, Plug, Search, ShieldCheck, Users, Workflow,
+} from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
 import { Card } from '../../../components/ui/Card';
-import { Button } from '../../../components/ui/Button';
-import { UserCheck, Bot, ArrowRight, Headphones, MessageCircle, Mail, Phone, Shield, Info } from 'lucide-react';
+import { SearchBar } from '../../../components/ui/SearchBar';
+
+const guides = [
+  { title: 'Conectar canales', description: 'Vincula WhatsApp y otros canales para recibir mensajes en la bandeja.', icon: Plug, path: '/connections', category: 'Configuración' },
+  { title: 'Gestionar conversaciones', description: 'Asigna chats al equipo, usa respuestas rápidas y revisa el estado de atención.', icon: MessageCircle, path: '/conversations', category: 'Atención' },
+  { title: 'Crear automatizaciones', description: 'Diseña flujos para responder, clasificar y dar seguimiento a los contactos.', icon: Workflow, path: '/flow-manager', category: 'Automatización' },
+  { title: 'Organizar clientes y leads', description: 'Consulta contactos, registra prospectos y actualiza oportunidades del pipeline.', icon: Users, path: '/crm', category: 'CRM' },
+  { title: 'Configurar la base de conocimiento', description: 'Agrega información que el asistente puede usar para responder preguntas.', icon: Bot, path: '/knowledge-bases', category: 'Automatización' },
+  { title: 'Administrar el equipo', description: 'Revisa agentes, asignaciones y disponibilidad de atención.', icon: ShieldCheck, path: '/agents', category: 'Equipo' },
+  { title: 'Revisar plan y uso', description: 'Consulta el plan contratado, consumo y opciones de facturación.', icon: CreditCard, path: '/billing', category: 'Cuenta' },
+];
+
+const faqs = [
+  { question: '¿Cómo conecto WhatsApp?', answer: 'Abre Conexiones, elige el tipo de conexión disponible y sigue los pasos que aparecen. Cuando el canal indique que está conectado, sus mensajes podrán llegar a Conversaciones.', path: '/connections' },
+  { question: '¿Cómo asigno una conversación a otra persona?', answer: 'Abre el chat y utiliza la opción de asignación en la cabecera de la conversación. Elige un miembro del equipo para que quede a cargo.', path: '/conversations' },
+  { question: '¿Cómo hago que el bot responda automáticamente?', answer: 'Crea o revisa un flujo, configura su disparador y publica los cambios. Confirma también que el canal y las condiciones de activación coincidan.', path: '/flow-manager' },
+  { question: '¿Dónde veo clientes y oportunidades?', answer: 'En el área Clientes puedes abrir Contactos, Leads, Pipeline y Cotizaciones desde el menú lateral.', path: '/crm' },
+  { question: '¿Cómo cambio quién puede usar una función?', answer: 'La visibilidad depende del rol y los permisos de cada miembro. Revisa los permisos del equipo en Ajustes.', path: '/settings' },
+];
 
 export const Support = () => {
-  const modules = [
-    {
-      title: 'Agentes',
-      description: 'Estado, carga de trabajo y métricas por agente',
-      icon: UserCheck,
-      path: '/agents',
-      color: 'bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400',
-    },
-    {
-      title: 'Base de Conocimiento',
-      description: 'Contenido para respuestas automáticas del bot',
-      icon: Bot,
-      path: '/knowledge-bases',
-      color: 'bg-accent-500/10 text-accent-600 dark:text-accent-400',
-    },
-    {
-      title: 'Automatización',
-      description: 'Cómo crear y gestionar flujos de trabajo automatizados',
-      icon: MessageCircle,
-      path: '/automation',
-      color: 'bg-purple-500/10 text-purple-600 dark:text-purple-400',
-    },
-    {
-      title: 'CRM',
-      description: 'Gestión de clientes, oportunidades y embudo de ventas',
-      icon: UserCheck,
-      color: 'bg-green-500/10 text-green-600 dark:text-green-400',
-      path: '/crm',
-    },
-    {
-      title: 'Billing',
-      description: 'Planificación, suscripciones y gestión de pagos',
-      icon: Mail,
-      color: 'bg-yellow-500/10 text-yellow-600 dark:text-yellow-400',
-      path: '/billing',
-    },
-    {
-      title: 'Integraciones',
-      description: 'Conexiones con WhatsApp, Instagram, TikTok y más',
-      icon: Phone,
-      color: 'bg-orange-500/10 text-orange-600 dark:text-orange-400',
-      path: '/integrations',
-    },
-  ];
-
-  const contactOptions = [
-    {
-      title: 'Chat en Vivo',
-      description: 'Conéctate con un agente en tiempo real',
-      href: 'https://sparkbot.io/live-chat',
-      external: true,
-    },
-    {
-      title: 'Soporte por Email',
-      description: 'Envía un ticket a nuestro equipo de soporte',
-      href: 'mailto:support@sparkbot.io',
-      external: true,
-    },
-    {
-      title: 'Base de Conocimiento',
-      description: 'Artículos y guías paso a paso',
-      href: 'https://help.sparkbot.io',
-      external: true,
-    },
-  ];
+  const navigate = useNavigate();
+  const [search, setSearch] = useState('');
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const query = search.trim().toLocaleLowerCase('es');
+  const visibleGuides = useMemo(() => guides.filter(item =>
+    !query || `${item.title} ${item.description} ${item.category}`.toLocaleLowerCase('es').includes(query)
+  ), [query]);
+  const visibleFaqs = useMemo(() => faqs.map((faq, index) => ({ ...faq, index })).filter(faq =>
+    !query || `${faq.question} ${faq.answer}`.toLocaleLowerCase('es').includes(query)
+  ), [query]);
 
   return (
     <PageContainer>
-      <PageHeader
-        title="Ayuda y Soporte"
-        description="Manuales, guías y contacto con el equipo"
-        icon={Info}
-      />
+      <PageHeader title="Ayuda y soporte" description="Guías prácticas para configurar y usar tu CRM." icon={LifeBuoy} />
       <PageBody>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {modules.map((module, index) => {
-            const Icon = module.icon;
-            const hasPath = module.path && module.path !== '';
-            return (
-              <Card key={index} className="hover:shadow-md transition-shadow cursor-pointer">
-                <div className="p-6">
-                  <div className={`w-12 h-12 ${module.color} rounded-lg flex items-center justify-center mb-4`}>
-                    <Icon className="w-6 h-6" />
-                  </div>
-                  <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">
-                    {module.title}
-                  </h3>
-                  <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">
-                    {module.description}
-                  </p>
-                  {hasPath && (
-                    <Button variant="outline" size="sm" rightIcon={<ArrowRight className="w-4 h-4" />}>
-                      {module.path === '/integrations' ? 'Ver integraciones' : 'Acceder'}
-                    </Button>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
-        </div>
+        <div className="mx-auto w-full max-w-6xl space-y-8">
+          <section className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white px-5 py-6 dark:border-slate-700 dark:bg-slate-900 sm:px-8">
+            <div aria-hidden="true" className="pointer-events-none absolute -right-8 -top-16 h-52 w-52 rounded-full bg-accent-500/10 blur-3xl" />
+            <div className="relative max-w-2xl">
+              <span className="inline-flex items-center gap-2 rounded-full bg-accent-500/10 px-3 py-1 text-xs font-semibold text-accent-700 dark:text-accent-300"><BookOpen className="h-3.5 w-3.5" /> Centro de ayuda</span>
+              <h2 className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">¿Qué quieres resolver?</h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Busca una guía o explora las tareas más comunes del sistema.</p>
+              <div className="mt-4 max-w-xl"><SearchBar value={search} onChange={event => setSearch(event.target.value)} onClear={() => setSearch('')} placeholder="Buscar conexiones, chats, leads..." /></div>
+            </div>
+          </section>
 
-        <div className="mt-8 p-6 bg-slate-50 dark:bg-slate-900 rounded-lg">
-          <h3 className="text-xl font-semibold text-slate-900 dark:text-white mb-4">
-            Contactar con Soporte
-          </h3>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">
-            ¿Necesitas ayuda específica? Elige la forma de contactar con nuestro equipo.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {contactOptions.map((option, index) => (
-              <Card
-                key={index}
-                className="p-5 hover:shadow-md transition-shadow cursor-pointer border border-slate-200 dark:border-slate-700 rounded-lg"
-              >
-                <div className={`w-10 h-10 ${option.external ? 'bg-slate-100 dark:bg-slate-800 rounded-lg' : 'bg-primary-100 dark:bg-primary-900'} flex items-center justify-center mb-3`}>
-                  {option.external && <Info className="w-5 h-5 text-slate-500" />}
-                  {!option.external && <UserCheck className="w-5 h-5 text-primary-600" />}
-                </div>
-                <h4 className="font-medium text-slate-900 dark:text-white mb-2">
-                  {option.title}
-                </h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
-                  {option.description}
-                </p>
-              </Card>
-            ))}
-          </div>
+          <section aria-labelledby="help-guides-heading">
+            <div className="mb-4 flex items-end justify-between gap-3">
+              <div><h2 id="help-guides-heading" className="text-lg font-semibold text-slate-900 dark:text-white">Guías por tema</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Accesos y orientación para las tareas de cada área.</p></div>
+              <span className="text-xs font-medium text-slate-400">{visibleGuides.length} guías</span>
+            </div>
+            {visibleGuides.length ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {visibleGuides.map(({ title, description, icon: Icon, path, category }) => (
+                <button key={title} type="button" onClick={() => navigate(path)} className="group rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500">
+                  <Card className="h-full transition-colors group-hover:border-accent-400/60">
+                    <div className="flex items-start gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-500/10 text-accent-600 dark:text-accent-400"><Icon className="h-5 w-5" /></span>
+                      <div className="min-w-0"><span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{category}</span><h3 className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">{title}</h3><p className="mt-1.5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">{description}</p><span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-accent-600 dark:text-accent-400">Abrir sección <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" /></span></div>
+                    </div>
+                  </Card>
+                </button>
+              ))}
+            </div> : <Card className="py-8 text-center"><Search className="mx-auto h-6 w-6 text-slate-300" /><p className="mt-2 text-sm text-slate-500">No encontramos guías con esa búsqueda.</p></Card>}
+          </section>
+
+          <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
+            <div>
+              <div className="mb-4"><h2 className="text-lg font-semibold text-slate-900 dark:text-white">Preguntas frecuentes</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Respuestas rápidas a dudas habituales.</p></div>
+              <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-700 dark:border-slate-700 dark:bg-slate-900">
+                {visibleFaqs.map(({ question, answer, path, index }) => <div key={question} className="px-4 sm:px-5">
+                  <button type="button" aria-expanded={openFaq === index} onClick={() => setOpenFaq(openFaq === index ? null : index)} className="flex w-full items-center justify-between gap-3 py-4 text-left text-sm font-semibold text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-500 dark:text-slate-100">
+                    {question}<ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${openFaq === index ? 'rotate-180' : ''}`} />
+                  </button>
+                  {openFaq === index && <div className="pb-4 text-sm leading-relaxed text-slate-600 dark:text-slate-300"><p>{answer}</p><button type="button" onClick={() => navigate(path)} className="mt-2 inline-flex items-center gap-1 font-semibold text-accent-600 hover:underline dark:text-accent-400">Ir a la sección <ArrowRight className="h-3.5 w-3.5" /></button></div>}
+                </div>)}
+                {visibleFaqs.length === 0 && <p className="p-5 text-sm text-slate-500">No encontramos preguntas con esa búsqueda.</p>}
+              </div>
+            </div>
+
+            <Card className="h-fit border-accent-500/20">
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-500/10 text-accent-600 dark:text-accent-400"><Headphones className="h-5 w-5" /></span>
+              <h2 className="mt-3 text-base font-semibold text-slate-900 dark:text-white">¿Necesitas más ayuda?</h2>
+              <p className="mt-1 text-sm leading-relaxed text-slate-500 dark:text-slate-400">Escríbenos y cuéntanos qué necesitas resolver.</p>
+              <a href="mailto:support@sparkbot.io?subject=Ayuda%20con%20SparkBot" className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-accent-500 px-4 text-sm font-semibold text-slate-950 transition-colors hover:bg-accent-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-2"><CircleHelp className="h-4 w-4" /> Contactar soporte</a>
+            </Card>
+          </section>
         </div>
       </PageBody>
     </PageContainer>

@@ -60,20 +60,21 @@ export const sidebarGroups: SidebarGroup[] = [
     ],
   },
   {
-    id: 'clients', name: 'Clientes', icon: Users,
-    items: [
-      { icon: Users, label: 'Contactos', path: '/clients', permission: 'contacts.read' },
-      { icon: Sparkles, label: 'Clientes potenciales', path: '/clients/potentials', permission: 'leads.read' },
-      { icon: TrendingUp, label: 'Leads', path: '/leads', permission: 'leads.read' },
-    ],
-  },
-  {
     id: 'sales', name: 'Ventas', icon: ShoppingBag,
     items: [
-      { icon: Goal, label: 'Embudo de ventas', path: '/pipeline', permission: 'crm.read' },
       { icon: FileText, label: 'Cotizaciones', path: '/cotizaciones', permission: 'quotes.read' },
       { icon: Store, label: 'Catálogos', path: '/catalogs', permission: 'catalogs.read' },
       { icon: ShoppingBag, label: 'Pedidos', path: '/orders', permission: 'orders.read' },
+    ],
+  },
+  {
+    id: 'clients', name: 'Clientes', icon: Users,
+    items: [
+      { icon: BarChart3, label: 'Resumen CRM', path: '/crm', permission: 'crm.read' },
+      { icon: Users, label: 'Clientes', path: '/clients', permission: 'contacts.read' },
+      { icon: Sparkles, label: 'Potenciales', path: '/clients/potentials', permission: 'leads.read' },
+      { icon: TrendingUp, label: 'Leads', path: '/leads', permission: 'leads.read' },
+      { icon: Goal, label: 'Pipeline', path: '/pipeline', permission: 'crm.read' },
     ],
   },
   {

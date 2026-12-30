@@ -20,6 +20,16 @@ export const getLeads = async () => {
   }
 };
 
+export const updateLead = async (id: string, data: { name?: string; phone?: string; email?: string }) => {
+  try {
+    const response = await api.patch(`/leads/${id}`, data);
+    return response.data;
+  } catch (error) {
+    console.error('Error updating lead:', error);
+    throw error;
+  }
+};
+
 // CRM endpoints
 export const getCrmClients = async (params?: { limit?: number; offset?: number }) => {
   try {

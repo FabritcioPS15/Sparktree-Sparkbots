@@ -1,4 +1,5 @@
-﻿import { useState } from 'react';
+﻿import { EmojiText } from '../../../components/ui/EmojiText';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Users, DollarSign, TrendingUp, Plus, Edit, Trash2, UserPlus, Download } from 'lucide-react';
@@ -15,7 +16,6 @@ import { Modal } from '../../../components/ui/Modal';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { useNotifications } from '../../../contexts/NotificationContext';
-import { CrmSectionNav } from '../components/CrmSectionNav';
 import { PageLoader } from '../../../components/layout/PageLoader';
 import { ErrorState } from '../../../components/ui/ErrorState';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
@@ -190,7 +190,7 @@ export const CRM = () => {
       <PageHeader 
         title="CRM"
         highlight="Gestión de Clientes"
-        description="Administra tus clientes, deals y pipeline de ventas."
+        description="Administra tus clientes, oportunidades y pipeline de ventas."
         icon={Users}
         action={
           <div className="flex items-center gap-3">
@@ -208,7 +208,6 @@ export const CRM = () => {
       />
 
       <PageBody scrollable={true}>
-        <CrmSectionNav />
         {/* Dashboard Metrics */}
         {dashboard && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -282,7 +281,7 @@ export const CRM = () => {
           <ResponsiveList
             data={filteredClients}
             columns={[
-              { key: 'name', header: 'Cliente', mobilePriority: 'high', render: (_, client) => <div><p className={LIST_PRIMARY}>{client.name}</p><p className={LIST_SECONDARY}>{client.email || 'Sin correo'}</p></div> },
+              { key: 'name', header: 'Cliente', mobilePriority: 'high', render: (_, client) => <div><p className={LIST_PRIMARY}><EmojiText>{client.name}</EmojiText></p><p className={LIST_SECONDARY}>{client.email || 'Sin correo'}</p></div> },
               { key: 'company', header: 'Empresa', mobilePriority: 'medium', render: value => value || 'Sin empresa' },
               { key: 'status', header: 'Estado', mobilePriority: 'high', render: value => <Badge variant={value === 'customer' ? 'success' : value === 'churned' ? 'danger' : value === 'prospect' ? 'info' : 'warning'}>{({lead: 'Contacto inicial', prospect: 'Prospecto', customer: 'Cliente', churned: 'Cliente perdido'} as Record<string, string>)[value] || value}</Badge> },
               { key: 'phone', header: 'Teléfono', mobilePriority: 'medium', render: value => value || 'Sin teléfono' },

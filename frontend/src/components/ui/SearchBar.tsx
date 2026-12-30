@@ -64,7 +64,7 @@ export const SearchBar = React.forwardRef<HTMLInputElement, SearchBarProps>(
           onChange={onChange}
           onFocus={() => showSuggestions && value && setSuggestions(searchModules(String(value)).filter((module) => hasRouteAccess(role, module.path)))}
           className={cn(
-            "w-full pl-10 pr-4 py-2.5 dark:bg-dark-card border border-gray-200 dark:border-white/5 rounded-xl focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all text-gray-900 dark:text-white text-sm",
+            "w-full pl-10 pr-4 py-3 dark:bg-dark-card border border-gray-200 dark:border-white/5 rounded-xl focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all text-gray-900 dark:text-white text-[15px] font-medium",
             onClear && "pr-10",
             className
           )}

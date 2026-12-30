@@ -17,5 +17,5 @@
 
 export const LIST_HEADER = 'text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider';
 export const LIST_PRIMARY = 'text-sm font-bold text-slate-900 dark:text-white';
-export const LIST_SECONDARY = 'text-xs text-slate-500 dark:text-slate-400';
+export const LIST_SECONDARY = 'text-[13px] text-slate-600 dark:text-slate-300';
 export const LIST_CELL = 'text-sm text-slate-700 dark:text-slate-300';

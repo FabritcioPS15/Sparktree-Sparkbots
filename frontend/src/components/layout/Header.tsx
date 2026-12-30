@@ -326,13 +326,13 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
           {breadcrumbs.length > 0 && (
             <nav
               aria-label="Breadcrumb"
-              className="hidden md:flex items-center gap-1 text-xs min-w-0"
+              className="hidden md:flex items-center gap-1.5 text-sm min-w-0"
             >
               {breadcrumbs.map((crumb, index) => {
                 const isLast = index === breadcrumbs.length - 1;
                 return (
                   <span key={crumb.path + crumb.label} className="flex items-center gap-1 min-w-0">
-                    {index > 0 && <ChevronRight className="w-3 h-3 text-slate-300 dark:text-slate-600 shrink-0" />}
+                    {index > 0 && <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />}
                     {isLast ? (
                       <span aria-current="page" className={compactTitle ? 'crm-title truncate' : 'font-semibold text-slate-700 dark:text-slate-200 truncate'}>{compactTitle || crumb.label}</span>
                     ) : (

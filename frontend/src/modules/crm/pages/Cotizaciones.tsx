@@ -20,10 +20,10 @@ import { CountBadge } from '../../../components/ui/CountBadge';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { getQuotes, createQuote, updateQuote, deleteQuote, createOrder } from '../../../services/api';
+import { formatCurrency } from '../../../utils/currency';
 import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
-import { CrmSectionNav } from '../components/CrmSectionNav';
 import { Can } from '../../../components/auth/Can';
 
 interface QuoteItem {
@@ -56,7 +56,7 @@ interface Quote {
   history: HistoryEntry[];
 }
 
-const fmt = (n: number) => `S/. ${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmt = (n: number) => formatCurrency(n);
 const calcSubtotal = (items: QuoteItem[]) => items.reduce((s, i) => s + i.quantity * i.unitPrice, 0);
 const calcTax = (sub: number, rate: number) => sub * (rate / 100);
 const calcTotal = (sub: number, tax: number, disc: number) => sub + tax - disc;
@@ -125,6 +125,7 @@ export const Cotizaciones = () => {
   const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<Quote | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   const [formClientName, setFormClientName] = useState('');
   const [formClientEmail, setFormClientEmail] = useState('');
@@ -138,6 +139,35 @@ export const Cotizaciones = () => {
   const formSubtotal = useMemo(() => calcSubtotal(formItems), [formItems]);
   const formTax = useMemo(() => calcTax(formSubtotal, formTaxRate), [formSubtotal, formTaxRate]);
   const formTotal = useMemo(() => calcTotal(formSubtotal, formTax, formDiscount), [formSubtotal, formTax, formDiscount]);
+
+  const itemsSignature = (items: QuoteItem[]) =>
+    JSON.stringify(items.map(i => ({ d: i.description.trim(), q: i.quantity, p: i.unitPrice })));
+
+  // Detecta cambios sin guardar para confirmar antes de cerrar el modal.
+  const formDirty = useMemo(() => {
+    if (!showCreateModal) return false;
+    if (editingQuote) {
+      return formClientName !== editingQuote.clientName
+        || formClientEmail !== editingQuote.clientEmail
+        || formClientPhone !== editingQuote.clientPhone
+        || formExpiryDate !== editingQuote.expiryDate
+        || formTaxRate !== editingQuote.taxRate
+        || formDiscount !== editingQuote.discount
+        || formNotes !== editingQuote.notes
+        || itemsSignature(formItems) !== itemsSignature(editingQuote.items);
+    }
+    return formClientName.trim() !== '' || formClientEmail.trim() !== '' || formClientPhone.trim() !== ''
+      || formNotes.trim() !== '' || formDiscount !== 0 || formTaxRate !== 21
+      || formItems.length !== 1
+      || formItems.some(i => i.description.trim() !== '' || i.quantity !== 1 || i.unitPrice !== 0);
+  }, [showCreateModal, editingQuote, formClientName, formClientEmail, formClientPhone, formExpiryDate, formTaxRate, formDiscount, formNotes, formItems]);
+
+  const closeForm = () => { setShowCreateModal(false); setEditingQuote(null); };
+  const requestCloseForm = () => {
+    if (saving) return;
+    if (formDirty) setConfirmDiscard(true);
+    else closeForm();
+  };
 
   const itemsPerPage = 8;
 
@@ -357,10 +387,10 @@ export const Cotizaciones = () => {
       <div><p className={LIST_PRIMARY}>{row.clientName}</p><p className={LIST_SECONDARY}>{row.number}</p></div>
     ) },
     { key: 'status', header: 'Estado', render: (_, row) => <StatusBadge status={row.status} size="sm" /> },
-    { key: 'date', mobilePriority: 'low', header: 'Fecha', render: (_, row) => new Date(row.date).toLocaleDateString() },
+    { key: 'date', mobilePriority: 'low', header: 'Fecha', render: (_, row) => new Date(row.date).toLocaleDateString('es-PE') },
     { key: 'expiryDate', header: 'Vence', render: (_, row) => {
       const remaining = Math.ceil((new Date(row.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-      return <span className={remaining < 0 ? 'text-red-500 font-semibold' : remaining < 7 ? 'text-amber-500' : ''}>{new Date(row.expiryDate).toLocaleDateString()}</span>;
+      return <span className={remaining < 0 ? 'text-red-500 font-semibold' : remaining < 7 ? 'text-amber-500' : ''}>{new Date(row.expiryDate).toLocaleDateString('es-PE')}</span>;
     }},
     { key: 'total', header: 'Total', render: (_, row) => {
       const sub = calcSubtotal(row.items); const t = calcTotal(sub, calcTax(sub, row.taxRate), row.discount);
@@ -405,7 +435,6 @@ export const Cotizaciones = () => {
         }>
           <div className="flex items-center gap-3"><span className="crm-title">Cotizaciones</span><CountBadge count={filtered.length} /></div>
         </CompactPageHeader>
-        <CrmSectionNav />
         {!!quotes.length && (
           <dl className="card-panel mb-4 grid grid-cols-2 gap-3 p-4 md:grid-cols-5">
             {[
@@ -453,45 +482,62 @@ export const Cotizaciones = () => {
       </PageBody>
 
       {/* Create / Edit Modal */}
-      <Modal open={showCreateModal} loading={saving} onClose={() => { setShowCreateModal(false); setEditingQuote(null); }}
+      <Modal open={showCreateModal} loading={saving} onClose={requestCloseForm}
         title={editingQuote ? `Editar ${editingQuote.number}` : 'Nueva Cotización'}
         subtitle={editingQuote ? 'Modifica los datos del presupuesto' : 'Completa los datos del presupuesto'}
-        icon={<div className="w-11 h-11 rounded-2xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center"><FileText className="w-5 h-5 text-accent-600" /></div>} size="lg">
+        icon={<div className="w-11 h-11 rounded-2xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center"><FileText className="w-5 h-5 text-accent-600" /></div>} size="lg"
+        footer={
+          <div className="flex gap-3">
+            <Button variant="outline" onClick={requestCloseForm} disabled={saving} className="flex-1">
+              Cancelar
+            </Button>
+            <Button isLoading={saving} onClick={handleSave} className="flex-1">
+              {editingQuote ? 'Guardar Cambios' : 'Crear Cotización'}
+            </Button>
+          </div>
+        }>
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Cliente *</p>
+              <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">Cliente *</p>
               <input value={formClientName} onChange={e => setFormClientName(e.target.value)} placeholder="Nombre del cliente" className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
             </div>
             <div>
-              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Email</p>
+              <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">Email</p>
               <input value={formClientEmail} onChange={e => setFormClientEmail(e.target.value)} placeholder="cliente@email.com" className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Teléfono</p>
-              <input value={formClientPhone} onChange={e => setFormClientPhone(e.target.value)} placeholder="+54 11 5555-0101" className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
+              <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">Teléfono</p>
+              <input value={formClientPhone} onChange={e => setFormClientPhone(e.target.value)} placeholder="+51 999 888 777" className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
             </div>
             <div>
-              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Válido hasta</p>
+              <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">Válido hasta</p>
               <input type="date" value={formExpiryDate} onChange={e => setFormExpiryDate(e.target.value)} className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white" />
             </div>
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-2">
-              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Items</p>
-              <button onClick={addItem} className="flex items-center gap-1 px-2 py-1 text-[9px] font-bold text-accent-500 hover:bg-accent-500/10 rounded-lg transition-all"><Plus className="w-3 h-3" /> Agregar</button>
+              <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">Items</p>
+              <button onClick={addItem} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-accent-600 dark:text-accent-400 bg-accent-500/10 hover:bg-accent-500/20 rounded-lg transition-all"><Plus className="w-3.5 h-3.5" /> Agregar</button>
             </div>
-            <div className="space-y-1.5 max-h-48 overflow-y-auto">
+            <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_5rem_7.5rem_6rem_2rem] gap-2 px-1 mb-1">
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Descripción</span>
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center">Cantidad</span>
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">Precio unit.</span>
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">Total</span>
+              <span />
+            </div>
+            <div className="space-y-1.5 max-h-56 overflow-y-auto">
               {formItems.map((item) => (
                 <div key={item.id} className="flex flex-wrap items-center gap-2">
-                  <input value={item.description} onChange={e => updateItem(item.id, 'description', e.target.value)} placeholder="Descripción" className="w-full sm:flex-1 sm:min-w-0 px-3 py-2 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-xs text-slate-900 dark:text-white placeholder-slate-400/60" />
-                  <input type="number" value={item.quantity || ''} onChange={e => updateItem(item.id, 'quantity', e.target.value)} placeholder="Cant" className="w-16 px-2 py-2 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-xs text-slate-900 dark:text-white text-center" />
-                  <input type="number" value={item.unitPrice || ''} onChange={e => updateItem(item.id, 'unitPrice', e.target.value)} placeholder="P.U." className="w-24 px-2 py-2 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-xs text-slate-900 dark:text-white text-right" />
-                  <span className="text-xs font-semibold text-slate-500 w-20 text-right">{fmt(item.quantity * item.unitPrice)}</span>
-                  <button onClick={() => removeItem(item.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition-all shrink-0"><X className="w-3 h-3" /></button>
+                  <input aria-label="Descripción del item" value={item.description} onChange={e => updateItem(item.id, 'description', e.target.value)} placeholder="Descripción" className="w-full sm:flex-1 sm:min-w-0 px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60" />
+                  <input aria-label="Cantidad" type="number" min={0} value={item.quantity || ''} onChange={e => updateItem(item.id, 'quantity', e.target.value)} placeholder="Cant." className="w-20 px-2 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white text-center" />
+                  <input aria-label="Precio unitario" type="number" min={0} step="0.01" value={item.unitPrice || ''} onChange={e => updateItem(item.id, 'unitPrice', e.target.value)} placeholder="S/. 0.00" className="w-28 px-2 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white text-right" />
+                  <span className="text-sm font-semibold text-slate-600 dark:text-slate-300 w-24 text-right">{fmt(item.quantity * item.unitPrice)}</span>
+                  <button aria-label="Quitar item" onClick={() => removeItem(item.id)} className="p-2 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition-all shrink-0"><X className="w-4 h-4" /></button>
                 </div>
               ))}
             </div>
@@ -499,14 +545,14 @@ export const Cotizaciones = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">IVA (%)</p>
+              <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">IVA (%)</p>
               <div className="relative">
                 <Percent className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
                 <input type="number" value={formTaxRate || ''} onChange={e => setFormTaxRate(Number(e.target.value) || 0)} className="w-full pl-9 pr-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white" />
               </div>
             </div>
             <div>
-              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Descuento ($)</p>
+              <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">Descuento (S/.)</p>
               <input type="number" value={formDiscount || ''} onChange={e => setFormDiscount(Number(e.target.value) || 0)} className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white" />
             </div>
           </div>
@@ -519,13 +565,10 @@ export const Cotizaciones = () => {
           </div>
 
           <div>
-            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Notas</p>
-            <textarea value={formNotes} onChange={e => setFormNotes(e.target.value)} rows={2} placeholder="Condiciones, observaciones..." className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-xs text-slate-900 dark:text-white placeholder-slate-400/60 resize-none" />
+            <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">Notas</p>
+            <textarea value={formNotes} onChange={e => setFormNotes(e.target.value)} rows={2} placeholder="Condiciones, observaciones..." className="w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder-slate-400/60 resize-none" />
           </div>
 
-          <Button isLoading={saving} onClick={handleSave} className="w-full">
-            {editingQuote ? 'Guardar Cambios' : 'Crear Cotización'}
-          </Button>
         </div>
       </Modal>
 
@@ -541,28 +584,28 @@ export const Cotizaciones = () => {
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Cliente</p>
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Cliente</p>
                   <p className="font-semibold text-slate-900 dark:text-white">{showDetailModal.clientName}</p>
                   <p className="text-slate-500 text-xs">{showDetailModal.clientEmail}</p>
                   <p className="text-slate-500 text-xs">{showDetailModal.clientPhone}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Estado</p>
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Estado</p>
                   <StatusBadge status={showDetailModal.status} size="md" dot />
                   <p className="text-[10px] text-slate-400 mt-2">Creado por: {showDetailModal.createdBy}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Fecha</p>
-                  <p className="text-slate-700 dark:text-slate-300">{new Date(showDetailModal.date).toLocaleDateString()}</p>
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Fecha</p>
+                  <p className="text-slate-700 dark:text-slate-300">{new Date(showDetailModal.date).toLocaleDateString('es-PE')}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Válido hasta</p>
-                  <p className="text-slate-700 dark:text-slate-300">{new Date(showDetailModal.expiryDate).toLocaleDateString()}</p>
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Válido hasta</p>
+                  <p className="text-slate-700 dark:text-slate-300">{new Date(showDetailModal.expiryDate).toLocaleDateString('es-PE')}</p>
                 </div>
               </div>
 
               <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Items</p>
+                <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Items</p>
                 <div className="rounded-xl border border-slate-200 dark:border-slate-700/50 overflow-x-auto">
                   <table className="w-full min-w-[400px] text-left text-xs">
                     <thead className="bg-slate-50 dark:bg-white/5 text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-widest">
@@ -584,7 +627,7 @@ export const Cotizaciones = () => {
 
               {showDetailModal.notes && (
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Notas</p>
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Notas</p>
                   <p className="text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-white/5 rounded-xl p-3">{showDetailModal.notes}</p>
                 </div>
               )}
@@ -598,12 +641,12 @@ export const Cotizaciones = () => {
 
               {showDetailModal.history.length > 0 && (
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-1"><History className="w-3 h-3" /> Historial</p>
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1"><History className="w-3 h-3" /> Historial</p>
                   <div className="space-y-1">
                     {showDetailModal.history.map((h, i) => (
                       <div key={i} className="flex items-center gap-2 text-xs">
                         <span className="w-2 h-2 rounded-full bg-accent-500/50 shrink-0" />
-                        <span className="text-slate-400 w-20 shrink-0">{new Date(h.date).toLocaleDateString()}</span>
+                        <span className="text-slate-400 w-20 shrink-0">{new Date(h.date).toLocaleDateString('es-PE')}</span>
                         <span className="text-slate-600 dark:text-slate-400">{h.action}</span>
                         <span className="text-slate-400 ml-auto">{h.user}</span>
                       </div>
@@ -615,20 +658,20 @@ export const Cotizaciones = () => {
               <div className="flex gap-2 flex-wrap">
                 <Can permission="quotes.manage">
                 {showDetailModal.status === 'draft' && (
-                  <button onClick={() => { handleSend(showDetailModal); setShowDetailModal(null); }} className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all shadow-md"><Send className="w-3 h-3" /> Enviar</button>
+                  <button onClick={() => { handleSend(showDetailModal); setShowDetailModal(null); }} className="flex items-center justify-center gap-1.5 px-4 py-3 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-xs font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all shadow-md"><Send className="w-3.5 h-3.5" /> Enviar</button>
                 )}
                 {showDetailModal.status === 'sent' && (
                   <>
-                    <button onClick={() => handleMarkAccepted(showDetailModal)} className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-emerald-500 text-white text-[10px] font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all shadow-md"><ClipboardList className="w-3 h-3" /> Aceptar</button>
-                    <button onClick={() => handleMarkRejected(showDetailModal)} className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-red-500 text-white text-[10px] font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all shadow-md"><X className="w-3 h-3" /> Rechazar</button>
+                    <button onClick={() => handleMarkAccepted(showDetailModal)} className="flex items-center justify-center gap-1.5 px-4 py-3 bg-emerald-500 text-white text-xs font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all shadow-md"><ClipboardList className="w-3.5 h-3.5" /> Aceptar</button>
+                    <button onClick={() => handleMarkRejected(showDetailModal)} className="flex items-center justify-center gap-1.5 px-4 py-3 bg-red-500 text-white text-xs font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all shadow-md"><X className="w-3.5 h-3.5" /> Rechazar</button>
                   </>
                 )}
                 {showDetailModal.status === 'accepted' && (
-                  <button onClick={() => handleConvertToOrder(showDetailModal)} className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all shadow-md"><ShoppingCart className="w-3 h-3" /> Convertir a Pedido</button>
+                  <button onClick={() => handleConvertToOrder(showDetailModal)} className="flex items-center justify-center gap-1.5 px-4 py-3 bg-gradient-to-r from-accent-500 to-accent-600 text-black text-xs font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all shadow-md"><ShoppingCart className="w-3.5 h-3.5" /> Convertir a Pedido</button>
                 )}
-                <button onClick={() => handleDuplicate(showDetailModal)} className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-slate-200 dark:hover:bg-white/20 transition-all"><Copy className="w-3 h-3" /> Duplicar</button>
+                <button onClick={() => handleDuplicate(showDetailModal)} className="flex items-center justify-center gap-1.5 px-4 py-3 bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 text-xs font-black uppercase tracking-widest rounded-xl hover:bg-slate-200 dark:hover:bg-white/20 transition-all"><Copy className="w-3.5 h-3.5" /> Duplicar</button>
                 </Can>
-                <button onClick={() => setShowDetailModal(null)} className="px-4 py-2.5 bg-slate-100 dark:bg-white/5 text-slate-500 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-slate-200 dark:hover:bg-white/10 transition-all">Cerrar</button>
+                <button onClick={() => setShowDetailModal(null)} className="px-4 py-3 bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 text-xs font-black uppercase tracking-widest rounded-xl hover:bg-slate-200 dark:hover:bg-white/10 transition-all">Cerrar</button>
               </div>
             </div>
           );
@@ -638,6 +681,11 @@ export const Cotizaciones = () => {
       <ConfirmDialog open={!!confirmDelete} onClose={() => setConfirmDelete(null)} onConfirm={handleDelete} isLoading={deleting}
         title="Eliminar Cotización" message={`¿Estás seguro de eliminar ${confirmDelete?.number}? Esta acción no se puede deshacer.`}
         confirmText="Eliminar" cancelText="Cancelar" variant="danger" />
+
+      <ConfirmDialog open={confirmDiscard} onClose={() => setConfirmDiscard(false)}
+        onConfirm={() => { setConfirmDiscard(false); closeForm(); }}
+        title="Descartar cambios" message="Esta cotización tiene cambios sin guardar. Si sales ahora se perderán los datos ingresados."
+        confirmText="Descartar" cancelText="Seguir editando" variant="warning" />
     </PageContainer>
   );
 };

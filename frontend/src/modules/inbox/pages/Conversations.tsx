@@ -1,15 +1,17 @@
-﻿import { useState, useEffect, useRef, useMemo } from 'react';
+﻿import { EmojiText } from '../../../components/ui/EmojiText';
+import { lazy, Suspense, useState, useEffect, useRef, useMemo } from 'react';
 import type { CSSProperties } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getConversations, getConversationById, getConversationMessages, deleteConversation, getCatalogs, getTeamUsers, assignAgentToConversation, getAiStatus, suggestReply, summarizeConversation, getAutoReply, setAutoReply, sendSurveyLink } from '../../../services/api';
 import api from '../../../services/api';
 import {
-  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, CheckCircle2, XCircle, BookmarkPlus, Tag, RotateCcw, Sparkles, ClipboardList, StickyNote
+  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, CheckCircle2, XCircle, BookmarkPlus, Tag, RotateCcw, Sparkles, ClipboardList, StickyNote, Settings
 } from 'lucide-react';
 import { TbMessages, TbMessageCirclePlus, TbPlugConnected } from "react-icons/tb";
 
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } from 'react-icons/fa';
+import { ChatText } from '../components/ChatText';
 import { PageLoader } from '../../../components/layout/PageLoader';
 import { ErrorState } from '../../../components/ui/ErrorState';
 import { Loader } from '../../../components/ui/Loader';
@@ -18,7 +20,6 @@ import { Modal } from '../../../components/ui/Modal';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { Tooltip } from '../../../components/ui/Tooltip';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
-import { EmojiStickerPicker } from '../components/EmojiStickerPicker';
 import { ClientProfileModal } from '../../crm/components/ClientProfileModal';
 import { InternalNotesPanel } from '../../notes/components/InternalNotesPanel';
 import {
@@ -38,6 +39,10 @@ import { useCustomization } from '../../../contexts/CustomizationContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { queryKeys } from '../../../services/queryKeys';
+import { flowService, FlowBot } from '../../../services/flowService';
+
+const EmojiStickerPicker = lazy(() => import('../components/EmojiStickerPicker').then(module => ({ default: module.EmojiStickerPicker })));
+const shortEmojiMessage = /^(?:(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*) *){1,3}$/u;
 
 const normalizeChannel = (channel?: string) => {
   const channelMapping: Record<string, string> = {
@@ -363,6 +368,7 @@ export const Conversations = () => {
   const { organizationId } = useAuth();
   const { can } = usePermissions();
   const canAssignConversations = can('conversations.assign');
+  const canManageFlows = can('automations.read');
   const queryClient = useQueryClient();
   const { id } = useParams();
   const [searchParams] = useSearchParams();
@@ -377,6 +383,10 @@ export const Conversations = () => {
   const [selectedConnectionId, setSelectedConnectionId] = useState('');
   const [isWaConnectionMenuOpen, setIsWaConnectionMenuOpen] = useState(false);
   const waMenuRef = useRef<HTMLDivElement>(null);
+  const [isFlowsMenuOpen, setIsFlowsMenuOpen] = useState(false);
+  const [flowsList, setFlowsList] = useState<FlowBot[]>([]);
+  const [flowsLoading, setFlowsLoading] = useState(false);
+  const flowsMenuRef = useRef<HTMLDivElement>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterChannels, setFilterChannels] = useState<string[]>([]);
@@ -604,7 +614,7 @@ export const Conversations = () => {
           list.push({
             id: c.id,
             displayName: c.display_name || 'WhatsApp Cloud API',
-            phoneNumber: c.platform_account_id || c.config?.phoneNumber || '',
+            phoneNumber: c.config?.phone_number || c.config?.phoneNumber || c.platform_account_id || '',
             status: c.status || 'connected',
             type: 'cloud'
           });
@@ -851,14 +861,35 @@ export const Conversations = () => {
       if (waMenuRef.current && !waMenuRef.current.contains(event.target as Node)) {
         setIsWaConnectionMenuOpen(false);
       }
+      if (flowsMenuRef.current && !flowsMenuRef.current.contains(event.target as Node)) {
+        setIsFlowsMenuOpen(false);
+      }
     };
-    if (isWaConnectionMenuOpen) {
+    if (isWaConnectionMenuOpen || isFlowsMenuOpen) {
       document.addEventListener('mousedown', handleClickOutside);
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [isWaConnectionMenuOpen]);
+  }, [isWaConnectionMenuOpen, isFlowsMenuOpen]);
+
+  const toggleFlowsMenu = async () => {
+    const next = !isFlowsMenuOpen;
+    setIsFlowsMenuOpen(next);
+    setIsWaConnectionMenuOpen(false);
+    setIsFilterOpen(false);
+    setIsMenuOpen(false);
+    if (next) {
+      setFlowsLoading(true);
+      try {
+        setFlowsList(await flowService.getFlows());
+      } catch {
+        setFlowsList([]);
+      } finally {
+        setFlowsLoading(false);
+      }
+    }
+  };
 
   const openNewConversationModal = async () => {
     setShowStartModal(true);
@@ -1403,6 +1434,7 @@ export const Conversations = () => {
 
   const [quickReplies, setQuickReplies] = useState<string[]>(loadQuickReplies);
   const [isQuickRepliesOpen, setIsQuickRepliesOpen] = useState(false);
+  const [isComposerMenuOpen, setIsComposerMenuOpen] = useState(false);
   const [newQuickReply, setNewQuickReply] = useState('');
   const [editingQuickReplyIndex, setEditingQuickReplyIndex] = useState<number | null>(null);
   const [editingQuickReplyValue, setEditingQuickReplyValue] = useState('');
@@ -2542,46 +2574,43 @@ export const Conversations = () => {
                           <p className="text-[9px] text-gray-400 font-medium">Línea activa para responder</p>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsWaConnectionMenuOpen(false);
-                          navigate('/whatsapp');
-                        }}
-                        className="text-[10px] font-bold text-accent-500 hover:text-accent-600 transition-colors uppercase tracking-wider"
-                      >
-                        Gestionar
-                      </button>
+                      <div className="flex items-center">
+                        <button
+                          type="button"
+                          aria-label="Conexión automática"
+                          title="Automático: usa la línea predeterminada"
+                          onClick={() => {
+                            setSelectedConnectionId('');
+                            setIsWaConnectionMenuOpen(false);
+                            addNotification({
+                              type: 'info',
+                              title: 'Conexión automática',
+                              message: 'Se usará la línea predeterminada de WhatsApp.'
+                            });
+                          }}
+                          className={`w-7 h-7 flex items-center justify-center rounded-lg transition-colors ${!selectedConnectionId
+                            ? 'text-amber-500 bg-amber-500/10'
+                            : 'text-gray-400 hover:text-accent-500 hover:bg-accent-500/10'
+                            }`}
+                        >
+                          <Zap className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Gestionar conexión"
+                          title="Gestionar"
+                          onClick={() => {
+                            setIsWaConnectionMenuOpen(false);
+                            navigate('/whatsapp');
+                          }}
+                          className="w-7 h-7 -mr-2.5 flex items-center justify-center rounded-lg text-gray-400 hover:text-accent-500 hover:bg-accent-500/10 transition-colors"
+                        >
+                          <Settings className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="max-h-60 overflow-y-auto space-y-1 py-1 custom-scrollbar">
-                      {/* Opción Automática */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedConnectionId('');
-                          setIsWaConnectionMenuOpen(false);
-                          addNotification({
-                            type: 'info',
-                            title: 'Conexión automática',
-                            message: 'Se usará la línea predeterminada de WhatsApp.'
-                          });
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-all ${!selectedConnectionId
-                          ? 'bg-accent-500/10 text-accent-600 dark:text-accent-400 border border-accent-500/20'
-                          : 'hover:bg-gray-50 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300'
-                          }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
-                          <div>
-                            <p className="text-xs font-bold leading-tight">Automático / Predeterminada</p>
-                            <p className="text-[10px] text-gray-400">Usa la primera línea activa disponible</p>
-                          </div>
-                        </div>
-                        {!selectedConnectionId && <Check className="w-3.5 h-3.5 text-accent-500 shrink-0" />}
-                      </button>
-
                       {whatsappConnections.length === 0 ? (
                         <div className="p-3 text-center">
                           <p className="text-xs text-gray-400 mb-2">No hay líneas de WhatsApp conectadas</p>
@@ -2656,78 +2685,103 @@ export const Conversations = () => {
                 )}
               </div>
 
-              <div className="relative">
-                <button
-                  onClick={() => { setIsFilterOpen(!isFilterOpen); setIsMenuOpen(false); }}
-                  className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all ${isFilterOpen ? 'text-accent-500 bg-accent-500/10' : 'text-gray-400 hover:text-accent-500 hover:bg-accent-500/10'}`}
-                >
-                  <Filter className="w-4 h-4" />
-                </button>
-                {isFilterOpen && (
-                  <div className="absolute top-full right-0 mt-2 w-48 bg-white dark:bg-dark-card rounded-2xl shadow-2xl border border-gray-100 dark:border-white/5 py-1 z-50 animate-in fade-in zoom-in-95 duration-200">
-                    <div className="px-3 py-1.5 border-b border-gray-100 dark:border-white/5 mb-1">
-                      <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Estado</p>
-                    </div>
-                    {[
-                      { id: 'all', label: 'Todos', icon: MessageCircle },
-                      { id: 'unread', label: 'No leídos', icon: Star },
-                      { id: 'groups', label: 'Grupos', icon: Users }
-                    ].map(f => (
-                      <button
-                        key={f.id}
-                        onClick={() => { setFilterStatus(f.id); }}
-                        className={`w-full flex items-center gap-2 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest transition-all ${filterStatus === f.id ? 'text-accent-500 bg-accent-500/5' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5'}`}
-                      >
-                        <f.icon className="w-3 h-3" />
-                        {f.label}
-                      </button>
-                    ))}
-                    <div className="px-3 py-1.5 border-t border-gray-100 dark:border-white/5 mt-1 mb-1 flex items-center justify-between">
-                      <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Canal</p>
-                      {filterChannels.length > 0 && (
-                        <button
-                          onClick={() => { setFilterChannels([]); }}
-                          className="text-[8px] font-black uppercase tracking-widest text-accent-500 hover:underline"
-                        >
-                          Limpiar
-                        </button>
-                      )}
-                    </div>
-                    <button
-                      onClick={() => { setFilterChannels([]); }}
-                      className={`w-full flex items-center gap-2 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest transition-all ${filterChannels.length === 0 ? 'text-accent-500 bg-accent-500/5' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5'}`}
-                    >
-                      <MessageCircle className="w-3 h-3" />
-                      <span className="flex-1 text-left">Todos</span>
-                    </button>
-                    {[
-                      { id: 'whatsapp', label: 'WhatsApp', icon: FaWhatsapp },
-                      { id: 'instagram', label: 'Instagram', icon: FaInstagram },
-                      { id: 'tiktok', label: 'TikTok', icon: FaTiktok },
-                      { id: 'telegram', label: 'Telegram', icon: FaTelegram },
-                      { id: 'messenger', label: 'Messenger', icon: FaFacebookMessenger }
-                    ].map(f => {
-                      const active = filterChannels.includes(f.id);
-                      return (
-                        <button
-                          key={f.id}
-                          onClick={() => {
-                            setFilterChannels(prev => prev.includes(f.id) ? prev.filter(c => c !== f.id) : [...prev, f.id]);
-                          }}
-                          className={`w-full flex items-center gap-2 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest transition-all ${active ? 'text-accent-500 bg-accent-500/5' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5'}`}
-                        >
-                          <span className={`w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center shrink-0 transition-all ${active ? 'bg-accent-500 border-accent-500' : 'border-gray-300 dark:border-gray-600'}`}>
-                            {active && <Check className="w-2.5 h-2.5 text-white" strokeWidth={3} />}
-                          </span>
-                          {f.icon ? <f.icon className="w-3 h-3" /> : <span className="w-3 h-3 flex items-center justify-center text-[9px] font-bold">T</span>}
-                          <span className="flex-1 text-left">{f.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              {canManageFlows && (
+                <div className="relative" ref={flowsMenuRef}>
+                  <button
+                    type="button"
+                    aria-label="Gestionar bots y flujos"
+                    onClick={() => { void toggleFlowsMenu(); }}
+                    className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${isFlowsMenuOpen
+                      ? 'bg-accent-500 text-white shadow-md shadow-accent-500/30'
+                      : 'text-gray-400 hover:bg-accent-50 hover:text-accent-500'
+                      }`}
+                  >
+                    <Tooltip content="Gestionar bots y flujos">
+                      <Bot className="w-5 h-5" />
+                    </Tooltip>
+                  </button>
 
+                  {isFlowsMenuOpen && (
+                    <div className="absolute top-full left-0 mt-2 w-72 bg-white dark:bg-dark-card rounded-2xl shadow-2xl border border-gray-100 dark:border-white/10 p-2 z-50 animate-in fade-in zoom-in-95 duration-200">
+                      <div className="flex items-center justify-between px-3 py-2 border-b border-gray-100 dark:border-white/5 mb-1.5">
+                        <div className="flex items-center gap-2">
+                          <div className="w-7 h-7 rounded-lg bg-accent-500/15 text-accent-500 flex items-center justify-center">
+                            <Bot className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <p className="text-[11px] font-black text-gray-900 dark:text-white leading-tight">Bots y flujos</p>
+                            <p className="text-[9px] text-gray-400 font-medium">Automatizaciones de la organización</p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label="Gestionar bots y flujos"
+                          title="Gestionar"
+                          onClick={() => {
+                            setIsFlowsMenuOpen(false);
+                            navigate('/flow-manager');
+                          }}
+                          className="w-7 h-7 -mr-2.5 flex items-center justify-center rounded-lg text-gray-400 hover:text-accent-500 hover:bg-accent-500/10 transition-colors"
+                        >
+                          <Settings className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="max-h-60 overflow-y-auto space-y-1 py-1 custom-scrollbar">
+                        {flowsLoading ? (
+                          <div className="p-3 text-center">
+                            <Loader size="sm" />
+                          </div>
+                        ) : flowsList.length === 0 ? (
+                          <div className="p-3 text-center">
+                            <p className="text-xs text-gray-400 mb-2">No hay flujos creados</p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsFlowsMenuOpen(false);
+                                navigate('/flow-manager');
+                              }}
+                              className="px-3 py-1.5 bg-accent-500 text-white text-xs font-bold rounded-xl hover:bg-accent-600 transition-all shadow-sm"
+                            >
+                              Crear flujo
+                            </button>
+                          </div>
+                        ) : (
+                          flowsList.map((flow) => {
+                            const statusMeta: Record<string, { dot: string; label: string }> = {
+                              active: { dot: 'bg-emerald-500', label: 'Activo' },
+                              draft: { dot: 'bg-slate-400', label: 'Borrador' },
+                              inactive: { dot: 'bg-slate-400', label: 'Inactivo' },
+                            };
+                            const meta = statusMeta[flow.status] || statusMeta.inactive;
+                            return (
+                              <button
+                                key={flow.id || flow._id}
+                                type="button"
+                                onClick={() => {
+                                  setIsFlowsMenuOpen(false);
+                                  navigate('/flow-manager');
+                                }}
+                                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-all hover:bg-gray-50 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dot}`} />
+                                  <div className="truncate">
+                                    <p className="text-xs font-bold leading-tight truncate"><EmojiText>{flow.name}</EmojiText></p>
+                                    <p className="text-[10px] text-gray-400 truncate">
+                                      {flow.isDefault ? 'Predeterminado · ' : ''}{meta.label}
+                                    </p>
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
             </div>
           </div>
@@ -2740,10 +2794,81 @@ export const Conversations = () => {
             <input
               type="text"
               placeholder="Buscar por nombre, teléfono o mensaje..."
-              className="w-full h-10 pl-10 pr-4 bg-gray-50/50 dark:bg-white/5 border border-gray-200 dark:border-white/10 focus:border-accent-500/50 focus:bg-white focus:ring-4 focus:ring-accent-500/10 rounded-xl outline-none text-[13px] text-gray-900 dark:text-white placeholder:text-gray-400 transition-all font-bold shadow-sm"
+              className="w-full h-10 pl-10 pr-11 bg-gray-50/50 dark:bg-white/5 border border-gray-200 dark:border-white/10 focus:border-accent-500/50 focus:bg-white focus:ring-4 focus:ring-accent-500/10 rounded-xl outline-none text-[13px] text-gray-900 dark:text-white placeholder:text-gray-400 transition-all font-bold shadow-sm"
               value={searchTerm}
               onChange={(e) => { setSearchTerm(e.target.value); }}
             />
+            <button
+              type="button"
+              aria-label="Filtros"
+              onClick={() => { setIsFilterOpen(!isFilterOpen); setIsMenuOpen(false); setIsFlowsMenuOpen(false); setIsWaConnectionMenuOpen(false); }}
+              className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg transition-all ${isFilterOpen ? 'text-accent-500 bg-accent-500/10' : 'text-gray-400 hover:text-accent-500 hover:bg-accent-500/10'}`}
+            >
+              <Filter className="w-4 h-4" />
+            </button>
+            {isFilterOpen && (
+              <div className="absolute top-full right-0 mt-2 w-48 bg-white dark:bg-dark-card rounded-2xl shadow-2xl border border-gray-100 dark:border-white/5 py-1 z-50 animate-in fade-in zoom-in-95 duration-200">
+                <div className="px-3 py-1.5 border-b border-gray-100 dark:border-white/5 mb-1">
+                  <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Estado</p>
+                </div>
+                {[
+                  { id: 'all', label: 'Todos', icon: MessageCircle },
+                  { id: 'unread', label: 'No leídos', icon: Star },
+                  { id: 'groups', label: 'Grupos', icon: Users }
+                ].map(f => (
+                  <button
+                    key={f.id}
+                    onClick={() => { setFilterStatus(f.id); }}
+                    className={`w-full flex items-center gap-2 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest transition-all ${filterStatus === f.id ? 'text-accent-500 bg-accent-500/5' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5'}`}
+                  >
+                    <f.icon className="w-3 h-3" />
+                    {f.label}
+                  </button>
+                ))}
+                <div className="px-3 py-1.5 border-t border-gray-100 dark:border-white/5 mt-1 mb-1 flex items-center justify-between">
+                  <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Canal</p>
+                  {filterChannels.length > 0 && (
+                    <button
+                      onClick={() => { setFilterChannels([]); }}
+                      className="text-[8px] font-black uppercase tracking-widest text-accent-500 hover:underline"
+                    >
+                      Limpiar
+                    </button>
+                  )}
+                </div>
+                <button
+                  onClick={() => { setFilterChannels([]); }}
+                  className={`w-full flex items-center gap-2 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest transition-all ${filterChannels.length === 0 ? 'text-accent-500 bg-accent-500/5' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5'}`}
+                >
+                  <MessageCircle className="w-3 h-3" />
+                  <span className="flex-1 text-left">Todos</span>
+                </button>
+                {[
+                  { id: 'whatsapp', label: 'WhatsApp', icon: FaWhatsapp },
+                  { id: 'instagram', label: 'Instagram', icon: FaInstagram },
+                  { id: 'tiktok', label: 'TikTok', icon: FaTiktok },
+                  { id: 'telegram', label: 'Telegram', icon: FaTelegram },
+                  { id: 'messenger', label: 'Messenger', icon: FaFacebookMessenger }
+                ].map(f => {
+                  const active = filterChannels.includes(f.id);
+                  return (
+                    <button
+                      key={f.id}
+                      onClick={() => {
+                        setFilterChannels(prev => prev.includes(f.id) ? prev.filter(c => c !== f.id) : [...prev, f.id]);
+                      }}
+                      className={`w-full flex items-center gap-2 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest transition-all ${active ? 'text-accent-500 bg-accent-500/5' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5'}`}
+                    >
+                      <span className={`w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center shrink-0 transition-all ${active ? 'bg-accent-500 border-accent-500' : 'border-gray-300 dark:border-gray-600'}`}>
+                        {active && <Check className="w-2.5 h-2.5 text-white" strokeWidth={3} />}
+                      </span>
+                      {f.icon ? <f.icon className="w-3 h-3" /> : <span className="w-3 h-3 flex items-center justify-center text-[9px] font-bold">T</span>}
+                      <span className="flex-1 text-left">{f.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
@@ -2810,11 +2935,11 @@ export const Conversations = () => {
                   <div className="flex justify-between items-center mb-1">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-bold text-gray-900 dark:text-gray-100 truncate text-[13px] tracking-tight">
-                        {contact.name || (() => {
+                        <EmojiText>{contact.name || (() => {
                           const realPhone = getRealPhoneNumber(contact);
                           const { prefix, number } = formatPhoneNumber(realPhone);
                           return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin número guardado';
-                        })()}
+                        })()}</EmojiText>
                       </span>
                       <Tooltip content={channelBadge.label}>
                         <div className={`w-4 h-4 rounded flex items-center justify-center text-white shrink-0 ${channelBadge.color}`}>
@@ -2829,12 +2954,12 @@ export const Conversations = () => {
                       <SlaBadge sla={slaStatesByConv.get(conv._id)} />
                       {conv.tags?.map((tag: string, i: number) => (
                         <span key={i} className={`px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider shrink-0 ${getTagColor(tag)}`}>
-                          {tag}
+                          <EmojiText>{tag}</EmojiText>
                         </span>
                       ))}
                       {contact.tags?.map((tag: string, i: number) => (
                         <span key={`c-${i}`} className={`px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider shrink-0 ${getTagColor(tag)}`}>
-                          {tag}
+                          <EmojiText>{tag}</EmojiText>
                         </span>
                       ))}
                     </div>
@@ -2870,7 +2995,7 @@ export const Conversations = () => {
                       {preview.kind === 'document' && <FileText className="w-3 h-3 shrink-0" />}
                       {preview.kind === 'location' && <MapPin className="w-3 h-3 shrink-0" />}
                       {preview.kind === 'buttons' && <ListFilter className="w-3 h-3 shrink-0" />}
-                      <span className="truncate">{preview.text || 'Sin mensajes'}</span>
+                      <span className="min-w-0 truncate leading-5"><EmojiText compact>{preview.text || 'Sin mensajes'}</EmojiText></span>
                     </p>
 
                     <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -2947,18 +3072,18 @@ export const Conversations = () => {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
                     <h3 className="text-sm font-bold text-gray-900 dark:text-white truncate">
-                      {selectedConv.contactId?.name || (() => {
+                      <EmojiText>{selectedConv.contactId?.name || (() => {
                         const realPhone = getRealPhoneNumber(selectedConv.contactId);
                         const { prefix, number } = formatPhoneNumber(realPhone);
                         return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin número guardado';
-                      })()}
+                      })()}</EmojiText>
                     </h3>
                     {selectedConv.isPotential && <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0" />}
                   </div>
                   {(selectedConv.tags || []).length > 0 && (
                     <div className="flex items-center gap-1 mt-0.5 overflow-hidden">
                       {(selectedConv.tags || []).slice(0, 2).map((tag: string, i: number) => (
-                        <span key={i} className={`px-1 py-0.5 rounded text-[7px] font-black uppercase tracking-wider shrink-0 ${getTagColor(tag)}`}>{tag}</span>
+                        <span key={i} className={`px-1 py-0.5 rounded text-[7px] font-black uppercase tracking-wider shrink-0 ${getTagColor(tag)}`}><EmojiText>{tag}</EmojiText></span>
                       ))}
                       {(selectedConv.tags || []).length > 2 && <span className="text-[9px] text-gray-400">+{(selectedConv.tags || []).length - 2}</span>}
                     </div>
@@ -3059,7 +3184,7 @@ export const Conversations = () => {
                   <div className="flex items-center gap-2 flex-wrap">
                     {(selectedConv.tags || []).map((tag: string, i: number) => (
                       <span key={i} className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider ${getTagColor(tag)}`}>
-                        {tag}
+                        <EmojiText>{tag}</EmojiText>
                         <button onClick={() => handleRemoveTag(tag)} className="hover:opacity-70"><X className="w-2.5 h-2.5" /></button>
                       </span>
                     ))}
@@ -3093,11 +3218,11 @@ export const Conversations = () => {
                     <div>
                       <div className="flex items-center gap-2 mb-0.5">
                         <h3 className="text-base font-black text-gray-900 dark:text-white tracking-tight leading-none">
-                          {selectedConv.contactId?.name || (() => {
+                          <EmojiText>{selectedConv.contactId?.name || (() => {
                             const realPhone = getRealPhoneNumber(selectedConv.contactId);
                             const { prefix, number } = formatPhoneNumber(realPhone);
                             return prefix && number ? `${prefix} ${number}` : number || realPhone || 'Sin número guardado';
-                          })()}
+                          })()}</EmojiText>
                         </h3>
                         {selectedConv.isPotential && (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400 text-[9px] font-black uppercase tracking-wider">
@@ -3113,7 +3238,7 @@ export const Conversations = () => {
                         })()}</span>
                         {(selectedConv.tags || []).map((tag: string, i: number) => (
                           <span key={i} className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider ${getTagColor(tag)}`}>
-                            {tag}
+                            <EmojiText>{tag}</EmojiText>
                             <button onClick={() => handleRemoveTag(tag)} className="hover:opacity-70" title="Quitar etiqueta">
                               <X className="w-2.5 h-2.5" />
                             </button>
@@ -3348,32 +3473,6 @@ export const Conversations = () => {
                 const isCurrentSearch = chatSearchResults[chatSearchIndex]?.i === msgIdx;
                 const searchKey = chatSearchTerm || '';
 
-                const highlightText = (text: string) => {
-                  if (!chatSearchTerm) {
-                    return text
-                      .replace(/&/g, '&amp;')
-                      .replace(/</g, '&lt;')
-                      .replace(/>/g, '&gt;')
-                      .replace(/\*\*(.+?)\*\*/g, '<strong class="font-extrabold">$1</strong>')
-                      .replace(/\*(.+?)\*/g, '<em class="italic">$1</em>')
-                      .replace(/~~(.+?)~~/g, '<span class="line-through">$1</span>')
-                      .replace(/`(.+?)`/g, '<code class="bg-black/10 dark:bg-white/10 px-1 rounded text-[11px] font-mono">$1</code>')
-                      .replace(/\n/g, '<br />');
-                  }
-                  const parts = text.split(new RegExp(`(${chatSearchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
-                  const html = parts.map(part =>
-                    part.toLowerCase() === chatSearchTerm.toLowerCase()
-                      ? `<mark class="bg-amber-300 dark:bg-amber-600/60 text-inherit rounded-sm px-0.5">${part}</mark>`
-                      : part
-                  ).join('');
-                  return html
-                    .replace(/\*\*(.+?)\*\*/g, '<strong class="font-extrabold">$1</strong>')
-                    .replace(/\*(.+?)\*/g, '<em class="italic">$1</em>')
-                    .replace(/~~(.+?)~~/g, '<span class="line-through">$1</span>')
-                    .replace(/`(.+?)`/g, '<code class="bg-black/10 dark:bg-white/10 px-1 rounded text-[11px] font-mono">$1</code>')
-                    .replace(/\n/g, '<br />');
-                };
-
                 const isImageOnly = media && media.type === 'image' && !body;
                 const isStickerOnly = media && media.type === 'sticker' && !body;
                 const location = getMessageLocation(m.content);
@@ -3527,9 +3626,10 @@ export const Conversations = () => {
                         {body && (
                           <div className={media ? 'px-2 pt-1.5' : ''}>
                             <p
-                              className="text-[13px] font-medium leading-relaxed whitespace-pre-wrap tracking-wide"
-                              dangerouslySetInnerHTML={{ __html: highlightText(body) }}
-                            />
+                              className={shortEmojiMessage.test(body.trim()) ? 'text-3xl leading-snug' : 'text-[13px] font-medium leading-relaxed whitespace-pre-wrap tracking-wide'}
+                              >
+                              <ChatText text={body} search={searchKey} />
+                            </p>
                           </div>
                         )}
 
@@ -3562,7 +3662,7 @@ export const Conversations = () => {
                             })}
                             className="!text-[10px] !py-2 !px-4 !rounded-full w-full !justify-center !bg-white dark:!bg-[#202020] !border !border-gray-200 dark:!border-white/10 !text-gray-700 dark:!text-gray-200 hover:!bg-gray-50 dark:hover:!bg-white/5"
                           >
-                            {isNumericButtons(m.content) ? `${idx + 1}. ${btn.text}` : btn.text}
+                            <EmojiText>{isNumericButtons(m.content) ? `${idx + 1}. ${btn.text}` : btn.text}</EmojiText>
                           </AnimatedButton>
                         ))}
                       </div>
@@ -3581,7 +3681,7 @@ export const Conversations = () => {
                               <span className="w-4 h-4 shrink-0 rounded-full bg-accent-500/15 text-accent-600 dark:text-accent-400 text-[8px] flex items-center justify-center font-bold">
                                 {idx + 1}
                               </span>
-                              <span>{btn.text}</span>
+                              <span><EmojiText>{btn.text}</EmojiText></span>
                             </div>
                           ))}
                         </div>
@@ -3617,7 +3717,7 @@ export const Conversations = () => {
                     ) : (
                       catalogs.map(catalog => (
                         <div key={catalog.id} className="mb-4 last:mb-0">
-                          <h5 className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-2 mb-2">{catalog.name}</h5>
+                          <h5 className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-2 mb-2"><EmojiText>{catalog.name}</EmojiText></h5>
                           <div className="space-y-1">
                             {catalog.items?.map((item: any) => (
                               <button
@@ -3633,7 +3733,7 @@ export const Conversations = () => {
                                   )}
                                 </div>
                                 <div className="flex-1 min-w-0">
-                                  <p className="text-xs font-bold text-gray-900 dark:text-white truncate">{item.title}</p>
+                                  <p className="text-xs font-bold text-gray-900 dark:text-white truncate"><EmojiText>{item.title}</EmojiText></p>
                                   <p className="text-[10px] font-black text-accent-500 uppercase tracking-widest">{item.price ? `S/. ${item.price}` : 'Sin precio'}</p>
                                 </div>
                               </button>
@@ -3704,22 +3804,43 @@ export const Conversations = () => {
                       }
                     }}
                     placeholder={`Escribe a ${selectedConv?.contactId?.name || 'este contacto'}...`}
-                    className="flex-1 bg-transparent outline-none text-gray-900 dark:text-white placeholder:text-gray-400 font-bold text-sm md:text-base py-3 md:py-3.5 min-w-0"
+                    className="flex-1 bg-transparent outline-none text-gray-900 dark:text-white placeholder:text-gray-400 font-medium text-sm md:text-base py-3 md:py-3.5 min-w-0"
                   />
-                  <div className="flex items-center md:gap-0.5 shrink-0 pr-1.5 md:pr-2">
-                    <button onClick={toggleCatalog} className={`p-1.5 md:p-2 transition-all relative group/catalog ${isCatalogOpen ? 'text-accent-500 bg-accent-500/10 rounded-lg' : 'text-gray-400 hover:text-accent-500'}`}>
-                      <Store className="w-4 h-4 md:w-5 md:h-5" />
-                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-[10px] rounded-lg opacity-0 group-hover/catalog:opacity-100 transition-opacity whitespace-nowrap pointer-events-none hidden md:block">
-                        Catálogo
-                      </div>
-                    </button>
+                  <div className="flex items-center shrink-0 pr-1 md:pr-1.5">
+                    {/* Menú de herramientas */}
                     <div className="relative">
-                      <button onClick={() => setIsQuickRepliesOpen(o => !o)} className={`p-1.5 md:p-2 transition-all relative group/quick ${isQuickRepliesOpen ? 'text-accent-500 bg-accent-500/10 rounded-lg' : 'text-gray-400 hover:text-accent-500'}`}>
-                        <Zap className="w-4 h-4 md:w-5 md:h-5" />
-                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-[10px] rounded-lg opacity-0 group-hover/quick:opacity-100 transition-opacity whitespace-nowrap pointer-events-none hidden md:block">
-                          Mensajes rápidos
-                        </div>
+                      <button
+                        type="button"
+                        aria-label="Más herramientas"
+                        onClick={() => { setIsComposerMenuOpen(o => !o); setIsQuickRepliesOpen(false); }}
+                        className={`p-1.5 md:p-2 transition-all ${isComposerMenuOpen ? 'text-accent-500 bg-accent-500/10 rounded-lg' : 'text-gray-400 hover:text-accent-500'}`}
+                      >
+                        <MoreVertical className="w-4 h-4 md:w-5 md:h-5" />
                       </button>
+                      {isComposerMenuOpen && (
+                        <>
+                          <div className="fixed inset-0 z-40" onClick={() => setIsComposerMenuOpen(false)} />
+                          <div className="absolute bottom-full right-0 mb-2 w-52 bg-white dark:bg-dark-card border border-gray-100 dark:border-white/5 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-200 py-1">
+                            {[
+                              { icon: Store, label: 'Catálogo', onClick: () => { setIsCatalogOpen(o => !o); setIsComposerMenuOpen(false); } },
+                              { icon: Zap, label: 'Mensajes rápidos', onClick: () => { setIsQuickRepliesOpen(true); setIsComposerMenuOpen(false); } },
+                              { icon: MapPin, label: 'Enviar ubicación', onClick: () => { setShowLocationModal(true); setIsComposerMenuOpen(false); } },
+                              { icon: Paperclip, label: 'Adjuntar archivo', onClick: () => { handleAttachFile(); setIsComposerMenuOpen(false); } },
+                            ].map(item => (
+                              <button
+                                key={item.label}
+                                type="button"
+                                onClick={item.onClick}
+                                className="w-full flex items-center gap-2.5 px-3 py-2 text-[12px] font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
+                              >
+                                <item.icon className="w-4 h-4 text-gray-400" />
+                                {item.label}
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      )}
+
                       {isQuickRepliesOpen && (
                         <>
                           <div className="fixed inset-0 z-40" onClick={() => setIsQuickRepliesOpen(false)} />
@@ -3758,7 +3879,7 @@ export const Conversations = () => {
                                         onClick={() => { setMessageText(reply); setIsQuickRepliesOpen(false); }}
                                         className="flex-1 min-w-0 text-left px-2.5 py-1.5 text-[12px] font-bold text-gray-700 dark:text-gray-200 truncate"
                                       >
-                                        {reply}
+                                        <EmojiText>{reply}</EmojiText>
                                       </button>
                                       <Tooltip content="Editar">
                                         <button onClick={() => { setEditingQuickReplyIndex(i); setEditingQuickReplyValue(reply); }} className="p-1.5 text-gray-300 dark:text-gray-600 hover:text-accent-500 hover:bg-accent-500/10 rounded-lg transition-all md:opacity-0 md:group-hover/qr:opacity-100">
@@ -3791,35 +3912,37 @@ export const Conversations = () => {
                         </>
                       )}
                     </div>
-                    <button onClick={() => setShowLocationModal(true)} title="Enviar ubicación" className="p-1.5 md:p-2 text-gray-400 hover:text-accent-500 transition-all">
-                      <MapPin className="w-4 h-4 md:w-5 md:h-5" />
-                    </button>
-                    <button onClick={handleAttachFile} className="p-1.5 md:p-2 text-gray-400 hover:text-accent-500 transition-all">
-                      <Paperclip className="w-4 h-4 md:w-5 md:h-5" />
-                    </button>
-                    <button onClick={() => setShowEmojiPicker(!showEmojiPicker)} className="p-1.5 md:p-2 text-gray-400 hover:text-accent-500 transition-all">
+                    <button
+                      type="button"
+                      aria-label="Emojis y stickers" aria-expanded={showEmojiPicker}
+                      onClick={() => { setShowEmojiPicker(o => !o); setIsComposerMenuOpen(false); }}
+                      className={`p-1.5 md:p-2 transition-all ${showEmojiPicker ? 'text-accent-500 bg-accent-500/10 rounded-lg' : 'text-gray-400 hover:text-accent-500'}`}
+                    >
                       <Smile className="w-4 h-4 md:w-5 md:h-5" />
                     </button>
                     {showEmojiPicker && (
                       <>
                         <div className="fixed inset-0 z-40" onClick={() => setShowEmojiPicker(false)} />
-                        <EmojiStickerPicker
-                          recentEmojis={recentEmojis}
-                          stickers={stickers}
-                          onEmoji={handleEmojiSelect}
-                          onSendSticker={handleSendSticker}
-                          onAddSticker={handleAddStickerFile}
-                          onDeleteSticker={handleDeleteSticker}
-                          onClose={() => setShowEmojiPicker(false)}
-                        />
+                        <Suspense fallback={<div className="absolute bottom-full right-0 z-50 rounded-xl bg-white p-4 dark:bg-dark-card"><Loader size="xs" /></div>}>
+                          <EmojiStickerPicker
+                            recentEmojis={recentEmojis}
+                            stickers={stickers}
+                            onEmoji={handleEmojiSelect}
+                            onSendSticker={handleSendSticker}
+                            onAddSticker={handleAddStickerFile}
+                            onDeleteSticker={handleDeleteSticker}
+                            onClose={() => setShowEmojiPicker(false)}
+                          />
+                        </Suspense>
                       </>
                     )}
                     <button
                       onClick={handleSendMessage}
                       disabled={sending || !messageText.trim()}
-                      className={`p-2 md:p-3 rounded-2xl transition-all duration-200 flex items-center justify-center ml-1 ${messageText.trim()
-                        ? 'bg-black dark:bg-accent-500 text-white dark:text-black shadow-lg shadow-accent-500/20 scale-105 hover:scale-110 active:scale-95'
-                        : 'bg-gray-50 dark:bg-white/5 text-gray-300 dark:text-gray-600'
+                      aria-label="Enviar mensaje"
+                      className={`p-2 md:p-2.5 rounded-full transition-all duration-200 flex items-center justify-center ml-0.5 ${messageText.trim()
+                        ? 'bg-accent-500 text-white shadow-lg shadow-accent-500/30 scale-105 hover:scale-110 active:scale-95'
+                        : 'bg-gray-100 dark:bg-white/5 text-gray-300 dark:text-gray-600'
                         } ${sending ? 'animate-pulse' : ''}`}
                     >
                       {sending ? (
@@ -3828,8 +3951,13 @@ export const Conversations = () => {
                         <Send className={messageText.trim() ? "w-4 h-4 md:w-5 md:h-5" : "w-3.5 h-3.5 md:w-4 md:h-4"} />
                       )}
                     </button>
-                    <div className="w-px h-5 md:h-6 bg-gray-100 dark:bg-white/5 mx-0.5 md:mx-1.5" />
-                    <button onClick={startRecording} className="p-1.5 md:p-2 text-gray-400 hover:text-accent-500 transition-colors">
+                    <div className="w-px h-5 md:h-6 bg-gray-100 dark:bg-white/5 mx-0 md:mx-1" />
+                    <button
+                      type="button"
+                      aria-label="Grabar nota de voz"
+                      onClick={startRecording}
+                      className="p-1.5 md:p-2 text-gray-400 hover:text-accent-500 transition-colors rounded-lg hover:bg-accent-500/10"
+                    >
                       <Mic className="w-4 h-4 md:w-5 md:h-5" />
                     </button>
                   </div>
@@ -4069,7 +4197,7 @@ export const Conversations = () => {
                       const renderWithVars = (text: string) =>
                         String(text).split(/(\{\{[^}]+\}\})/g).map((part, i) => {
                           const m = part.match(/^\{\{([^}]+)\}\}$/);
-                          if (!m) return <span key={i}>{part}</span>;
+                          if (!m) return <span key={i}><EmojiText>{part}</EmojiText></span>;
                           const varName = m[1].trim();
                           const val = templateParamValues[varName] || '';
                           return (
@@ -4110,13 +4238,13 @@ export const Conversations = () => {
                               </p>
                             )}
                             {footer?.text && (
-                              <p className="px-3 pb-1 text-[10px] text-slate-500 dark:text-slate-400">{footer.text}</p>
+                              <p className="px-3 pb-1 text-[10px] text-slate-500 dark:text-slate-400"><EmojiText>{footer.text}</EmojiText></p>
                             )}
                             {buttons?.buttons?.length > 0 && (
                               <div className="border-t border-black/10 dark:border-white/10 divide-y divide-black/10 dark:divide-white/10">
                                 {buttons.buttons.map((b: any, i: number) => (
                                   <p key={i} className="px-3 py-2 text-center text-[13px] font-semibold text-[#00a5f4] dark:text-sky-400">
-                                    {b.text}
+                                    <EmojiText>{b.text}</EmojiText>
                                   </p>
                                 ))}
                               </div>
@@ -4374,7 +4502,7 @@ export const Conversations = () => {
       >
         <div className="space-y-4">
           <div className="bg-violet-50 dark:bg-violet-500/10 border border-violet-100 dark:border-violet-500/20 rounded-xl p-4">
-            <p className="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap leading-relaxed">{aiSummary}</p>
+            <p className="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap leading-relaxed"><EmojiText>{aiSummary}</EmojiText></p>
           </div>
           <div className="flex gap-2">
             <button

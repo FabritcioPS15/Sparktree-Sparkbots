@@ -1,3 +1,4 @@
+import { EmojiText } from '../../../components/ui/EmojiText';
 import React from 'react';
 import { DashboardCard } from './DashboardCard';
 import { Activity, UserPlus, MessageSquare, Zap, Link } from 'lucide-react';
@@ -64,7 +65,7 @@ export const ActivityTimeline: React.FC<ActivityTimelineProps> = ({ activities: 
                       {getIcon(item.type)}
                     </div>
                     <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
-                      {item.title}
+                      <EmojiText>{item.title}</EmojiText>
                     </h4>
                   </div>
                   <p className="text-xs text-slate-500 font-medium ml-8 mt-0.5">

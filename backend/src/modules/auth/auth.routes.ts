@@ -3,7 +3,7 @@ import { supabase } from '../../core/config/supabase';
 import { auditLogService } from '../audit/auditLogService';
 import { authenticateToken, fetchUser } from '../../core/middleware/auth';
 import { getRolePermissions, normalizeRole } from '../../access/catalog';
-import { getUserMemberships, organizationExists, selectMembership } from '../../access/membership';
+import { clearMembershipCache, getUserMemberships, isMissingRelation, organizationExists, selectMembership } from '../../access/membership';
 import { clearSessionCookie, setSessionCookie } from './session';
 import { organizationService, slugify } from '../onboarding/organization.service';
 import { authRateLimit } from '../../security/middleware/security.middleware';
@@ -340,6 +340,130 @@ router.post('/admin-login', authRateLimit, async (req, res) => {
   } catch (error: any) {
     console.error('[Auth Admin Login] Error:', error);
     res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/auth/dev-login (Acceso sin contraseña — solo desarrollo)
+// Busca o crea un usuario por email y le da sesión sin validar password.
+// Acepta { email?, role? } para "entrar como" distintos usuarios.
+router.post('/dev-login', authRateLimit, async (req, res) => {
+  try {
+    if (process.env.NODE_ENV === 'production') {
+      return res.status(403).json({ error: 'Dev login is only available in development' });
+    }
+
+    const email = typeof req.body?.email === 'string' && req.body.email.includes('@')
+      ? req.body.email.trim().toLowerCase()
+      : 'dev@sparktree.local';
+    const requestedRole = req.body?.role ? normalizeRole(req.body.role) : 'admin';
+
+    // Organización de desarrollo (find-or-create)
+    let { data: devOrg, error: devOrgError } = await supabase
+      .from('organizations')
+      .select('id')
+      .eq('name', 'Sparktree Dev')
+      .maybeSingle();
+    if (devOrgError) {
+      console.error('[Auth DevLogin] Error fetching dev organization:', devOrgError);
+      return res.status(500).json({ error: 'Failed to load dev organization' });
+    }
+    if (!devOrg) {
+      const { data: newOrg, error: orgError } = await supabase
+        .from('organizations')
+        .insert({ name: 'Sparktree Dev', plan: 'pro' })
+        .select('id')
+        .single();
+      if (orgError || !newOrg) {
+        console.error('[Auth DevLogin] Error creating dev organization:', orgError);
+        return res.status(500).json({ error: 'Failed to create dev organization' });
+      }
+      devOrg = newOrg;
+    }
+    const devOrgId = devOrg.id;
+
+    // Usuario: find-or-create
+    let { data: user, error: userError } = await supabase
+      .from('users')
+      .select('*')
+      .eq('email', email)
+      .maybeSingle();
+    if (userError) {
+      console.error('[Auth DevLogin] Error fetching user:', userError);
+      return res.status(500).json({ error: 'Failed to load user' });
+    }
+
+    if (!user) {
+      const password_hash = await bcrypt.hash(crypto.randomUUID(), 10);
+      const { data: newUser, error: createError } = await supabase
+        .from('users')
+        .insert({
+          email,
+          password_hash,
+          full_name: 'Dev User',
+          name: 'Dev User',
+          organization_id: devOrgId,
+          role: requestedRole,
+        })
+        .select('*')
+        .single();
+      if (createError || !newUser) {
+        console.error('[Auth DevLogin] Error creating user:', createError);
+        return res.status(500).json({ error: 'Failed to create dev user' });
+      }
+      user = newUser;
+    }
+
+    // Misma resolución de organización que /login
+    const selectedOrganizationId = await getSelectedOrganizationId(req);
+    const memberships = await getUserMemberships(user);
+    let organizationId: string | null = null;
+    let activeRole = user.role;
+
+    if (normalizeRole(user.role) === 'super_admin') {
+      organizationId = selectedOrganizationId || memberships[0]?.organizationId || user.organization_id || devOrgId;
+      if (!organizationId || !(await organizationExists(organizationId))) {
+        return res.status(404).json({ error: 'Organización no encontrada' });
+      }
+      activeRole = 'super_admin';
+    } else {
+      const membership = selectMembership(memberships, selectedOrganizationId);
+      if (membership) {
+        organizationId = membership.organizationId;
+        activeRole = membership.role;
+      } else if (user.organization_id && (await organizationExists(user.organization_id))) {
+        organizationId = user.organization_id;
+      } else {
+        organizationId = devOrgId;
+      }
+    }
+
+    if (!organizationId) {
+      return res.status(403).json({ error: 'La cuenta no tiene una organización asignada' });
+    }
+
+    // Garantiza membership activa para authenticateToken (el CHECK de la
+    // tabla no admite 'super_admin', se guarda como 'admin').
+    const { error: memberError } = await supabase
+      .from('organization_members')
+      .upsert(
+        {
+          organization_id: organizationId,
+          user_id: user.id,
+          role: activeRole === 'super_admin' ? 'admin' : activeRole,
+          status: 'active',
+        },
+        { onConflict: 'organization_id,user_id' }
+      );
+    if (memberError && !isMissingRelation(memberError)) {
+      console.warn('[Auth DevLogin] membership upsert:', memberError.message);
+    }
+    clearMembershipCache(user.id);
+
+    const sessionUser = { ...user, organization_id: organizationId, role: activeRole };
+    return sendAuthResponse(res, sessionUser, organizationId, user.organization_id);
+  } catch (error: any) {
+    console.error('[Auth DevLogin] Error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 

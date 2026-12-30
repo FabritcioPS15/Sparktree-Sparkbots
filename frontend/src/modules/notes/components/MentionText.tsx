@@ -1,3 +1,4 @@
+import { EmojiText } from '../../../components/ui/EmojiText';
 import { useMemo } from 'react';
 import type { MentionRef } from '../../../services/domains/internalNotes';
 
@@ -34,7 +35,7 @@ export const MentionText = ({ text, mentions }: MentionTextProps) => {
   }, [text, mentions]);
 
   if (!parts) {
-    return <span className="whitespace-pre-wrap break-words">{text}</span>;
+    return <span className="whitespace-pre-wrap break-words"><EmojiText>{text}</EmojiText></span>;
   }
 
   return (
@@ -45,10 +46,10 @@ export const MentionText = ({ text, mentions }: MentionTextProps) => {
             key={i}
             className="rounded px-0.5 font-semibold text-accent-600 dark:text-accent-400 bg-accent-500/10"
           >
-            {part.value}
+            <EmojiText>{part.value}</EmojiText>
           </span>
         ) : (
-          <span key={i}>{part.value}</span>
+          <span key={i}><EmojiText>{part.value}</EmojiText></span>
         )
       )}
     </span>
