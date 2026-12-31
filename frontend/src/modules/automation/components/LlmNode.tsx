@@ -1,5 +1,5 @@
 import { Handle, Position } from '@xyflow/react';
-import { Sparkles, UserCheck } from 'lucide-react';
+import { BrainCircuit, UserCheck } from 'lucide-react';
 
 const PROVIDER_LABELS: Record<string, string> = {
   openai: 'OpenAI',
@@ -28,7 +28,7 @@ export const LlmNode = ({ data }: any) => {
       <Handle type="target" position={Position.Top} className="!bg-white dark:!bg-slate-700 !border-accent-400 group-hover:!bg-accent-500" />
       <div className="bg-black dark:bg-gray-900 p-4 flex items-center gap-3 rounded-t-2xl">
         <div className="w-9 h-9 bg-accent-500/10 rounded-xl flex items-center justify-center">
-          <Sparkles className="w-5 h-5 text-accent-400" />
+          <BrainCircuit className="w-5 h-5 text-accent-400" />
         </div>
         <div className="flex-1 min-w-0">
           <h3 className="font-black text-[11px] text-white uppercase tracking-widest">IA Completa</h3>
@@ -59,7 +59,7 @@ export const LlmNode = ({ data }: any) => {
               </div>
             )}
             <div className="flex items-center gap-1 text-[8px] text-slate-400 font-bold">
-              <Sparkles className="w-3 h-3 text-accent-400" />
+              <BrainCircuit className="w-3 h-3 text-accent-400" />
               <span>Temp: {data.temperature || 0.7}</span>
             </div>
             {autoHandoff && (

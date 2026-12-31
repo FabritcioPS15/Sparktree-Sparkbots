@@ -1,4 +1,4 @@
-import { Bot, Sparkles, Smartphone, MessageSquare } from 'lucide-react';
+import { Bot, Sparkles, BrainCircuit, MessageSquare } from 'lucide-react';
 
 export interface FlowTemplate {
   id: string;
@@ -209,7 +209,7 @@ const aiAssistant: FlowTemplate = {
   description: 'Usa IA y base de conocimiento para responder, con escalado automático a un humano.',
   category: 'other',
   triggers: ['consulta', 'info', 'pregunta', 'ayuda', 'informacion'],
-  icon: Smartphone,
+  icon: BrainCircuit,
   accent: 'from-rose-500 to-pink-600',
   matchingStrategy: 'flexible',
   reactivationTime: 30,

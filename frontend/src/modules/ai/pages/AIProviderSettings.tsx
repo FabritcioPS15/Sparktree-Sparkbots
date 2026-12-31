@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Brain, Check, X, Eye, EyeOff, Trash2, RefreshCw, AlertTriangle, Settings2, Server, Sparkles, Bot } from 'lucide-react';
+import { Brain, BrainCircuit, Check, X, Eye, EyeOff, Trash2, RefreshCw, AlertTriangle, Settings2, Server, Sparkles, Bot } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { SiAnthropic } from 'react-icons/si';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -501,7 +501,7 @@ export const AIProviderSettings = () => {
           {/* Asistente IA en conversaciones (H7) */}
           <div className="rounded-2xl border border-violet-200/70 dark:border-violet-500/20 bg-violet-50/40 dark:bg-violet-500/5 p-5 space-y-3">
             <div className="flex items-center gap-2">
-              <Bot className="w-4 h-4 text-violet-500" />
+              <BrainCircuit className="w-4 h-4 text-violet-500" />
               <h3 className="text-sm font-black text-slate-900 dark:text-white">Asistente IA en conversaciones</h3>
             </div>
             <p className="text-xs text-slate-500 leading-relaxed">

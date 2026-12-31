@@ -5,64 +5,114 @@ const router = express.Router();
 
 const getOrgId = (req: any) => (req as any).organizationId;
 
+// Canales del frontend → platform_type en BD. null = legado/WhatsApp QR.
+const CHANNEL_PLATFORM_TYPES: Record<string, Array<string | null>> = {
+  whatsapp: ['whatsapp', 'whatsapp_cloud', null],
+  instagram: ['instagram'],
+  tiktok: ['tiktok'],
+  telegram: ['telegram'],
+  messenger: ['facebook_messenger'],
+};
+
+// PostgREST devuelve máx. 1000 filas por consulta: paginar para no truncar
+// mensajes/conversaciones/contactos/ejecuciones en organizaciones grandes.
+const supabasePageSize = 1000;
+const fetchAllPages = async (build: () => any): Promise<any[]> => {
+  const rows: any[] = [];
+  for (let from = 0; ; from += supabasePageSize) {
+    const { data, error } = await build().range(from, from + supabasePageSize - 1);
+    if (error) throw error;
+    const batch = data || [];
+    rows.push(...batch);
+    if (batch.length < supabasePageSize) return rows;
+  }
+};
+
 // ─── GET /api/analytics ─── Main analytics endpoint with real computed stats
 router.get('/', async (req: any, res) => {
   try {
     const orgId = getOrgId(req);
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
+    const channel = typeof req.query.channel === 'string' ? req.query.channel : 'all';
+    const filterChannel = channel !== 'all' ? channel : null;
+    const allowedPlatforms = filterChannel ? CHANNEL_PLATFORM_TYPES[filterChannel] : null;
+    const matchesChannel = (platformType: string | null | undefined) =>
+      !allowedPlatforms || allowedPlatforms.includes(platformType || null);
+
     const now = new Date();
     const thirtyDaysAgo = new Date(now);
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    const prevThirtyDays = new Date(thirtyDaysAgo);
-    prevThirtyDays.setDate(prevThirtyDays.getDate() - 30);
+    const twelveWeeksAgo = new Date(now);
+    twelveWeeksAgo.setDate(twelveWeeksAgo.getDate() - 7 * 12);
 
     const [
-      weeklyData,
       topFlowsData,
       dailyData,
-      hourlyData,
       messagesResult,
-      conversationsCountResult,
-      openConversationsCountResult,
+      conversationsResult,
       flowExecutionsResult,
-      contactsCountResult,
-      prevMessagesResult,
+      contactsResult,
+      contactScoresResult,
     ] = await Promise.allSettled([
-      supabase.from('weekly_flow_summary').select('*').eq('organization_id', orgId).order('semana', { ascending: false }).limit(12),
       supabase.from('top_flows_weekly').select('*').eq('organization_id', orgId).order('ejecuciones_semana', { ascending: false }).limit(10),
       supabase.from('daily_flow_summary').select('*').eq('organization_id', orgId).order('dia', { ascending: false }).limit(30),
-      supabase.from('hourly_activity').select('*').eq('organization_id', orgId).order('hora', { ascending: true }),
-      supabase.from('messages').select('id, direction, created_at, status, type').eq('organization_id', orgId).gte('created_at', thirtyDaysAgo.toISOString()),
-      supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('organization_id', orgId),
-      supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('status', 'open'),
-      supabase.from('flow_executions').select('id, status, executed_at, completed_at').eq('organization_id', orgId).gte('executed_at', thirtyDaysAgo.toISOString()),
-      supabase.from('contacts').select('id', { count: 'exact', head: true }).eq('organization_id', orgId),
-      supabase.from('messages').select('id').eq('organization_id', orgId).gte('created_at', prevThirtyDays.toISOString()).lte('created_at', thirtyDaysAgo.toISOString()),
+      fetchAllPages(() => supabase.from('messages').select('id, contact_id, conversation_id, platform_type, direction, created_at, status, type').eq('organization_id', orgId).gte('created_at', thirtyDaysAgo.toISOString()).order('id', { ascending: true })),
+      fetchAllPages(() => supabase.from('conversations').select('id, platform_type, status').eq('organization_id', orgId).order('id', { ascending: true })),
+      fetchAllPages(() => supabase.from('flow_executions').select('id, flow_id, conversation_id, contact_id, platform_type, status, executed_at, completed_at').eq('organization_id', orgId).gte('executed_at', twelveWeeksAgo.toISOString()).order('id', { ascending: true })),
+      fetchAllPages(() => supabase.from('contacts').select('id, platform_type').eq('organization_id', orgId).order('id', { ascending: true })),
+      fetchAllPages(() => supabase.from('contacts').select('platform_type, custom_attributes').eq('organization_id', orgId).order('id', { ascending: true })),
     ]);
 
-    const weeklySummary = weeklyData.status === 'fulfilled' ? weeklyData.value.data || [] : [];
     const topFlows = topFlowsData.status === 'fulfilled' ? topFlowsData.value.data || [] : [];
     const dailyFlowSummary = dailyData.status === 'fulfilled' ? dailyData.value.data || [] : [];
-    const hourlyActivity = hourlyData.status === 'fulfilled' ? hourlyData.value.data || [] : [];
-    const messages = messagesResult.status === 'fulfilled' ? (messagesResult.value.data || []) as any[] : [];
-    const conversationsCount = conversationsCountResult.status === 'fulfilled' ? (conversationsCountResult.value.count || 0) : 0;
-    const openConversationsCount = openConversationsCountResult.status === 'fulfilled' ? (openConversationsCountResult.value.count || 0) : 0;
-    const flowExecutions = flowExecutionsResult.status === 'fulfilled' ? (flowExecutionsResult.value.data || []) as any[] : [];
-    const totalContacts = contactsCountResult.status === 'fulfilled' ? (contactsCountResult.value.count || 0) : 0;
-    const prevMessagesCount = prevMessagesResult.status === 'fulfilled' ? (prevMessagesResult.value.data || []).length : 0;
+    const conversationsOk = conversationsResult.status === 'fulfilled';
+    const allConversations = conversationsOk ? conversationsResult.value as any[] : [];
+    const channelConversations = allConversations.filter(c => matchesChannel(c.platform_type));
+    const channelConversationIds = new Set(channelConversations.map(c => c.id));
+    const allContacts = contactsResult.status === 'fulfilled' ? contactsResult.value as any[] : [];
+    const contactPlatformById = new Map(allContacts.map(c => [c.id, c.platform_type]));
+    // Registros sin conversation_id se atribuyen por el canal de su contacto.
+    // Si no hay ninguna señal de canal (filas legacy/de prueba), se incluyen
+    // en todos los filtros para no perder datos en orgs de un solo canal.
+    const inChannel = (conversationId: string | null | undefined, contactId?: string | null, recordPlatform?: string | null) => {
+      if (!filterChannel) return true;
+      if (conversationId != null) {
+        return conversationsOk ? channelConversationIds.has(conversationId) : true;
+      }
+      if (contactId != null) {
+        const platform = contactPlatformById.get(contactId);
+        if (platform !== undefined) return matchesChannel(platform);
+      }
+      if (recordPlatform != null) return matchesChannel(recordPlatform);
+      return true;
+    };
+
+    const messages = (messagesResult.status === 'fulfilled' ? messagesResult.value as any[] : [])
+      .filter(m => inChannel(m.conversation_id, m.contact_id, m.platform_type));
+    const totalConversations = channelConversations.length;
+    const openConversations = channelConversations.filter(c => c.status === 'open').length;
+
+    const allFlowExecutions = flowExecutionsResult.status === 'fulfilled'
+      ? flowExecutionsResult.value as any[]
+      : [];
+    const channelFlowExecutions = allFlowExecutions.filter(e => inChannel(e.conversation_id, e.contact_id, e.platform_type));
+    const flowExecutions = channelFlowExecutions
+      .filter(e => new Date(e.executed_at).getTime() >= thirtyDaysAgo.getTime());
+    const executionsForWeeklySummary = channelFlowExecutions;
+    const totalContacts = allContacts.filter(c => matchesChannel(c.platform_type)).length;
+    const contactScores = (contactScoresResult.status === 'fulfilled' ? contactScoresResult.value as any[] : [])
+      .filter(c => matchesChannel(c.platform_type));
 
     const totalMessages = messages.length;
     const messagesSent = messages.filter(m => m.direction === 'outbound').length;
     const messagesReceived = messages.filter(m => m.direction === 'inbound').length;
-    const totalConversations = conversationsCount;
-    const openConversations = openConversationsCount;
 
     const completedExecutions = flowExecutions.filter(e => e.status === 'completed');
     const failedExecutions = flowExecutions.filter(e => e.status === 'failed');
     const completionRate = flowExecutions.length > 0
       ? Math.round((completedExecutions.length / flowExecutions.length) * 100)
-      : 0;
+      : null;
 
     const responseTimes = completedExecutions
       .filter((e: any) => e.completed_at && e.executed_at)
@@ -71,16 +121,18 @@ router.get('/', async (req: any, res) => {
       ? Math.round(responseTimes.reduce((a: number, b: number) => a + b, 0) / responseTimes.length)
       : 0;
 
-    const messagesThisWeek = messages.filter(m => {
-      const d = new Date(m.created_at);
-      const weekAgo = new Date(now);
-      weekAgo.setDate(weekAgo.getDate() - 7);
-      return d >= weekAgo;
+    const weekAgo = new Date(now);
+    weekAgo.setDate(weekAgo.getDate() - 7);
+    const twoWeeksAgo = new Date(now);
+    twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
+    const messagesThisWeek = messages.filter(m => new Date(m.created_at) >= weekAgo).length;
+    const messagesLastWeek = messages.filter(m => {
+      const date = new Date(m.created_at);
+      return date >= twoWeeksAgo && date < weekAgo;
     }).length;
-    const messagesLastWeek = totalMessages - messagesThisWeek;
     const messageTrend = messagesLastWeek > 0
       ? Math.round(((messagesThisWeek - messagesLastWeek) / messagesLastWeek) * 100)
-      : messagesThisWeek > 0 ? 100 : 0;
+      : null;
 
     const dailyMessages: Record<string, { sent: number; received: number }> = {};
     messages.forEach((m: any) => {
@@ -93,35 +145,107 @@ router.get('/', async (req: any, res) => {
     const messagesPerDay = Object.entries(dailyMessages)
       .map(([date, counts]) => ({ date, value: counts.sent + counts.received, sent: counts.sent, received: counts.received }))
       .sort((a, b) => a.date.localeCompare(b.date));
-
-    const hourlyMessages: Record<number, number> = {};
-    messages.forEach((m: any) => {
-      const h = new Date(m.created_at).getHours();
-      hourlyMessages[h] = (hourlyMessages[h] || 0) + 1;
+    const contactsByDay = new Map<string, Set<string>>();
+    for (let offset = 29; offset >= 0; offset--) {
+      const day = new Date(now);
+      day.setUTCDate(day.getUTCDate() - offset);
+      contactsByDay.set(day.toISOString().slice(0, 10), new Set());
+    }
+    messages.forEach((message: any) => {
+      const day = contactsByDay.get(new Date(message.created_at).toISOString().slice(0, 10));
+      if (day && message.contact_id) day.add(message.contact_id);
     });
-    const hourlyActivityData = Array.from({ length: 24 }, (_, i) => ({
-      hora: i,
-      ejecuciones: hourlyMessages[i] || 0,
-      dias_activos: hourlyActivity.find((h: any) => h.hora === i)?.dias_activos || 0,
-    }));
+    const activeContactsPerDay = [...contactsByDay.entries()].map(([date, contacts]) => ({ date, value: contacts.size }));
 
+    // The summary tables are populated by an optional external job. Derive these
+    // chart series from flow_executions so analytics also work on fresh installs.
+    const getUtcDay = (value: string) => new Date(value).toISOString().slice(0, 10);
+    const dailyExecutionMap = new Map<string, { total_ejecuciones: number; completados: number; flows: Set<string> }>();
+    for (let offset = 29; offset >= 0; offset--) {
+      const day = new Date(now);
+      day.setUTCDate(day.getUTCDate() - offset);
+      dailyExecutionMap.set(day.toISOString().slice(0, 10), { total_ejecuciones: 0, completados: 0, flows: new Set() });
+    }
+    const weeklyExecutionMap = new Map<string, { total_ejecuciones: number; completados: number }>();
+    for (let offset = 11; offset >= 0; offset--) {
+      const weekStart = new Date(now);
+      weekStart.setUTCHours(0, 0, 0, 0);
+      weekStart.setUTCDate(weekStart.getUTCDate() - ((weekStart.getUTCDay() + 6) % 7) - (offset * 7));
+      const key = weekStart.toISOString().slice(0, 10);
+      weeklyExecutionMap.set(key, { total_ejecuciones: 0, completados: 0 });
+    }
+    const hourlyExecutionCounts = Array.from({ length: 24 }, () => 0);
+    for (const execution of executionsForWeeklySummary) {
+      if (!execution.executed_at) continue;
+      const executedAt = new Date(execution.executed_at);
+      if (Number.isNaN(executedAt.getTime())) continue;
+      const dayKey = getUtcDay(execution.executed_at);
+      const daySummary = dailyExecutionMap.get(dayKey);
+      if (daySummary) {
+        daySummary.total_ejecuciones++;
+        if (execution.status === 'completed') daySummary.completados++;
+        if (execution.flow_id) daySummary.flows.add(execution.flow_id);
+        hourlyExecutionCounts[executedAt.getUTCHours()]++;
+      }
+
+      const monday = new Date(executedAt);
+      monday.setUTCHours(0, 0, 0, 0);
+      monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+      const weekSummary = weeklyExecutionMap.get(monday.toISOString().slice(0, 10));
+      if (weekSummary) {
+        weekSummary.total_ejecuciones++;
+        if (execution.status === 'completed') weekSummary.completados++;
+      }
+    }
+    const computedDailySummary = [...dailyExecutionMap.entries()].map(([dia, value]) => ({
+      dia,
+      total_ejecuciones: value.total_ejecuciones,
+      completados: value.completados,
+      flujos_unicos: value.flows.size,
+    }));
+    const computedWeeklySummary = [...weeklyExecutionMap.entries()].map(([semana, value]) => ({
+      semana,
+      ...value,
+      tasa_exito: value.total_ejecuciones > 0 ? (value.completados / value.total_ejecuciones) * 100 : 0,
+    }));
     const totalExecutions = flowExecutions.length;
-    const successRate = totalExecutions > 0 ? Math.round((completedExecutions.length / totalExecutions) * 100) : 0;
+    const executionOutcomes = flowExecutions.reduce((counts: Record<string, number>, execution: any) => {
+      const status = ['completed', 'failed', 'abandoned', 'started'].includes(execution.status)
+        ? execution.status
+        : 'started';
+      counts[status] = (counts[status] || 0) + 1;
+      return counts;
+    }, { completed: 0, failed: 0, abandoned: 0, started: 0 });
+    const leadScoreDistribution = contactScores.reduce((counts: { low: number; medium: number; high: number }, contact: any) => {
+      const attrs = contact.custom_attributes || {};
+      const tags = Array.isArray(attrs.tags) ? attrs.tags : [];
+      const isLead = attrs.is_potential_lead === true
+        || attrs.potential === true
+        || tags.some((tag: any) => typeof tag === 'string' && /potencial|potential/i.test(tag));
+      if (!isLead) return counts;
+      const rawScore = attrs.score;
+      if (rawScore === null || rawScore === undefined || rawScore === '') return counts;
+      const score = Number(rawScore);
+      if (!Number.isFinite(score)) return counts;
+      if (score >= 80) counts.high++;
+      else if (score >= 60) counts.medium++;
+      else counts.low++;
+      return counts;
+    }, { low: 0, medium: 0, high: 0 });
 
     const response = {
-      interactionsPerDay: dailyFlowSummary.length > 0
-        ? dailyFlowSummary.map((item: any) => ({ date: item.dia, value: item.interacciones || 0 }))
-        : messagesPerDay,
+      interactionsPerDay: (!filterChannel && dailyFlowSummary.length > 0)
+        ? dailyFlowSummary.map((item: any) => ({ date: item.dia, interacciones: item.interacciones || 0 }))
+        : messagesPerDay.map(item => ({ date: item.date, interacciones: item.value })),
       topFlows,
-      activeUsers: dailyFlowSummary.length > 0
-        ? dailyFlowSummary.map((item: any) => ({ date: item.dia, value: item.usuarios_unicos || 0 }))
-        : messagesPerDay.map(d => ({ date: d.date, value: 0 })),
-      weeklySummary,
-      dailyFlowSummary,
-      hourlyActivity: hourlyActivityData,
+      activeContactsPerDay: activeContactsPerDay.map(item => ({ date: item.date, contactosActivos: item.value })),
+      weeklySummary: computedWeeklySummary,
+      dailyFlowSummary: computedDailySummary,
+      hourlyActivity: hourlyExecutionCounts.map((ejecuciones, hora) => ({ hora, ejecuciones, dias_activos: 0 })),
+      executionOutcomes,
+      leadScoreDistribution,
       stats: {
         avgResponseTime,
-        satisfactionRate: successRate,
         completionRate,
         totalUsers: totalContacts,
         totalMessages,

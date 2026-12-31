@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  BarChart, Bar, AreaChart, Area
+  BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell
 } from 'recharts';
 import {
-  TrendingUp, Users, MessageCircle, Activity, CheckCircle, BarChart3,
-  Clock, Target, ArrowUp, ArrowDown, ListFilter, Camera, Music2, Send, MessageSquare
+  TrendingUp, Users, MessagesSquare, Activity, CheckCircle, BarChart3,
+  Clock, Target, ArrowUp, ArrowDown, LayoutGrid
 } from 'lucide-react';
+import { FaWhatsapp, FaInstagram, FaFacebookMessenger, FaTelegram } from 'react-icons/fa';
+import { SiTiktok } from 'react-icons/si';
 import { getAnalytics } from '../../../services/api';
 import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -25,19 +27,21 @@ interface HourlyActivity {
 }
 
 interface AnalyticsData {
-  interactionsPerDay: any[];
+  interactionsPerDay: { date: string; interacciones: number }[];
   topFlows: any[];
-  activeUsers: any[];
+  activeContactsPerDay: { date: string; contactosActivos: number }[];
   weeklySummary: any[];
   dailyFlowSummary: any[];
   hourlyActivity: HourlyActivity[];
+  executionOutcomes: { completed: number; failed: number; abandoned: number; started: number };
+  leadScoreDistribution: { low: number; medium: number; high: number };
   stats: {
     avgResponseTime: number;
-    satisfactionRate: number;
-    completionRate: number;
+    completionRate: number | null;
     totalUsers: number;
     totalMessages: number;
     totalConversations: number;
+    messageTrend: number | null;
   };
 }
 
@@ -51,37 +55,8 @@ const generateEmptyData = () => {
   return data;
 };
 
-const generateHourlyActivityData = (): HourlyActivity[] => {
-  const data = [];
-  for (let i = 0; i < 24; i++) {
-    data.push({ hora: i, ejecuciones: 0, dias_activos: 0 });
-  }
-  return data;
-};
-
-const fetchAnalyticsData = async (): Promise<AnalyticsData> => {
-  try {
-    const data = await getAnalytics();
-    return data;
-  } catch (error) {
-    console.error('Error fetching analytics:', error);
-    return {
-      interactionsPerDay: generateEmptyData(),
-      topFlows: [],
-      activeUsers: generateEmptyData(),
-      weeklySummary: [],
-      dailyFlowSummary: [],
-      hourlyActivity: generateHourlyActivityData(),
-      stats: {
-        avgResponseTime: 0,
-        satisfactionRate: 0,
-        completionRate: 0,
-        totalUsers: 0,
-        totalMessages: 0,
-        totalConversations: 0
-      }
-    };
-  }
+const fetchAnalyticsData = async (channel: string): Promise<AnalyticsData> => {
+  return getAnalytics(channel);
 };
 
 const tooltipStyle = {
@@ -101,8 +76,8 @@ export const Analytics = () => {
   const [selectedChannel, setSelectedChannel] = useState('all');
 
   const analyticsQuery = useQuery({
-    queryKey: queryKeys.analytics.full(organizationId),
-    queryFn: fetchAnalyticsData,
+    queryKey: queryKeys.analytics.full(organizationId, selectedChannel),
+    queryFn: () => fetchAnalyticsData(selectedChannel),
   });
   const analyticsData = analyticsQuery.data || null;
   const loading = analyticsQuery.isLoading;
@@ -123,19 +98,32 @@ export const Analytics = () => {
 
   if (!analyticsData) return null;
 
-  const { interactionsPerDay, activeUsers, weeklySummary, dailyFlowSummary, hourlyActivity, stats } = analyticsData;
-  const safeStats = { ...stats, messageTrend: 0 };
-  const safeInteractionsPerDay = Array.isArray(interactionsPerDay) ? interactionsPerDay : [];
-  const safeActiveUsers = Array.isArray(activeUsers) ? activeUsers : [];
-  const safeWeeklySummary = Array.isArray(weeklySummary) ? weeklySummary : [];
+  const { interactionsPerDay, activeContactsPerDay, weeklySummary, dailyFlowSummary, hourlyActivity, stats } = analyticsData;
+  const safeStats = stats;
+  const safeInteractionsPerDay = Array.isArray(interactionsPerDay) ? interactionsPerDay : generateEmptyData().map(item => ({ date: item.date, interacciones: item.value }));
+  const safeActiveUsers = Array.isArray(activeContactsPerDay) ? activeContactsPerDay : generateEmptyData().map(item => ({ date: item.date, contactosActivos: item.value }));
+  const safeWeeklySummary = Array.isArray(weeklySummary) ? [...weeklySummary].sort((a, b) => a.semana.localeCompare(b.semana)) : [];
   const safeHourlyActivity = Array.isArray(hourlyActivity) ? hourlyActivity : [];
-  const safeDailyFlowSummary = Array.isArray(dailyFlowSummary) ? dailyFlowSummary : [];
+  const safeDailyFlowSummary = Array.isArray(dailyFlowSummary) ? [...dailyFlowSummary].sort((a, b) => a.dia.localeCompare(b.dia)) : [];
+  const outcomeData = [
+    { key: 'completed', label: 'Completados', value: analyticsData.executionOutcomes?.completed || 0, color: '#10b981' },
+    { key: 'failed', label: 'Fallidos', value: analyticsData.executionOutcomes?.failed || 0, color: '#f43f5e' },
+    { key: 'abandoned', label: 'Abandonados', value: analyticsData.executionOutcomes?.abandoned || 0, color: '#f59e0b' },
+    { key: 'started', label: 'En curso', value: analyticsData.executionOutcomes?.started || 0, color: '#64748b' },
+  ];
+  const totalFlowStarts = outcomeData.reduce((sum, item) => sum + item.value, 0);
+  const leadScoreData = [
+    { label: 'Bajo · 0–59', leads: analyticsData.leadScoreDistribution?.low || 0, color: '#f59e0b' },
+    { label: 'Medio · 60–79', leads: analyticsData.leadScoreDistribution?.medium || 0, color: '#3b82f6' },
+    { label: 'Alto · 80–100', leads: analyticsData.leadScoreDistribution?.high || 0, color: '#10b981' },
+  ];
+  const scoredLeads = leadScoreData.reduce((sum, item) => sum + item.leads, 0);
 
   const statCards = [
-    { label: 'Tiempo Respuesta', value: safeStats.avgResponseTime > 0 ? `${safeStats.avgResponseTime}s` : '—', icon: Clock, color: 'blue', trend: 0 },
-    { label: 'Satisfacción', value: `${safeStats.satisfactionRate}%`, icon: Target, color: 'emerald', trend: 0 },
-    { label: 'Finalización', value: `${safeStats.completionRate}%`, icon: CheckCircle, color: 'violet', trend: 0 },
-    { label: 'Mensajes', value: safeStats.totalMessages.toLocaleString(), icon: Users, color: 'amber', trend: safeStats.messageTrend || 0 },
+    { label: 'Duración media de flujo', value: safeStats.avgResponseTime > 0 ? `${safeStats.avgResponseTime}s` : '—', icon: Clock, color: 'blue', trend: null },
+    { label: 'Flujos fallidos', value: (analyticsData.executionOutcomes?.failed || 0).toLocaleString(), icon: Target, color: 'emerald', trend: null },
+    { label: 'Finalización', value: safeStats.completionRate === null ? '—' : `${safeStats.completionRate}%`, icon: CheckCircle, color: 'violet', trend: null },
+    { label: 'Mensajes', value: safeStats.totalMessages.toLocaleString(), icon: Users, color: 'amber', trend: safeStats.messageTrend },
   ];
 
   const cardColors: Record<string, { gradient: string; iconBg: string }> = {
@@ -158,12 +146,12 @@ export const Analytics = () => {
               value={selectedChannel}
               onChange={(v) => setSelectedChannel(v)}
               options={[
-                { value: 'all', label: 'Todos los Canales', icon: ListFilter },
-                { value: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
-                { value: 'instagram', label: 'Instagram', icon: Camera },
-                { value: 'tiktok', label: 'TikTok', icon: Music2 },
-                { value: 'telegram', label: 'Telegram', icon: Send },
-                { value: 'messenger', label: 'Messenger', icon: MessageSquare },
+                { value: 'all', label: 'Todos los Canales', icon: LayoutGrid },
+                { value: 'whatsapp', label: 'WhatsApp', icon: FaWhatsapp },
+                { value: 'instagram', label: 'Instagram', icon: FaInstagram },
+                { value: 'tiktok', label: 'TikTok', icon: SiTiktok },
+                { value: 'telegram', label: 'Telegram', icon: FaTelegram },
+                { value: 'messenger', label: 'Messenger', icon: FaFacebookMessenger },
               ]}
             />
           </div>
@@ -171,35 +159,35 @@ export const Analytics = () => {
       />
 
       <PageBody scrollable={true}>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
-          {statCards.map((item, idx) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          {statCards.map((item) => (
             <div
-              key={idx}
-              className="relative bg-white dark:bg-slate-800/60 rounded-2xl p-6 border border-gray-200 dark:border-slate-700/60 shadow-sm hover:border-accent-500/40 hover:shadow-lg hover:shadow-accent-500/5 hover:-translate-y-0.5 transition-all duration-300 group overflow-hidden"
+              key={item.label}
+              className="relative bg-white dark:bg-slate-800/60 rounded-2xl p-4 min-h-[122px] border border-gray-200 dark:border-slate-700/60 shadow-sm hover:border-accent-500/40 hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 group overflow-hidden"
             >
               <div className={`absolute inset-0 bg-gradient-to-br ${cardColors[item.color]?.gradient} opacity-0 group-hover:opacity-100 transition-opacity duration-500`} />
               <div className="absolute -right-6 -top-6 w-20 h-20 bg-white/5 dark:bg-white/5 rounded-full blur-2xl group-hover:scale-150 transition-transform duration-500" />
 
-              <div className="flex items-start justify-between mb-4 relative z-10">
-                <div className={`p-3 rounded-xl ${cardColors[item.color]?.iconBg} border border-white/20`}>
-                  <item.icon className="w-5 h-5" />
+              <div className="flex items-center justify-between mb-3 relative z-10">
+                <div className={`p-2 rounded-xl ${cardColors[item.color]?.iconBg} border border-white/20`}>
+                  <item.icon className="w-4 h-4" />
                 </div>
-                <div className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${
+                {item.trend !== null && <div className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${
                   item.trend >= 0
                     ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400'
                     : 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400'
                 }`}>
                   {item.trend >= 0 ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
                   {Math.abs(item.trend)}%
-                </div>
+                </div>}
               </div>
 
               <div className="space-y-1 relative z-10">
                 <p className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-[0.15em]">{item.label}</p>
-                <p className="text-2xl font-black text-slate-900 dark:text-white tabular-nums tracking-tight">
+                <p className="text-xl font-black text-slate-900 dark:text-white tabular-nums tracking-tight">
                   {item.value}
                 </p>
-                <p className="text-[10px] text-slate-400 font-semibold">últimos 30 días</p>
+                <p className="text-[10px] text-slate-400 font-semibold">{item.label === 'Mensajes' ? '30 días · variación semanal' : 'últimos 30 días'}</p>
               </div>
             </div>
           ))}
@@ -210,15 +198,15 @@ export const Analytics = () => {
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-emerald-500/10 rounded-xl">
-                  <MessageCircle className="w-4 h-4 text-emerald-500" />
+                  <MessagesSquare className="w-4 h-4 text-emerald-500" />
                 </div>
-                <h3 className="text-base font-black text-slate-900 dark:text-white">Interacciones Diarias</h3>
+                <h3 className="text-base font-black text-slate-900 dark:text-white">Mensajes diarios</h3>
               </div>
               <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Mensajes procesados</span>
             </div>
             <div className="h-[280px]">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={safeInteractionsPerDay.length > 0 ? safeInteractionsPerDay : generateEmptyData()} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                <AreaChart data={safeInteractionsPerDay} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
                   <defs>
                     <linearGradient id="interactionsArea" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="#41f0a5" stopOpacity={0.25} />
@@ -238,7 +226,7 @@ export const Analytics = () => {
                   />
                   <YAxis stroke="#94a3b8" axisLine={false} tickLine={false} fontSize={10} />
                   <Tooltip contentStyle={tooltipStyle} labelFormatter={(value) => new Date(value).toLocaleDateString('es-ES', { weekday: 'long', month: 'short', day: 'numeric' })} />
-                  <Area type="monotone" dataKey="value" stroke="#41f0a5" strokeWidth={3} fill="url(#interactionsArea)" activeDot={{ r: 6, strokeWidth: 0, fill: '#41f0a5' }} />
+                  <Area type="monotone" dataKey="interacciones" stroke="#41f0a5" strokeWidth={3} fill="url(#interactionsArea)" activeDot={{ r: 6, strokeWidth: 0, fill: '#41f0a5' }} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -250,13 +238,13 @@ export const Analytics = () => {
                 <div className="p-2 bg-blue-500/10 rounded-xl">
                   <Users className="w-4 h-4 text-blue-500" />
                 </div>
-                <h3 className="text-base font-black text-slate-900 dark:text-white">Usuarios Activos</h3>
+                <h3 className="text-base font-black text-slate-900 dark:text-white">Contactos activos por día</h3>
               </div>
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Usuarios únicos/día</span>
+              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Contactos con mensajes</span>
             </div>
             <div className="h-[280px]">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={safeActiveUsers.length > 0 ? safeActiveUsers : generateEmptyData()} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                <AreaChart data={safeActiveUsers} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
                   <defs>
                     <linearGradient id="activeUsersArea" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.2} />
@@ -276,7 +264,7 @@ export const Analytics = () => {
                   />
                   <YAxis stroke="#94a3b8" axisLine={false} tickLine={false} fontSize={10} />
                   <Tooltip contentStyle={tooltipStyle} labelFormatter={(value) => new Date(value).toLocaleDateString('es-ES', { weekday: 'long', month: 'short', day: 'numeric' })} />
-                  <Area type="monotone" dataKey="value" stroke="#3b82f6" strokeWidth={3} fill="url(#activeUsersArea)" activeDot={{ r: 6, strokeWidth: 0, fill: '#3b82f6' }} />
+                  <Area type="monotone" dataKey="contactosActivos" name="Contactos activos" stroke="#3b82f6" strokeWidth={3} fill="url(#activeUsersArea)" activeDot={{ r: 6, strokeWidth: 0, fill: '#3b82f6' }} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -304,7 +292,7 @@ export const Analytics = () => {
                   <XAxis dataKey="week" stroke="#94a3b8" axisLine={false} tickLine={false} tickMargin={10} fontSize={10} fontWeight={600} />
                   <YAxis stroke="#94a3b8" axisLine={false} tickLine={false} fontSize={10} />
                   <Tooltip contentStyle={tooltipStyle} formatter={(value: any, name?: string | number) => {
-                    if (name === 'ejecuciones') return [`${value} ejecuciones`, 'Total'];
+                    if (name === 'ejecuciones') return [`${value} inicios`, 'Flujos iniciados'];
                     if (name === 'completados') return [`${value} completados`, 'Completados'];
                     return [value, name?.toString() || ''];
                   }} />
@@ -321,7 +309,7 @@ export const Analytics = () => {
                 <div className="p-2 bg-amber-500/10 rounded-xl">
                   <Clock className="w-4 h-4 text-amber-500" />
                 </div>
-                <h3 className="text-sm font-black text-slate-900 dark:text-white">Actividad por Hora</h3>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">Inicios de flujo por hora</h3>
               </div>
             </div>
             <div className="h-[220px]">
@@ -333,7 +321,7 @@ export const Analytics = () => {
                   <CartesianGrid strokeDasharray="3 3" stroke="#374151" opacity={0.04} vertical={false} />
                   <XAxis dataKey="hora" stroke="#94a3b8" axisLine={false} tickLine={false} tickMargin={10} fontSize={10} fontWeight={600} />
                   <YAxis stroke="#94a3b8" axisLine={false} tickLine={false} fontSize={10} />
-                  <Tooltip contentStyle={tooltipStyle} formatter={(value: any) => [`${value} ejecuciones`, 'Ejecuciones']} />
+                  <Tooltip contentStyle={tooltipStyle} formatter={(value: any) => [`${value} inicios`, 'Flujos iniciados']} />
                   <Line type="monotone" dataKey="ejecuciones" stroke="#f59e0b" strokeWidth={3} dot={{ fill: '#f59e0b', r: 3, strokeWidth: 2, stroke: '#fff' }} activeDot={{ r: 5, strokeWidth: 0 }} />
                 </LineChart>
               </ResponsiveContainer>
@@ -346,7 +334,7 @@ export const Analytics = () => {
                 <div className="p-2 bg-emerald-500/10 rounded-xl">
                   <TrendingUp className="w-4 h-4 text-emerald-500" />
                 </div>
-                <h3 className="text-sm font-black text-slate-900 dark:text-white">Ejecuciones Diarias</h3>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">Inicios diarios de flujos</h3>
               </div>
             </div>
             <div className="h-[220px]">
@@ -366,7 +354,7 @@ export const Analytics = () => {
                   <XAxis dataKey="dia" stroke="#94a3b8" axisLine={false} tickLine={false} tickMargin={10} fontSize={10} fontWeight={600} />
                   <YAxis stroke="#94a3b8" axisLine={false} tickLine={false} fontSize={10} />
                   <Tooltip contentStyle={tooltipStyle} formatter={(value: any, name?: string | number) => {
-                    if (name === 'total_ejecuciones') return [`${value} ejecuciones`, 'Total'];
+                    if (name === 'total_ejecuciones') return [`${value} inicios`, 'Flujos iniciados'];
                     if (name === 'completados') return [`${value} completados`, 'Completados'];
                     return [value, name?.toString() || ''];
                   }} />
@@ -379,7 +367,7 @@ export const Analytics = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-          <div className="lg:col-span-3 bg-white dark:bg-slate-900/95 rounded-2xl p-6 border border-gray-200 dark:border-slate-700/60 shadow-sm">
+          <div className="lg:col-span-2 bg-white dark:bg-slate-900/95 rounded-2xl p-6 border border-gray-200 dark:border-slate-700/60 shadow-sm">
             <div className="flex items-center justify-between mb-5">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-rose-500/10 rounded-xl">
@@ -387,7 +375,7 @@ export const Analytics = () => {
                 </div>
                 <h3 className="text-sm font-black text-slate-900 dark:text-white">Actividad General</h3>
               </div>
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Flujos y ejecuciones</span>
+              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Inicios y flujos distintos</span>
             </div>
             <div className="h-[260px]">
               <ResponsiveContainer width="100%" height="100%">
@@ -400,7 +388,7 @@ export const Analytics = () => {
                   <XAxis dataKey="dia" stroke="#94a3b8" axisLine={false} tickLine={false} tickMargin={10} fontSize={10} fontWeight={600} />
                   <YAxis stroke="#94a3b8" axisLine={false} tickLine={false} fontSize={10} />
                   <Tooltip contentStyle={tooltipStyle} formatter={(value: any, name?: string | number) => {
-                    if (name === 'total_ejecuciones') return [`${value} ejecuciones`, 'Ejecuciones'];
+                    if (name === 'total_ejecuciones') return [`${value} inicios`, 'Flujos iniciados'];
                     if (name === 'flujos_unicos') return [`${value} flujos`, 'Flujos Únicos'];
                     return [value, name?.toString() || ''];
                   }} />
@@ -411,21 +399,77 @@ export const Analytics = () => {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-slate-900/95 rounded-2xl p-6 border border-gray-200 dark:border-slate-700/60 shadow-sm flex flex-col items-center justify-center">
-            <div className="p-3 bg-emerald-500/10 rounded-xl mb-4">
-              <Target className="w-6 h-6 text-emerald-500" />
-            </div>
-            <div className="text-center">
-              <div className="text-4xl font-black text-slate-900 dark:text-white tabular-nums tracking-tight">
-                {safeWeeklySummary.length > 0
-                  ? Math.round(safeWeeklySummary.reduce((sum: number, w: { tasa_exito: number }) => sum + (w.tasa_exito || 0), 0) / safeWeeklySummary.length)
-                  : 0}%
+          <div className="bg-white dark:bg-slate-900/95 rounded-2xl p-6 border border-gray-200 dark:border-slate-700/60 shadow-sm">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="p-2 bg-emerald-500/10 rounded-xl">
+                <Target className="w-4 h-4 text-emerald-500" />
               </div>
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-2">Tasa de Éxito</p>
-              <p className="text-[10px] text-slate-400 font-semibold mt-1">
-                Basado en {safeWeeklySummary.length} semanas
-              </p>
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">Resultado de flujos</h3>
+                <p className="text-[10px] text-slate-400">Últimos 30 días</p>
+              </div>
             </div>
+            {totalFlowStarts > 0 ? (
+              <>
+                <div className="h-[150px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie data={outcomeData.filter(item => item.value > 0)} dataKey="value" nameKey="label" innerRadius={42} outerRadius={64} paddingAngle={3} stroke="none">
+                        {outcomeData.filter(item => item.value > 0).map(item => <Cell key={item.key} fill={item.color} />)}
+                      </Pie>
+                      <Tooltip contentStyle={tooltipStyle} formatter={(value: number, name: string) => [`${value} inicios`, name]} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+                  {outcomeData.map(item => (
+                    <div key={item.key} className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                      <span className="truncate">{item.label}</span>
+                      <span className="ml-auto font-bold tabular-nums">{item.value}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="h-[205px] flex items-center justify-center text-center text-xs text-slate-400">
+                Aún no hay flujos iniciados en este período.
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white dark:bg-slate-900/95 rounded-2xl p-6 border border-gray-200 dark:border-slate-700/60 shadow-sm">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="p-2 bg-blue-500/10 rounded-xl">
+                <TrendingUp className="w-4 h-4 text-blue-500" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">Lead Score</h3>
+                <p className="text-[10px] text-slate-400">Distribución de leads calificados</p>
+              </div>
+            </div>
+            {scoredLeads > 0 ? (
+              <>
+                <div className="h-[145px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={leadScoreData} layout="vertical" margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#374151" opacity={0.04} horizontal={false} />
+                      <XAxis type="number" allowDecimals={false} stroke="#94a3b8" axisLine={false} tickLine={false} fontSize={10} />
+                      <YAxis type="category" dataKey="label" width={92} stroke="#94a3b8" axisLine={false} tickLine={false} fontSize={9} />
+                      <Tooltip contentStyle={tooltipStyle} formatter={(value: number) => [`${value} leads`, 'Cantidad']} />
+                      <Bar dataKey="leads" name="Leads" radius={[0, 5, 5, 0]}>
+                        {leadScoreData.map(item => <Cell key={item.label} fill={item.color} />)}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <p className="text-[10px] text-slate-400 text-center">{scoredLeads.toLocaleString()} leads con score registrado</p>
+              </>
+            ) : (
+              <div className="h-[165px] flex items-center justify-center text-center text-xs text-slate-400">
+                Aún no hay leads con Lead Score registrado.
+              </div>
+            )}
           </div>
         </div>
       </PageBody>

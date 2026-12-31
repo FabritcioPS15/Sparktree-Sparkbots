@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Building2, Users, MessageSquare, MessagesSquare, Contact, GitBranch,
   BookOpen, LayoutTemplate, Megaphone, ListChecks, Star, Package, FileText,
-  ShoppingCart, Receipt, Tag, Radio, Bot, Bell, Crown, CreditCard, Calendar,
+  ShoppingCart, Receipt, Tag, Radio, BrainCircuit, Bell, Crown, CreditCard, Calendar,
 } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
 import { Badge } from '../../../components/ui/Badge';
@@ -133,7 +133,7 @@ export const CompanyProfileModal = ({ companyId, companyName, onClose }: Props) 
               <Stat icon={<Receipt className="w-3.5 h-3.5" />} label="Facturas" value={fmt(modules?.invoices.total)} />
               <Stat icon={<Tag className="w-3.5 h-3.5" />} label="Promociones" value={fmt(modules?.promotions.total)} />
               <Stat icon={<Radio className="w-3.5 h-3.5" />} label="Canales" value={fmt(modules?.channels.whatsappConnections)} sub={`${modules?.channels.total ?? 0} conexiones`} />
-              <Stat icon={<Bot className="w-3.5 h-3.5" />} label="Proveedores IA" value={fmt(modules?.ai.activeProviders)} />
+              <Stat icon={<BrainCircuit className="w-3.5 h-3.5" />} label="Proveedores IA" value={fmt(modules?.ai.activeProviders)} />
               <Stat icon={<Bell className="w-3.5 h-3.5" />} label="Recordatorios" value={fmt(modules?.reminders.total)} />
             </div>
           </div>

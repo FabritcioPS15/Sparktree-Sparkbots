@@ -1,3 +1,4 @@
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useCallback, useState, useRef, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -35,7 +36,7 @@ import { TriggerInput } from './TriggerInput';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import {
   Save, Bot, Play, Zap, Settings, Layers,
-  Trash2, GitBranch, Sparkles, Library, UserCheck,
+  Trash2, GitBranch, BrainCircuit, Library, UserCheck,
   ChevronRight, Plus, BadgeInfo, HelpCircle, Edit2, Mail,
   RefreshCw, CheckCircle2, AlertCircle
 } from 'lucide-react';
@@ -162,12 +163,30 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [showSimulator, setShowSimulator] = useState(false);
   const [activeTab, setActiveTab] = useState<'nodos' | 'propiedades'>('nodos');
+  const [nodeCategory, setNodeCategory] = useState('chat');
   const [matchingStrategy, setMatchingStrategy] = useState<'strict' | 'flexible' | 'always'>(flowData.matchingStrategy || 'strict');
   const [flowName, setFlowName] = useState(flowData.name || '');
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(flowData.name || '');
   const [flowCategory, setFlowCategory] = useState(flowData.category || 'other');
   const [reactivationTime, setReactivationTime] = useState<number>(flowData.reactivationTime || 30);
+  const botModeOptions = [
+    {
+      id: 'strict' as const,
+      label: 'Modo Estricto',
+      sub: 'Ideal para tus números personales. El bot solo se activa si el mensaje es idéntico a la(s) palabra(s) clave(s).',
+    },
+    {
+      id: 'flexible' as const,
+      label: 'Modo Inteligente',
+      sub: 'El bot detecta palabras clave dentro de oraciones largas. Más sensible y proactivo.',
+    },
+    {
+      id: 'always' as const,
+      label: 'Siempre Activo',
+      sub: 'Se activa con cualquier mensaje entrante (palabra, imagen, audio o sticker) sin requerir palabras clave.',
+    },
+  ];
   const [activeConnections, setActiveConnections] = useState<any[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
@@ -476,7 +495,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
   };
 
   const chatNodes = [
-    { id: 'trigger', label: 'Disparador', sub: 'Palabras Clave', icon: HiMiniBolt, color: 'accent', helpText: 'Inicia el flujo cuando el usuario envía un mensaje que coincide con las palabras clave.' },
+    { id: 'trigger', label: 'Disparador', sub: '', icon: HiMiniBolt, color: 'accent', helpText: 'Inicia el flujo cuando el usuario envía un mensaje que coincide con las palabras clave.' },
     { id: 'text', label: 'Texto', sub: 'Mensaje Simple', icon: HiMiniChatBubbleBottomCenterText, color: 'accent', helpText: 'Envía un mensaje de texto simple al usuario.' },
     { id: 'interactive', label: 'Botones', sub: 'Opciones Rápidas', icon: HiMiniSquare3Stack3D, color: 'accent', helpText: 'Envía un mensaje con botones interactivos para que el usuario elija una opción.' },
     { id: 'confirmation', label: 'Confirmación', sub: 'Sí / No', icon: HiMiniCheckCircle, color: 'accent', helpText: 'Pide al usuario confirmar Sí o No y bifurca el flujo según la respuesta.' },
@@ -527,14 +546,14 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
             setNodes((nds) => nds.concat(newNode));
             pushToHistory();
           }}
-          className={`w-full flex flex-col items-center justify-center p-4 bg-white dark:bg-white/5 border border-slate-100 dark:border-white/10 rounded-2xl transition-all text-center group ${styles.border}`}
+          className={`w-full h-full min-h-[156px] flex flex-col items-center justify-center p-4 bg-white dark:bg-white/5 border border-slate-100 dark:border-white/10 rounded-2xl transition-all text-center group ${styles.border}`}
         >
-          <div className={`p-3 rounded-2xl mb-3 transition-all shadow-lg relative bg-black dark:bg-slate-800 text-accent-500 ${styles.icon}`}>
+          <div className={`p-2.5 rounded-xl mb-3 transition-all relative bg-black dark:bg-slate-800 text-accent-500 ${styles.icon}`}>
             <node.icon className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-[10px] font-black text-slate-900 dark:text-white mb-1 uppercase tracking-widest">{node.label}</h3>
-            <p className="text-[8px] font-bold text-slate-400 uppercase tracking-tighter">{node.sub}</p>
+            <h3 className={`${LIST_PRIMARY} mb-1 tracking-normal`}>{node.label}</h3>
+            <p className={`${LIST_SECONDARY} leading-relaxed tracking-normal`}>{node.sub || 'Inicia la conversación'}</p>
           </div>
         </button>
 
@@ -556,7 +575,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
   };
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-slate-50 dark:bg-[#252525] overflow-hidden">
+    <div data-theme-scope="flow-editor" className="absolute inset-0 flex flex-col bg-slate-50 dark:bg-[#252525] overflow-hidden">
       <style>{`
         .react-flow__handle {
           width: 14px;
@@ -767,23 +786,21 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
       <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-accent-500/5 blur-[100px] rounded-full pointer-events-none -ml-20 -mb-20" />
 
       {/* Header - Fixed at Top */}
-      <div className="h-[4.5rem] bg-white/95 dark:bg-dark-card/95 backdrop-blur border-b border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between px-3 sm:px-5 lg:px-6 z-50 flex-shrink-0">
+      <div className="min-h-14 gap-3 py-2 flex-wrap bg-white dark:bg-dark-card border-b border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between px-3 sm:px-5 lg:px-6 z-50 flex-shrink-0">
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-4">
           {onBack && (
             <button
               onClick={onBack}
               aria-label="Volver a Flow Manager"
-              className="group p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors border border-slate-200 dark:border-slate-700"
+              className="group h-9 w-9 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               <ChevronRight className="w-4 h-4 rotate-180 text-slate-600 dark:text-slate-300 transition-colors" />
             </button>
           )}
 
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-            <div className="hidden sm:flex p-2 bg-accent-600 rounded-xl">
-              <Bot className="w-4 h-4 text-white" />
-            </div>
-            <div className="flex flex-col">
+
+            <div className="flex min-w-0 flex-col">
               <div className="flex items-center gap-2 group/edit-name">
                 {isEditingName ? (
                   <input
@@ -793,21 +810,21 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                     onBlur={() => {
                       setIsEditingName(false);
                       if (tempName.trim()) {
-                        setFlowName(tempName);
+                        setFlowName(tempName.trim());
                       }
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         setIsEditingName(false);
                         if (tempName.trim()) {
-                          setFlowName(tempName);
+                          setFlowName(tempName.trim());
                         }
                       } else if (e.key === 'Escape') {
                         setIsEditingName(false);
                         setTempName(flowName);
                       }
                     }}
-                    className="bg-slate-50 dark:bg-slate-800 text-sm font-black text-slate-900 dark:text-white px-2 py-0.5 rounded-lg border-2 border-accent-500 focus:outline-none max-w-[200px]"
+                    className="h-9 w-[220px] lg:w-[320px] max-w-full bg-white dark:bg-slate-800 text-base font-semibold text-slate-900 dark:text-white px-3 rounded-lg border border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/15"
                     autoFocus
                   />
                 ) : (
@@ -820,70 +837,55 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                     tabIndex={0}
                     aria-label="Cambiar nombre del flujo"
                     onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setTempName(flowName); setIsEditingName(true); } }}
-                    className="flex items-center gap-2 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 px-1.5 py-1 rounded-lg transition-colors"
+                    title="Editar nombre del flujo"
+                    className="flex min-w-0 h-9 items-center gap-2.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 px-2 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
                   >
-                    <h1 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight truncate max-w-[150px] sm:max-w-[260px] md:max-w-[360px]" title={flowName}>
-                      {flowName || 'Sin Nombre'}
+                    <h1 className="text-base font-semibold text-slate-900 dark:text-white tracking-tight truncate max-w-[220px] lg:max-w-[320px]" title={flowName}>
+                      {flowName || 'Flujo sin nombre'}
                     </h1>
-                    <Edit2 className="w-3 h-3 text-slate-400 opacity-0 group-hover/edit-name:opacity-100 transition-opacity" />
+                    <Edit2 className="w-3.5 h-3.5 shrink-0 text-slate-400 group-hover/edit-name:text-slate-600 dark:group-hover/edit-name:text-slate-200 transition-colors" />
                   </div>
                 )}
               </div>
-              <div className="flex items-center gap-1.5 mt-0.5 px-2">
-                <span className={`text-[8px] font-black uppercase tracking-widest ${isFlowActive ? 'text-accent-500' : 'text-slate-400'}`}>
-                  {isFlowActive ? 'En Línea' : 'Borrador'}
-                </span>
-                {activeConnections.length > 0 && (
-                  <>
-                    <span className="w-1 h-1 bg-slate-300 rounded-full" />
-                    <div className="flex items-center -space-x-1">
-                      {activeConnections.slice(0, 3).map((conn) => (
-                        <div
-                          key={conn.id}
-                          className="w-4 h-4 rounded-full bg-accent-500 border border-white dark:border-dark-card flex items-center justify-center text-[7px] font-black text-white cursor-help"
-                          title={`Bot: ${conn.display_name} (${conn.phone_number})`}
-                        >
-                          {conn.display_name?.charAt(0).toUpperCase() || 'B'}
-                        </div>
-                      ))}
-                    </div>
-                    <span className="text-[8px] font-bold text-accent-500 uppercase tracking-tighter">
-                      {activeConnections.length} Activo{activeConnections.length > 1 ? 's' : ''}
-                    </span>
-                  </>
-                )}
-              </div>
+              {activeConnections.length > 0 && (
+                <span className="px-1.5 text-xs text-slate-400">{activeConnections.length} conexión{activeConnections.length > 1 ? 'es' : ''}</span>
+              )}
             </div>
           </div>
 
-          <div className="h-8 w-px bg-slate-100 dark:bg-slate-800 mx-1 hidden md:block" />
+          
 
+
+        </div>
+
+        <div className="grid w-full sm:w-auto sm:grid-cols-[repeat(3,120px)] grid-cols-3 shrink-0 items-center gap-2">
           {/* Activity Toggle */}
           <button
             type="button"
-            aria-pressed={isFlowActive}
+            role="switch"
+            aria-label="Activar flujo al guardar"
+            aria-checked={isFlowActive}
+            disabled={isSaving}
+            title="El cambio de estado se aplica al guardar"
             onClick={() => setIsFlowActive(!isFlowActive)}
-            className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${isFlowActive
-              ? 'bg-accent-50 border-accent-100 dark:bg-accent-500/10 dark:border-accent-500/20'
+            className={`flex h-9 w-full justify-center items-center gap-2 px-2 rounded-lg transition-colors border disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${isFlowActive
+              ? 'bg-emerald-50 border-emerald-200 dark:bg-emerald-500/10 dark:border-emerald-500/20'
               : 'bg-slate-50 border-slate-100 dark:bg-slate-800/40 dark:border-slate-700'
               }`}
           >
-            <div className={`w-6 h-3 rounded-full relative transition-all duration-300 ${isFlowActive ? 'bg-accent-500' : 'bg-slate-300 dark:bg-slate-600'}`}>
+            <div className={`w-6 h-3 rounded-full relative transition-all duration-300 ${isFlowActive ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`}>
               <div className={`absolute top-0.5 w-2 h-2 bg-white rounded-full transition-all duration-300 ${isFlowActive ? 'left-[14px]' : 'left-0.5'}`} />
             </div>
-            <span className={`text-[8px] font-black uppercase tracking-[0.1em] ${isFlowActive ? 'text-accent-700 dark:text-accent-400' : 'text-slate-500'}`}>
+            <span className={`text-sm font-medium ${isFlowActive ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500'}`}>
               {isFlowActive ? 'Activo' : 'Borrador'}
             </span>
           </button>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() => setShowSimulator(true)}
-            className="px-4 py-2 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl font-black uppercase tracking-widest text-[9px] hover:bg-slate-50 dark:hover:bg-slate-700 shadow-sm transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+            className="h-9 w-full justify-center px-2 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg font-medium text-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
           >
-            <Play className="w-3.5 h-3.5 text-accent-500" />
+            <Play className="w-3.5 h-3.5 text-current" />
             <span>Simular</span>
           </button>
 
@@ -891,8 +893,8 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
             type="button"
             onClick={() => saveFlow()}
             disabled={isSaving}
-            className={`px-6 py-2 rounded-xl font-black uppercase tracking-widest text-[9px] shadow-md transition-all active:scale-95 disabled:opacity-50 flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${saveSuccess
-              ? 'bg-accent-500 text-white animate-pulse'
+            className={`h-9 w-full justify-center px-2 rounded-lg font-medium text-sm transition-all active:scale-95 disabled:opacity-50 flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${saveSuccess
+              ? 'bg-emerald-600 text-white'
               : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
               }`}
           >
@@ -901,7 +903,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
             ) : (
               <Save className="w-3.5 h-3.5" />
             )}
-            <span>{saveSuccess ? '¡Guardado!' : 'Guardar'}</span>
+            <span>{isSaving ? 'Guardando…' : saveSuccess ? 'Guardado' : 'Guardar'}</span>
           </button>
         </div>
       </div>
@@ -980,8 +982,8 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                 maskColor="rgba(15,23,42,0.6)"
                 pannable
                 zoomable
-                className="!absolute !bottom-24 !right-4 !w-60 !h-44 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-gray-200/80 dark:border-gray-700/80 rounded-2xl shadow-2xl overflow-hidden z-40"
-                style={{ position: 'absolute' as const, bottom: 96, right: 16 }}
+                className="!absolute !bottom-4 !right-4 !w-[208px] !h-[144px] cursor-grab bg-white/95 backdrop-blur-xl border border-gray-200/80 rounded-2xl shadow-2xl overflow-hidden z-40 transition-all duration-200 hover:border-accent-400/70 hover:shadow-accent-500/20 active:cursor-grabbing dark:bg-slate-900/95 dark:border-gray-700/80"
+                style={{ position: 'absolute' as const, bottom: 16, right: 16, width: 208, height: 144 }}
               />
             )}
           </ReactFlow>
@@ -1066,7 +1068,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                 type="button"
                 aria-pressed={activeTab === 'nodos'}
                 onClick={() => setActiveTab('nodos')}
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${activeTab === 'nodos' ? 'bg-white dark:bg-dark-card text-slate-900 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
+                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold tracking-normal transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${activeTab === 'nodos' ? 'bg-white dark:bg-dark-card text-slate-900 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
               >
                 <Layers className={`w-3.5 h-3.5 ${activeTab === 'nodos' ? 'text-accent-500' : ''}`} /> Nodos
               </button>
@@ -1074,39 +1076,44 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                 type="button"
                 aria-pressed={activeTab === 'propiedades'}
                 onClick={() => setActiveTab('propiedades')}
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${activeTab === 'propiedades' ? 'bg-white dark:bg-dark-card text-slate-900 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
+                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold tracking-normal transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${activeTab === 'propiedades' ? 'bg-white dark:bg-dark-card text-slate-900 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
               >
                 <Settings className={`w-3.5 h-3.5 ${activeTab === 'propiedades' ? 'text-accent-500' : ''}`} /> Propiedades
               </button>
             </div>
 
             <div className="flex-1 overflow-y-auto px-5 py-6 custom-scrollbar">
-              <div className="mb-6 border-b border-slate-100 pb-4 dark:border-slate-800">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Editor del flujo</p>
-                <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-white">{activeTab === 'nodos' ? 'Añadir nodos' : selectedNode ? 'Propiedades del nodo' : 'Propiedades generales'}</h3>
-                {activeTab === 'nodos' && <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Arrastra o añade un bloque al canvas.</p>}
-              </div>
+              {activeTab === 'nodos' ? (
+                <div className="mb-4 flex h-11 items-center justify-between border-b border-slate-100 dark:border-slate-800">
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-white">Añadir nodos</h3>
+                  <p className="text-xs text-slate-400 dark:text-slate-500">Arrastra o añade un bloque</p>
+                </div>
+              ) : (
+                <div className="mb-4 flex h-11 items-center justify-between border-b border-slate-100 dark:border-slate-800">
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-white">{selectedNode ? 'Propiedades del nodo' : 'Propiedades generales'}</h3>
+                  <p className="text-xs text-slate-400 dark:text-slate-500">{selectedNode ? 'Ajusta este bloque' : 'Ajusta este flujo'}</p>
+                </div>
+              )}
               {activeTab === 'nodos' && (
-                <div className="space-y-8 mt-6">
-                  <div className="space-y-4">
-                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">Disparadores</label>
-                    <div className="grid grid-cols-2 gap-3">{chatNodes.map(renderNodeButton)}</div>
-                  </div>
-                  <div className="space-y-4 pt-4">
-                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">Integraciones</label>
-                    <div className="grid grid-cols-2 gap-3">{integrationNodes.map(renderNodeButton)}</div>
-                  </div>
-                  <div className="space-y-4 pt-4">
-                    <label className="text-[10px] font-black text-accent-400 uppercase tracking-[0.2em] flex items-center gap-2">
-                      <Sparkles className="w-3 h-3" /> IA
-                    </label>
-                    <div className="grid grid-cols-2 gap-3">{aiNodes.map(renderNodeButton)}</div>
+                <div className="space-y-4">
+                  <Dropdown
+                    ariaLabel="Categoría de nodos"
+                    value={nodeCategory}
+                    onChange={setNodeCategory}
+                    options={[
+                      { value: 'chat', label: 'Disparadores y mensajes', icon: Layers },
+                      { value: 'integrations', label: 'Integraciones', icon: GitBranch },
+                      { value: 'ai', label: 'Inteligencia artificial', icon: BrainCircuit },
+                    ]}
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    {(nodeCategory === 'chat' ? chatNodes : nodeCategory === 'integrations' ? integrationNodes : aiNodes).map(renderNodeButton)}
                   </div>
                 </div>
               )}
 
               {activeTab === 'propiedades' && !selectedNode && (
-                <div className="space-y-8 text-slate-900 dark:text-white">
+                <div className="space-y-5 text-slate-900 dark:text-white">
                   <div>
                     <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-200">Nombre del flujo</label>
                     <input value={flowName} onChange={(e) => setFlowName(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium outline-none transition focus:border-accent-500 focus:ring-2 focus:ring-accent-500/15 dark:border-slate-700 dark:bg-slate-800/70 dark:text-white" />
@@ -1126,49 +1133,28 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
-                      Modo del Bot <BadgeInfo className="w-3 h-3" />
+                    <label className="mb-2 flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
+                      Modo del Bot <BadgeInfo className="w-3.5 h-3.5 text-slate-400" />
                     </label>
-                    <div className="grid grid-cols-1 gap-3">
-                      {[
-                        {
-                          id: 'strict' as const,
-                          label: 'Modo Estricto',
-                          sub: 'Ideal para tus números personales. El bot solo se activa si el mensaje es idéntico a la(s) palabra(s) clave(s).',
-                          activeCard: 'border-primary-500 bg-primary-50 dark:bg-primary-900/10',
-                          activeTitle: 'text-primary-600',
-                        },
-                        {
-                          id: 'flexible' as const,
-                          label: 'Modo Inteligente',
-                          sub: 'El bot detecta palabras clave dentro de oraciones largas. Más sensible y proactivo.',
-                          activeCard: 'border-amber-500 bg-amber-50 dark:bg-amber-900/10',
-                          activeTitle: 'text-amber-600',
-                        },
-                        {
-                          id: 'always' as const,
-                          label: 'Siempre Activo',
-                          sub: 'Se activa con cualquier mensaje entrante (palabra, imagen, audio o sticker) sin requerir palabras clave.',
-                          activeCard: 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/10',
-                          activeTitle: 'text-emerald-600 dark:text-emerald-400',
-                        },
-                      ].map(opt => (
-                        <button key={opt.id} onClick={() => setMatchingStrategy(opt.id)} className={`p-5 rounded-xl border-2 text-left transition-all ${matchingStrategy === opt.id ? opt.activeCard : 'border-slate-100 dark:border-slate-800 hover:border-slate-200'}`}>
-                          <h5 className={`text-[11px] font-black uppercase ${matchingStrategy === opt.id ? opt.activeTitle : 'text-slate-500'}`}>{opt.label}</h5>
-                          <p className="text-[10px] font-bold text-slate-400 mt-1 leading-relaxed">{opt.sub}</p>
-                        </button>
-                      ))}
-                    </div>
+                    <Dropdown
+                      value={matchingStrategy}
+                      onChange={(v) => setMatchingStrategy(v as 'strict' | 'flexible' | 'always')}
+                      options={botModeOptions.map(o => ({ value: o.id, label: o.label }))}
+                    />
+                    <p className="mt-2 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+                      {botModeOptions.find(o => o.id === matchingStrategy)?.sub}
+                    </p>
                   </div>
                   <div>
-                    <div className="flex items-center justify-between mb-4">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Recarga: {reactivationTime}m</label>
-                    </div>
+                    <label className="mb-2 flex items-center justify-between text-sm font-medium text-slate-700 dark:text-slate-200">
+                      <span>Recarga</span>
+                      <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">{reactivationTime}m</span>
+                    </label>
                     <input type="range" min="1" max="120" value={reactivationTime} onChange={(e) => setReactivationTime(parseInt(e.target.value))} className="w-full accent-accent-600" />
                   </div>
 
-                  <div className="pt-8 border-t border-slate-100 dark:border-slate-800">
-                    <h4 className="text-[10px] font-black text-rose-500 uppercase tracking-[0.2em] mb-4">Zona de Peligro</h4>
+                  <div className="sticky bottom-0 -mx-5 -mb-6 mt-1 border-t border-slate-100 bg-white px-5 pb-5 pt-4 dark:border-slate-800 dark:bg-dark-card">
+                    <h4 className="text-sm font-medium text-rose-600 dark:text-rose-400 mb-3">Zona de Peligro</h4>
                     <button
                       onClick={clearCanvas}
                       className="w-full py-4 bg-rose-50/50 dark:bg-rose-500/5 text-rose-600 dark:text-rose-400 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-rose-100 dark:hover:bg-rose-500/10 transition-all flex items-center justify-center gap-2 border border-rose-100 dark:border-rose-500/10 group"
@@ -1914,7 +1900,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                     <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
                       <div className="bg-accent-50 dark:bg-accent-500/5 p-5 rounded-sm border border-accent-100 dark:border-accent-500/10 mb-6">
                         <div className="flex items-center gap-3">
-                          <Sparkles className="w-5 h-5 text-accent-600" />
+                          <BrainCircuit className="w-5 h-5 text-accent-600" />
                           <div>
                             <h4 className="text-xs font-black uppercase tracking-widest text-accent-900 dark:text-accent-400">IA Completa</h4>
                             <p className="text-[9px] font-bold text-accent-600/70 uppercase">Genera respuesta con LLM</p>

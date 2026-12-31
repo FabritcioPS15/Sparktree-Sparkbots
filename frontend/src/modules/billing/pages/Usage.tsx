@@ -2,13 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   BarChart3,
+  BrainCircuit,
   Contact,
   CreditCard,
   Database,
   Globe,
   MessageSquare,
   RefreshCw,
-  Sparkles,
   Users,
   Workflow,
   type LucideIcon,
@@ -76,7 +76,7 @@ const METRICS: MetricDefinition[] = [
   { key: 'contacts', label: 'Contactos', icon: Contact },
   { key: 'users', label: 'Usuarios', icon: Users },
   { key: 'workflows', label: 'Flujos de trabajo', icon: Workflow },
-  { key: 'aiTokens', label: 'Tokens de IA', icon: Sparkles },
+  { key: 'aiTokens', label: 'Tokens de IA', icon: BrainCircuit },
   { key: 'apiCalls', label: 'Llamadas a la API', icon: BarChart3 },
   { key: 'storageGb', label: 'Almacenamiento', icon: Database },
 ];

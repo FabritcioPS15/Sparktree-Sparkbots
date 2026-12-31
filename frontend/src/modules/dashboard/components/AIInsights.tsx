@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { DashboardCard } from './DashboardCard';
-import { Sparkles, TrendingUp, Bot, MessageCircle, AlertTriangle, RefreshCw, ChevronRight } from 'lucide-react';
+import { BrainCircuit, TrendingUp, Bot, MessageCircle, AlertTriangle, RefreshCw, ChevronRight } from 'lucide-react';
 
 interface Insight {
   type: 'growth' | 'bot' | 'traffic' | 'alert';
@@ -75,7 +75,7 @@ export const AIInsights: React.FC<AIInsightsProps> = ({ insights: propInsights }
     <DashboardCard
       title="AI Insights"
       subtitle={paused ? 'Resumen pausado' : insights.length > 1 ? 'Resumen IA en rotación' : 'Conclusión de SparkBot AI'}
-      icon={<Sparkles className="w-4 h-4" />}
+      icon={<BrainCircuit className="w-4 h-4" />}
     >
       <style>{`
         @keyframes aiProgress {

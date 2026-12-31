@@ -55,7 +55,7 @@ const extractPhoneFromText = (text: string): string | null => {
 export async function handleIncomingMessage(
   message: any,
   senderPhone: string,
-  organizationConfig: { phoneNumberId?: string; accessToken?: string, organizationId?: string, conversationId?: string, contactId?: string, whatsappConnectionId?: string, senderJid?: string },
+  organizationConfig: { phoneNumberId?: string; accessToken?: string, organizationId?: string, conversationId?: string, contactId?: string, whatsappConnectionId?: string, platformConnectionId?: string, platformType?: string, senderJid?: string },
   waService: any, // Pass the service instance (Cloud or QR)
   preloadedFlow?: any // Pass a specific flow if one is already resolved
 ) {
@@ -201,9 +201,32 @@ export async function handleIncomingMessage(
         flow_id: flowId,
         contact_id: organizationConfig.contactId,
         conversation_id: organizationConfig.conversationId,
+        platform_type: organizationConfig.platformType
+          || (organizationConfig.whatsappConnectionId || organizationConfig.platformConnectionId ? 'whatsapp' : null),
         trigger_word: triggerWord,
         status: 'started'
       });
+
+      // Registrar el flujo de sesión para que los estados de espera
+      // (capture_, confirmation_, handoff_offer_, botones) continúen
+      // en el mismo flujo aunque haya varios activos.
+      try {
+        const { data: contactRow } = await supabase
+          .from('contacts')
+          .select('custom_attributes')
+          .eq('id', organizationConfig.contactId)
+          .single();
+        const attrs = { ...((contactRow as any)?.custom_attributes || {}), active_flow_id: flowId };
+        await supabase
+          .from('contacts')
+          .update({ custom_attributes: attrs })
+          .eq('id', organizationConfig.contactId);
+        if (contactData) {
+          (contactData as any).custom_attributes = attrs;
+        }
+      } catch (attrError) {
+        console.error('[Flow Engine] Error storing active_flow_id:', attrError);
+      }
 
       if (error) {
         console.error('[Flow Engine] Error tracking flow execution:', error);
@@ -589,14 +612,38 @@ export async function handleIncomingMessage(
     return true;
   };
 
-  // Resuelve el flow activo paralelizando las consultas de flujo.
-  // Order: asignación por conexión → is_active → status='active' (fallback).
-  const resolveFlow = async (): Promise<any> => {
+  // ── RESOLUCIÓN DE FLUJOS (multi-flujo) ─────────────────────────────────
+  // Antes solo se usaba UN flujo activo por organización/conexión. Ahora se
+  // pueden tener varios flujos activos simultáneamente: la asignación por
+  // conexión tiene prioridad y, dentro de cada grupo, is_default va primero.
+
+  const getTriggerNode = (flow: any) =>
+    (flow?.nodes || []).find((n: any) => n.type === 'trigger') || (flow?.nodes && flow.nodes[0]);
+
+  const getFlowStrategy = (flow: any): string => {
+    const triggerNode = getTriggerNode(flow);
+    return triggerNode?.data?.matchingStrategy || flow?.matching_strategy || flow?.matchingStrategy || 'flexible';
+  };
+
+  const getFlowWaitTime = (flow: any): number => getTriggerNode(flow)?.data?.reactivationTime || 30;
+
+  const getFlowTriggerList = (flow: any): string[] =>
+    Array.isArray(flow?.triggers) ? flow.triggers.filter((t: any) => typeof t === 'string' && t.trim()) : [];
+
+  // Flujos candidatos ordenados: asignados a la conexión → flujos activos de la org.
+  const resolveCandidateFlows = async (): Promise<any[]> => {
     if (preloadedFlow) {
-      return preloadedFlow;
+      return [preloadedFlow];
     }
 
-    let flow: any = null;
+    const candidates: any[] = [];
+    const seen = new Set<string>();
+    const pushFlow = (flow: any) => {
+      if (flow?.id && !seen.has(flow.id)) {
+        seen.add(flow.id);
+        candidates.push(flow);
+      }
+    };
 
     if (organizationConfig.whatsappConnectionId) {
       const { data: assignments } = await supabase
@@ -604,39 +651,102 @@ export async function handleIncomingMessage(
         .select(`flows!inner(*)`)
         .eq('whatsapp_connection_id', organizationConfig.whatsappConnectionId)
         .eq('is_active', true);
-      if (assignments && assignments.length > 0) {
-        flow = assignments[0].flows;
-        console.log(`[Bot Engine] Specific flow assignment found: ${flow.name}`);
+      (assignments || []).forEach((a: any) => pushFlow(a.flows));
+    }
+
+    const { data: orgFlows } = await supabase
+      .from('flows')
+      .select('*')
+      .eq('organization_id', organizationConfig.organizationId)
+      .or('is_active.eq.true,status.eq.active')
+      .order('is_default', { ascending: false });
+
+    (orgFlows || []).forEach(pushFlow);
+    return candidates;
+  };
+
+  // Flujo de la sesión en curso: si el contacto está a mitad de un flujo
+  // (capture_, confirmation_, handoff_offer_ o respuesta de botón), se
+  // continúa en el flujo guardado en custom_attributes.active_flow_id.
+  const resolveSessionFlow = async (candidates: any[]): Promise<any> => {
+    if (preloadedFlow) {
+      return preloadedFlow;
+    }
+    const activeFlowId = (contactData as any)?.custom_attributes?.active_flow_id;
+    if (activeFlowId) {
+      const { data: sessionFlow } = await supabase
+        .from('flows')
+        .select('*')
+        .eq('id', activeFlowId)
+        .eq('organization_id', organizationConfig.organizationId)
+        .maybeSingle();
+      if (sessionFlow) return sessionFlow;
+    }
+    return candidates[0] || null;
+  };
+
+  // Busca, entre los flujos candidatos, el primero cuyo trigger coincide con
+  // el texto. Los flujos "catch-all" (always o sin triggers) se evalúan al
+  // final para que las palabras clave específicas tengan prioridad.
+  const matchFlowByTrigger = async (textBody: string, textLower: string, candidates: any[]) => {
+    const specific: any[] = [];
+    const catchAll: any[] = [];
+
+    for (const flow of candidates) {
+      const strategy = getFlowStrategy(flow);
+      const hasTriggers = getFlowTriggerList(flow).length > 0;
+      if (strategy === 'always' || !hasTriggers) {
+        catchAll.push(flow);
+      } else {
+        specific.push(flow);
       }
     }
 
-    if (flow) return flow;
+    for (const flow of [...specific, ...catchAll]) {
+      const strategy = getFlowStrategy(flow);
+      const triggers = getFlowTriggerList(flow);
+      const waitTimeMin = getFlowWaitTime(flow);
 
-    // Consultar is_active y status en paralelo (único round-trip de red)
-    const [activeResult, statusResult] = await Promise.all([
-      supabase
-        .from('flows')
-        .select('*')
-        .eq('organization_id', organizationConfig.organizationId)
-        .eq('is_active', true)
-        .order('is_default', { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      supabase
-        .from('flows')
-        .select('*')
-        .eq('organization_id', organizationConfig.organizationId)
-        .eq('status', 'active')
-        .order('is_default', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-    ]);
+      let matchedTrigger: string | null = null;
+      if (strategy === 'always') {
+        matchedTrigger = textBody || '__always__';
+      } else if (triggers.length > 0) {
+        matchedTrigger = triggers.find((trigger: string) => {
+          const triggerLower = trigger.toLowerCase().trim();
+          return strategy === 'strict'
+            ? textLower === triggerLower
+            : textLower.includes(triggerLower);
+        }) || null;
+      } else {
+        // Catch-all: flujo sin triggers configurados responde a cualquier texto.
+        matchedTrigger = textBody;
+      }
+      if (!matchedTrigger) continue;
 
-    flow = activeResult.data || statusResult.data || null;
-    if (flow) {
-      console.log(`[Bot Engine] Using ${activeResult.data ? 'is_active' : "status='active'"} default organization flow: ${flow.name}`);
+      // Cooldown de reactivación por flujo: si este flujo ejecutó hace menos
+      // de waitTimeMin minutos, se prueba con el siguiente candidato.
+      const { data: lastExec } = await supabase
+        .from('flow_executions')
+        .select('executed_at')
+        .eq('contact_id', organizationConfig.contactId)
+        .eq('conversation_id', organizationConfig.conversationId)
+        .eq('flow_id', flow.id)
+        .order('executed_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (lastExec) {
+        const diffMin = (Date.now() - new Date(lastExec.executed_at).getTime()) / (1000 * 60);
+        if (diffMin < waitTimeMin) {
+          console.log(`[Bot Engine] Flow "${flow.name}" in cooldown (${Math.round(diffMin)}m < ${waitTimeMin}m). Trying next candidate.`);
+          continue;
+        }
+      }
+
+      return { flow, matchedTrigger, strategy, triggerNode: getTriggerNode(flow) };
     }
-    return flow;
+
+    return null;
   };
 
   if (message.type === 'text') {
@@ -678,11 +788,11 @@ export async function handleIncomingMessage(
           .from('contacts')
           .update({
             bot_state: null,
-            custom_attributes: { ...currentAttributes, flow_history: [] }
+            custom_attributes: { ...currentAttributes, flow_history: [], active_flow_id: null }
           })
           .eq('id', organizationConfig.contactId);
         contact.bot_state = null;
-        contact.custom_attributes = { ...currentAttributes, flow_history: [] };
+        contact.custom_attributes = { ...currentAttributes, flow_history: [], active_flow_id: null };
       }
     }
 
@@ -692,15 +802,33 @@ export async function handleIncomingMessage(
       return; // Bot is silent, human agent is handling
     }
 
-    // Get active flow
-    const flow = await resolveFlow();
+    // ── RESOLUCIÓN DEL FLUJO (multi-flujo) ────────────────────────────────
+    // Si el contacto está a mitad de sesión (capture_, confirmation_,
+    // handoff_offer_) o responde un botón numérico, se continúa en el flujo
+    // de la sesión (active_flow_id). Si no, se evalúan los triggers de
+    // TODOS los flujos activos y gana el primero que coincida.
+    const candidates = await resolveCandidateFlows();
+    const waitingForInput = !!contact?.bot_state && (
+      contact.bot_state.startsWith('capture_') ||
+      contact.bot_state.startsWith('confirmation_') ||
+      contact.bot_state.startsWith('handoff_offer_')
+    );
+
+    let flow: any = null;
+    let triggerMatch: { flow: any; matchedTrigger: string; strategy: string; triggerNode: any } | null = null;
+
+    if (waitingForInput || message.isNumericButtonResponse) {
+      flow = await resolveSessionFlow(candidates);
+    } else {
+      triggerMatch = await matchFlowByTrigger(textBody, textLower, candidates);
+      flow = triggerMatch?.flow || candidates[0] || null;
+    }
 
     if (!flow) {
       console.log(`[Bot Engine] No active flow found for sender ${senderPhone} (Connection: ${organizationConfig.whatsappConnectionId})`);
       return;
-    } else {
-      console.log(`[Bot Engine] Active flow for processing: ${flow.name} (ID: ${flow.id})`);
     }
+    console.log(`[Bot Engine] Flow for processing: ${flow.name} (ID: ${flow.id})`);
 
     // Check if waiting for capture input
     if (contact?.bot_state?.startsWith('capture_')) {
@@ -871,10 +999,8 @@ export async function handleIncomingMessage(
       }
     }
 
-    // Get trigger node configuration
-    const triggerNode = (flow.nodes || []).find((n: any) => n.type === 'trigger') || (flow.nodes && flow.nodes[0]);
-    const strategy = triggerNode?.data?.matchingStrategy || flow.matching_strategy || flow.matchingStrategy || 'flexible';
-    const waitTimeMin = triggerNode?.data?.reactivationTime || 30;
+    // Estrategia del flujo principal (fallback cuando ningún trigger coincide)
+    const strategy = getFlowStrategy(flow);
 
     // PRIORITY 1: Handle Numeric Button replies (Interactive flow continuation)
     if (message.isNumericButtonResponse) {
@@ -952,60 +1078,18 @@ export async function handleIncomingMessage(
       console.log(`[Flow Engine] Could not process numeric response as button, continuing to fallback`);
     }
 
-    // REACTIVATION TIMER CHECK (Applies only to new flow triggers)
-    const { data: lastExec } = await supabase
-      .from('flow_executions')
-      .select('executed_at')
-      .eq('contact_id', organizationConfig.contactId)
-      .eq('conversation_id', organizationConfig.conversationId)
-      .eq('flow_id', flow.id)
-      .order('executed_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (lastExec) {
-      const lastExecTime = new Date(lastExec.executed_at).getTime();
-      const now = new Date().getTime();
-      const diffMin = (now - lastExecTime) / (1000 * 60);
-
-      if (diffMin < waitTimeMin) {
-        console.log(`[Bot Engine] Blocking reactivation for flow "${flow.name}". User ${senderPhone} last executed ${Math.round(diffMin)}m ago (Threshold: ${waitTimeMin}m)`);
-        return;
-      }
-    }
-
-    // PRIORITY 2: Check if this is a trigger for starting the flow
-    let matchedTrigger: string | null = null;
-
-    if (strategy === 'always') {
-      matchedTrigger = textBody || '__always__';
-    } else if (flow.triggers && Array.isArray(flow.triggers) && flow.triggers.length > 0) {
-      matchedTrigger = flow.triggers.find((trigger: string) => {
-        if (!trigger) return false;
-        const triggerLower = trigger.toLowerCase().trim();
-
-        if (strategy === 'strict') {
-          // Exact match (ignoring only outer spaces)
-          return textLower === triggerLower;
-        } else {
-          // Flexible match (presence in text)
-          return textLower.includes(triggerLower);
-        }
-      }) || null;
-    } else {
-      // Catch-all
-      matchedTrigger = textBody;
-    }
-
-    if (matchedTrigger) {
-      console.log(`[Bot Engine] Trigger matched (${strategy}): "${matchedTrigger}"`);
+    // PRIORITY 2: Trigger ya resuelto arriba (matchFlowByTrigger evaluó todos
+    // los flujos activos y aplicó el cooldown de reactivación por flujo).
+    if (triggerMatch) {
+      const { matchedTrigger } = triggerMatch;
+      console.log(`[Bot Engine] Trigger matched (${triggerMatch.strategy}): "${matchedTrigger}"`);
 
       // ── COOLDOWN DE TRIGGER ────────────────────────────────────────────────
       // Si el contacto envía la misma palabra clave repetida dentro de la ventana
       // (p.ej. reenvía "info" o el mismo mensaje llega duplicado), no se re-dispara
       // el flujo de nuevo para evitar mensajes repetidos con todo el protocolo.
       const now = Date.now();
-      const dedupKey = strategy === 'always'
+      const dedupKey = triggerMatch.strategy === 'always'
         ? (message.id ? `msg:${message.id}` : `always:${textLower}`)
         : matchedTrigger.toLowerCase().trim();
       if (isDuplicateTrigger(senderPhone, dedupKey, now)) {
@@ -1016,8 +1100,8 @@ export async function handleIncomingMessage(
 
       await trackFlowExecution(flow.id, matchedTrigger);
 
-      if (triggerNode) {
-        await executeNode(flow, triggerNode.id);
+      if (triggerMatch.triggerNode) {
+        await executeNode(flow, triggerMatch.triggerNode.id);
         await updateFlowExecution(flow.id, 'completed');
         return;
       }
@@ -1041,10 +1125,9 @@ export async function handleIncomingMessage(
       message.interactive?.list_reply?.id ||
       message.interactive?.id;
 
-    let flow = preloadedFlow;
-    if (!flow) {
-      flow = await resolveFlow();
-    }
+    // Los botones interactivos pertenecen al flujo de la sesión en curso
+    // (active_flow_id); si no hay sesión, se usa el flujo candidato principal.
+    const flow = await resolveSessionFlow(await resolveCandidateFlows());
 
     // Opción "Volver": re-ejecuta el nodo anterior del historial.
     if (buttonId === 'btn_back' && flow) {
@@ -1085,31 +1168,38 @@ export async function handleIncomingMessage(
       return;
     }
 
-    const flow = await resolveFlow();
+    // Con varios flujos activos, el primero con estrategia 'always' (en orden
+    // de prioridad) es el que responde a media que no es texto ni botones.
+    const candidates = await resolveCandidateFlows();
+    let flow: any = null;
+    for (const candidate of candidates) {
+      if (getFlowStrategy(candidate) !== 'always') continue;
+
+      const waitTimeMin = getFlowWaitTime(candidate);
+      const { data: lastExec } = await supabase
+        .from('flow_executions')
+        .select('executed_at')
+        .eq('contact_id', organizationConfig.contactId)
+        .eq('conversation_id', organizationConfig.conversationId)
+        .eq('flow_id', candidate.id)
+        .order('executed_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (lastExec) {
+        const diffMin = (Date.now() - new Date(lastExec.executed_at).getTime()) / (1000 * 60);
+        if (diffMin < waitTimeMin) {
+          console.log(`[Bot Engine] Flow "${candidate.name}" (${message.type}) in cooldown. Trying next.`);
+          continue;
+        }
+      }
+
+      flow = candidate;
+      break;
+    }
     if (!flow) return;
 
-    const triggerNode = (flow.nodes || []).find((n: any) => n.type === 'trigger') || (flow.nodes && flow.nodes[0]);
-    const strategy = triggerNode?.data?.matchingStrategy || flow.matching_strategy || flow.matchingStrategy || 'flexible';
-    if (strategy !== 'always') return;
-
-    const waitTimeMin = triggerNode?.data?.reactivationTime || 30;
-    const { data: lastExec } = await supabase
-      .from('flow_executions')
-      .select('executed_at')
-      .eq('contact_id', organizationConfig.contactId)
-      .eq('conversation_id', organizationConfig.conversationId)
-      .eq('flow_id', flow.id)
-      .order('executed_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (lastExec) {
-      const diffMin = (Date.now() - new Date(lastExec.executed_at).getTime()) / (1000 * 60);
-      if (diffMin < waitTimeMin) {
-        console.log(`[Bot Engine] Blocking reactivation for flow "${flow.name}" (${message.type}). Last executed ${Math.round(diffMin)}m ago.`);
-        return;
-      }
-    }
+    const triggerNode = getTriggerNode(flow);
 
     const now = Date.now();
     const dedupKey = message.id ? `msg:${message.id}` : `always_media:${message.type}`;

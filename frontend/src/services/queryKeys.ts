@@ -23,7 +23,7 @@ export const queryKeys = {
     modules: (orgId: OrgId) => tenantKey(orgId, 'dashboard', 'modules'),
   },
   analytics: {
-    full: (orgId: OrgId) => tenantKey(orgId, 'analytics', 'full'),
+    full: (orgId: OrgId, channel?: string) => tenantKey(orgId, 'analytics', 'full', channel ?? 'all'),
   },
   crm: {
     clients: (orgId: OrgId) => tenantKey(orgId, 'crm', 'clients'),

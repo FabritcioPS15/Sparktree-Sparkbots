@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
-import { Bot, Plus, Edit, Trash2, Copy, Sparkles, UserCheck, Tag, X, Activity, DollarSign, LifeBuoy, Megaphone, Compass, HelpCircle, Key, MessageSquare, LayoutGrid, ListFilter } from 'lucide-react';
+import { Bot, Plus, Edit, Trash2, Copy, BrainCircuit, UserCheck, Tag, X, Activity, DollarSign, LifeBuoy, Megaphone, Compass, HelpCircle, Key, MessageSquare, LayoutGrid, ListFilter } from 'lucide-react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { FlowBuilderContent } from '../components/FlowBuilderContent';
 import { flowService, FlowBot } from '../../../services/flowService';
@@ -23,6 +23,7 @@ import { Dropdown } from '../../../components/ui/Dropdown';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
+import { AiBadge } from '../../../components/ui/AiBadge';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -241,7 +242,7 @@ export const FlowManager = () => {
             <div className="flex items-center gap-1.5">
               {hasAi && (
                 <div className="flex items-center justify-center p-1 bg-violet-50 dark:bg-violet-500/10 text-violet-500 dark:text-violet-400 rounded-lg border border-violet-100/50 dark:border-violet-500/20" title="Usa Inteligencia Artificial">
-                  <Sparkles className="w-3 h-3" />
+                  <BrainCircuit className="w-3 h-3" />
                 </div>
               )}
               {hasHandoff && (
@@ -296,9 +297,9 @@ export const FlowManager = () => {
     <PageContainer>
       {renderEditor()}
       <PageHeader
-        title="Constructor de"
-        highlight="Bots AI"
-        description="Configura el comportamiento y las respuestas automatizadas de tu bot."
+        title="Gestor de"
+        highlight="flujos"
+        description="Organiza tus automatizaciones, revisa su estado y abre el constructor para editarlas."
         icon={Bot}
         action={
           <div className="flex items-center gap-3">
@@ -315,8 +316,15 @@ export const FlowManager = () => {
       <PageBody scrollable={true}>
 
 
-        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
-          <div className="flex flex-col gap-3 mb-4 lg:flex-row lg:items-center">
+        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h2 className={LIST_PRIMARY}>Tus flujos</h2>
+              <p className={LIST_SECONDARY}>{totalFlows} en total · {activeFlows} activos · {inactiveFlows} inactivos</p>
+            </div>
+            <ViewToggle value={viewMode} onChange={setViewMode} />
+          </div>
+          <div className="flex flex-col gap-3 mb-5 sm:flex-row sm:items-center">
             <SearchBar value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar flujos..." className="flex-1" />
             <div className="flex flex-wrap items-center gap-2">
             <Dropdown
@@ -327,9 +335,9 @@ export const FlowManager = () => {
                 { value: 'sales', label: 'Ventas', icon: DollarSign },
                 { value: 'support', label: 'Soporte', icon: LifeBuoy },
                 { value: 'marketing', label: 'Marketing', icon: Megaphone },
+                { value: 'other', label: 'Otros', icon: Tag },
               ]}
             />
-            <ViewToggle value={viewMode} onChange={setViewMode} />
             </div>
           </div>
 
@@ -342,7 +350,7 @@ export const FlowManager = () => {
               onAction={canManageAutomations && !searchTerm && filterCategory === 'all' ? () => setShowCreateForm(true) : undefined}
             />
           ) : viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
               {paginatedFlows.map((flow) => (
                 <div
                   key={flow.id}
@@ -370,11 +378,11 @@ export const FlowManager = () => {
                     </span>
                   </div>
 
-                  <p className="text-xs text-slate-400 dark:text-slate-500 line-clamp-2 mb-4 leading-relaxed">
+                  <p className={`${LIST_SECONDARY} line-clamp-2 mb-4 leading-relaxed min-h-[36px]`}>
                     {flow.description || 'Sin descripción.'}
                   </p>
 
-                  <div className={`flex items-center gap-4 ${LIST_SECONDARY} mb-4`}>
+                  <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${LIST_SECONDARY} mb-4`}>
                     <span className="flex items-center gap-1.5">
                       <MessageSquare className="w-3 h-3" />
                       {flow.metrics?.conversations || 0} usos
@@ -384,10 +392,7 @@ export const FlowManager = () => {
                       {flow.triggers?.length || 0} triggers
                     </span>
                     {flow.nodes?.some(n => n.type === 'llm' || n.type === 'knowledge_retrieval') && (
-                      <span className="flex items-center gap-1">
-                        <Sparkles className="w-3 h-3" />
-                        IA
-                      </span>
+                      <AiBadge />
                     )}
                     {flow.nodes?.some(n => n.type === 'handoff' || (n.type === 'llm' && n.data?.autoHandoff)) && (
                       <span className="flex items-center gap-1">
@@ -398,32 +403,22 @@ export const FlowManager = () => {
                   </div>
 
                   <div className="mt-auto pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between" onClick={(e) => e.stopPropagation()}>
-                    <span className={`${LIST_SECONDARY} font-medium group-hover/card:opacity-0 transition-opacity`}>
+                    <span className={`${LIST_SECONDARY} font-medium`}>
                       {new Date(flow.updated_at || flow.created_at || flow.lastModified || '').toLocaleDateString('es-PE', { day: '2-digit', month: 'short' })}
                     </span>
                     {canManageAutomations && (
-                    <div className="flex items-center gap-1.5 opacity-0 group-hover/card:opacity-100 transition-opacity duration-200">
+                    <div className="flex items-center gap-2">
                       <button
                         onClick={() => openFlowBuilder(flow)}
-                        className="px-3 py-1.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg text-[11px] font-semibold hover:opacity-90 transition-all"
+                        className="inline-flex items-center gap-2 px-3 h-9 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg text-sm font-semibold hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent-500"
                         title="Abrir Constructor de Flujos"
                       >
-                        <Edit className="w-3 h-3" />
+                        <Edit className="w-3.5 h-3.5" /> Editar flujo
                       </button>
-                      <button
-                        onClick={() => duplicateFlow(flow)}
-                        className="p-1.5 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-all"
-                        title="Duplicar"
-                      >
-                        <Copy className="w-3 h-3" />
-                      </button>
-                      <button
-                        onClick={() => setDeleteTarget(flow)}
-                        className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-all"
-                        title="Eliminar"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                      <KebabMenu actions={[
+                        { label: 'Duplicar flujo', icon: <Copy className="w-4 h-4" />, onClick: () => duplicateFlow(flow) },
+                        { label: 'Eliminar flujo', icon: <Trash2 className="w-4 h-4" />, onClick: () => setDeleteTarget(flow), variant: 'danger' },
+                      ]} />
                     </div>
                     )}
                   </div>
@@ -660,7 +655,7 @@ export const FlowManager = () => {
                   <>
                     <div className="w-px h-8 bg-slate-100 dark:bg-slate-800" />
                     <div className="flex items-center gap-1.5 text-[12px] text-violet-500">
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <BrainCircuit className="w-3.5 h-3.5" />
                       <span className="font-medium">IA</span>
                     </div>
                   </>

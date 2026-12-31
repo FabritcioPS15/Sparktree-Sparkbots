@@ -6,7 +6,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getConversations, getConversationById, getConversationMessages, deleteConversation, getCatalogs, getTeamUsers, assignAgentToConversation, getAiStatus, suggestReply, summarizeConversation, getAutoReply, setAutoReply, sendSurveyLink } from '../../../services/api';
 import api from '../../../services/api';
 import {
-  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, CheckCircle2, XCircle, BookmarkPlus, Tag, RotateCcw, Sparkles, ClipboardList, StickyNote, Settings
+  Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, CheckCircle2, XCircle, BookmarkPlus, Tag, RotateCcw, BrainCircuit, ClipboardList, StickyNote, Settings
 } from 'lucide-react';
 import { TbMessages, TbMessageCirclePlus, TbPlugConnected } from "react-icons/tb";
 
@@ -386,6 +386,7 @@ export const Conversations = () => {
   const [isFlowsMenuOpen, setIsFlowsMenuOpen] = useState(false);
   const [flowsList, setFlowsList] = useState<FlowBot[]>([]);
   const [flowsLoading, setFlowsLoading] = useState(false);
+  const [togglingFlowId, setTogglingFlowId] = useState<string | null>(null);
   const flowsMenuRef = useRef<HTMLDivElement>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
@@ -888,6 +889,30 @@ export const Conversations = () => {
       } finally {
         setFlowsLoading(false);
       }
+    }
+  };
+
+  const handleToggleFlowStatus = async (flow: FlowBot, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const flowId = flow.id || flow._id;
+    if (!flowId || togglingFlowId) return;
+    setTogglingFlowId(flowId);
+    try {
+      const updated = await flowService.toggleFlowStatus(flowId);
+      setFlowsList(prev => prev.map(f => ((f.id || f._id) === flowId ? { ...f, ...updated } : f)));
+      addNotification({
+        type: 'success',
+        title: updated.status === 'active' ? 'Flujo activado' : 'Flujo desactivado',
+        message: flow.name,
+      });
+    } catch (err: any) {
+      addNotification({
+        type: 'error',
+        title: 'No se pudo actualizar el flujo',
+        message: err?.response?.data?.error || 'Inténtalo de nuevo.',
+      });
+    } finally {
+      setTogglingFlowId(null);
     }
   };
 
@@ -2754,17 +2779,22 @@ export const Conversations = () => {
                               inactive: { dot: 'bg-slate-400', label: 'Inactivo' },
                             };
                             const meta = statusMeta[flow.status] || statusMeta.inactive;
+                            const flowKey = flow.id || flow._id || '';
+                            const isActive = flow.status === 'active';
+                            const isToggling = togglingFlowId === flowKey;
                             return (
-                              <button
-                                key={flow.id || flow._id}
-                                type="button"
-                                onClick={() => {
-                                  setIsFlowsMenuOpen(false);
-                                  navigate('/flow-manager');
-                                }}
-                                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-all hover:bg-gray-50 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300"
+                              <div
+                                key={flowKey}
+                                className="w-full flex items-center gap-1 px-2 py-1.5 rounded-xl transition-all hover:bg-gray-50 dark:hover:bg-white/5"
                               >
-                                <div className="flex items-center gap-2.5 min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setIsFlowsMenuOpen(false);
+                                    navigate('/flow-manager');
+                                  }}
+                                  className="flex-1 flex items-center gap-2.5 min-w-0 px-1 py-0.5 text-left rounded-lg transition-colors hover:bg-gray-100/70 dark:hover:bg-white/5"
+                                >
                                   <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dot}`} />
                                   <div className="truncate">
                                     <p className="text-xs font-bold leading-tight truncate"><EmojiText>{flow.name}</EmojiText></p>
@@ -2772,8 +2802,20 @@ export const Conversations = () => {
                                       {flow.isDefault ? 'Predeterminado · ' : ''}{meta.label}
                                     </p>
                                   </div>
-                                </div>
-                              </button>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={isActive}
+                                  aria-label={isActive ? `Desactivar ${flow.name}` : `Activar ${flow.name}`}
+                                  title={isActive ? 'Desactivar flujo' : 'Activar flujo'}
+                                  disabled={isToggling}
+                                  onClick={(e) => { void handleToggleFlowStatus(flow, e); }}
+                                  className={`relative w-9 h-5 rounded-full transition-colors shrink-0 disabled:opacity-50 ${isActive ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`}
+                                >
+                                  <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all ${isActive ? 'left-[18px]' : 'left-0.5'}`} />
+                                </button>
+                              </div>
                             );
                           })
                         )}
@@ -3408,17 +3450,17 @@ export const Conversations = () => {
                               {aiAvailable && (
                                 <>
                                   <div className="border-t border-gray-100 dark:border-white/5" />
-                                  <div className="px-4 py-1.5 text-[9px] font-black uppercase tracking-widest text-violet-500 dark:text-violet-400 bg-violet-50/60 dark:bg-violet-500/5">
-                                    Asistente IA
+                                  <div className="px-4 py-1.5 text-[9px] font-black uppercase tracking-widest text-violet-500 dark:text-violet-400 bg-violet-50/60 dark:bg-violet-500/5 flex items-center gap-1.5">
+                                    <BrainCircuit className="w-3 h-3" /> Asistente IA
                                   </div>
                                   <button onClick={handleAiSuggest} disabled={!!aiAction} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-500/10 transition-colors disabled:opacity-50 whitespace-nowrap">
-                                    <Sparkles className="w-4 h-4 shrink-0" /> {aiAction === 'suggest' ? 'Generando…' : 'Sugerir respuesta'}
+                                    <BrainCircuit className="w-4 h-4 shrink-0" /> {aiAction === 'suggest' ? 'Generando…' : 'Sugerir respuesta'}
                                   </button>
                                   <button onClick={handleAiSummary} disabled={!!aiAction} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-500/10 transition-colors disabled:opacity-50 whitespace-nowrap">
                                     <ClipboardList className="w-4 h-4 shrink-0" /> {aiAction === 'summary' ? 'Resumiendo…' : 'Resumir conversación'}
                                   </button>
                                   <button onClick={handleToggleAutoReply} disabled={!!aiAction || autoReplyQuery.isLoading} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-50 whitespace-nowrap">
-                                    <Bot className={`w-4 h-4 shrink-0 ${autoReplyEnabled ? 'text-emerald-500' : 'text-gray-400'}`} /> {autoReplyEnabled ? 'Auto-respuesta IA: activa' : 'Auto-respuesta IA: inactiva'}
+                                    <BrainCircuit className={`w-4 h-4 shrink-0 ${autoReplyEnabled ? 'text-emerald-500' : 'text-gray-400'}`} /> {autoReplyEnabled ? 'Auto-respuesta IA: activa' : 'Auto-respuesta IA: inactiva'}
                                   </button>
                                 </>
                               )}
