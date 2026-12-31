@@ -1,5 +1,6 @@
 import express from 'express';
 import { supabase } from '../../core/config/supabase';
+import { generateOrgText } from '../chat/aiAssistant.service';
 
 const router = express.Router();
 
@@ -266,6 +267,18 @@ router.get('/', async (req: any, res) => {
   }
 });
 
+// Caché corta de insights del dashboard: el LLM tarda segundos y React Query
+// puede refetchear seguido. TTL de 5 minutos por org+rango.
+const insightsCache = new Map<string, { data: any[]; at: number }>();
+const INSIGHTS_CACHE_TTL_MS = 5 * 60 * 1000;
+
+const getCachedInsights = (key: string): any[] | null => {
+  const hit = insightsCache.get(key);
+  if (hit && Date.now() - hit.at < INSIGHTS_CACHE_TTL_MS) return hit.data;
+  insightsCache.delete(key);
+  return null;
+};
+
 // ─── GET /api/analytics/dashboard ─── Dashboard-specific data (chart + sparklines + activity + insights)
 router.get('/dashboard', async (req: any, res) => {
   try {
@@ -295,27 +308,27 @@ router.get('/dashboard', async (req: any, res) => {
       recentMessagesResult,
       recentExecutionsResult,
     ] = await Promise.allSettled([
-      supabase.from('messages').select('id, direction, created_at, type, status').eq('organization_id', orgId).gte('created_at', startDate.toISOString()),
-      supabase.from('messages').select('id, direction').eq('organization_id', orgId).gte('created_at', prevStart.toISOString()).lte('created_at', startDate.toISOString()),
+      fetchAllPages(() => supabase.from('messages').select('id, direction, created_at, type, status').eq('organization_id', orgId).gte('created_at', startDate.toISOString()).order('id', { ascending: true })),
+      fetchAllPages(() => supabase.from('messages').select('id, direction').eq('organization_id', orgId).gte('created_at', prevStart.toISOString()).lte('created_at', startDate.toISOString()).order('id', { ascending: true })),
       supabase.from('contacts').select('id', { count: 'exact', head: true }).eq('organization_id', orgId),
       supabase.from('contacts').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).gte('created_at', startDate.toISOString()),
       supabase.from('contacts').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).gte('created_at', prevStart.toISOString()).lte('created_at', startDate.toISOString()),
       supabase.from('contacts').select('id, created_at').eq('organization_id', orgId).order('created_at', { ascending: false }).limit(200),
-      supabase.from('conversations').select('id, status, last_message_at').eq('organization_id', orgId).order('last_message_at', { ascending: false }).limit(1000),
-      supabase.from('flow_executions').select('id, status, executed_at, completed_at').eq('organization_id', orgId).gte('executed_at', startDate.toISOString()),
-      supabase.from('contacts').select('id, profile_name, phone_number, created_at, last_active_at').eq('organization_id', orgId).order('created_at', { ascending: false }).limit(5),
-      supabase.from('messages').select('id, direction, content, type, created_at, contacts(profile_name, phone_number)').eq('organization_id', orgId).order('created_at', { ascending: false }).limit(10),
-      supabase.from('flow_executions').select('id, status, executed_at, flows(name)').eq('organization_id', orgId).order('executed_at', { ascending: false }).limit(10),
+      fetchAllPages(() => supabase.from('conversations').select('id, status, last_message_at, platform_type').eq('organization_id', orgId).order('id', { ascending: true })),
+      fetchAllPages(() => supabase.from('flow_executions').select('id, status, executed_at, completed_at, flow_id, trigger_word, flows(name)').eq('organization_id', orgId).gte('executed_at', startDate.toISOString()).order('id', { ascending: true })),
+      supabase.from('contacts').select('id, profile_name, phone_number, created_at, last_active_at').eq('organization_id', orgId).order('created_at', { ascending: false }).limit(10),
+      supabase.from('messages').select('id, direction, content, type, created_at, platform_type, contact_id, conversation_id, contacts(profile_name, phone_number)').eq('organization_id', orgId).order('created_at', { ascending: false }).limit(15),
+      supabase.from('flow_executions').select('id, status, executed_at, flow_id, conversation_id, flows(name)').eq('organization_id', orgId).order('executed_at', { ascending: false }).limit(15),
     ]);
 
-    const messages = messagesResult.status === 'fulfilled' ? (messagesResult.value.data || []) as any[] : [];
-    const prevMessages = prevMessagesResult.status === 'fulfilled' ? (prevMessagesResult.value.data || []) as any[] : [];
+    const messages = messagesResult.status === 'fulfilled' ? (messagesResult.value as any[]) : [];
+    const prevMessages = prevMessagesResult.status === 'fulfilled' ? (prevMessagesResult.value as any[]) : [];
     const totalContacts = contactsCountResult.status === 'fulfilled' ? (contactsCountResult.value.count || 0) : 0;
     const newContactsNow = newContactsCountResult.status === 'fulfilled' ? (newContactsCountResult.value.count || 0) : 0;
     const newContactsPrev = prevNewContactsResult.status === 'fulfilled' ? (prevNewContactsResult.value.count || 0) : 0;
     const sparkContacts = sparkContactsResult.status === 'fulfilled' ? (sparkContactsResult.value.data || []) as any[] : [];
-    const conversations = conversationsResult.status === 'fulfilled' ? (conversationsResult.value.data || []) as any[] : [];
-    const flowExecutions = flowExecutionsResult.status === 'fulfilled' ? (flowExecutionsResult.value.data || []) as any[] : [];
+    const conversations = conversationsResult.status === 'fulfilled' ? (conversationsResult.value as any[]) : [];
+    const flowExecutions = flowExecutionsResult.status === 'fulfilled' ? (flowExecutionsResult.value as any[]) : [];
     const recentContacts = recentContactsResult.status === 'fulfilled' ? (recentContactsResult.value.data || []) as any[] : [];
     const recentMessages = recentMessagesResult.status === 'fulfilled' ? (recentMessagesResult.value.data || []) as any[] : [];
     const recentExecutions = recentExecutionsResult.status === 'fulfilled' ? (recentExecutionsResult.value.data || []) as any[] : [];
@@ -369,37 +382,229 @@ router.get('/dashboard', async (req: any, res) => {
 
     const activity: any[] = [];
     recentContacts.forEach((c: any) => {
-      activity.push({ type: 'user', title: `${c.profile_name || 'Usuario'} registrado`, time: c.created_at, icon: 'user' });
+      activity.push({ type: 'user', title: `${c.profile_name || 'Usuario'} registrado`, time: c.created_at, icon: 'user', link: '/clients' });
     });
-    recentMessages.slice(0, 5).forEach((m: any) => {
+    recentMessages.slice(0, 15).forEach((m: any) => {
       const contactName = m.contacts?.profile_name || m.contacts?.phone_number || 'Desconocido';
-      activity.push({ type: 'message', title: `Mensaje ${m.direction === 'inbound' ? 'recibido' : 'enviado'} de ${contactName}`, time: m.created_at, icon: 'message' });
+      activity.push({
+        type: 'message',
+        title: `Mensaje ${m.direction === 'inbound' ? 'recibido' : 'enviado'} de ${contactName}`,
+        time: m.created_at,
+        icon: 'message',
+        platform: m.platform_type || 'whatsapp',
+        link: m.conversation_id ? `/conversations/${m.conversation_id}` : '/conversations',
+      });
     });
-    recentExecutions.slice(0, 5).forEach((e: any) => {
+    recentExecutions.slice(0, 15).forEach((e: any) => {
       const flowName = e.flows?.name || 'Flujo';
-      activity.push({ type: 'flow', title: `Flujo "${flowName}" ${e.status === 'completed' ? 'completado' : e.status}`, time: e.executed_at, icon: 'flow' });
+      activity.push({
+        type: 'flow',
+        title: `Flujo "${flowName}" ${e.status === 'completed' ? 'completado' : e.status}`,
+        time: e.executed_at,
+        icon: 'flow',
+        link: e.conversation_id ? `/conversations/${e.conversation_id}` : '/flow-manager',
+      });
     });
     activity.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
 
-    const insights: any[] = [];
-    if (totalMessagesNow > 0) {
-      if (msgTrend > 20) insights.push({ type: 'growth', text: `Los mensajes crecieron ${msgTrend}% respecto al período anterior.` });
-      else if (msgTrend < -20) insights.push({ type: 'alert', text: `Los mensajes bajaron ${Math.abs(msgTrend)}% respecto al período anterior.` });
-      else insights.push({ type: 'traffic', text: `Se procesaron ${totalMessagesNow} mensajes en los últimos ${days} días.` });
-    }
-    if (successRate > 0) {
-      insights.push({ type: 'bot', text: `El sistema completó el ${successRate}% de las ejecuciones exitosamente.` });
-    }
-    if (newContactsNow > 0) {
-      insights.push({ type: 'growth', text: `${newContactsNow} nuevos contactos se agregaron este período.` });
-    }
+    // ─── INSIGHTS DETALLADOS ───
+    // Se construye un resumen de métricas y, si la organización tiene un
+    // provider de IA configurado, se generan insights narrativos. Si no hay
+    // provider o falla la llamada, se usa un fallback basado en reglas.
+    const openConversationsCount = conversations.filter(c => c.status === 'open').length;
+    const closedConversationsCount = conversations.filter(c => c.status === 'closed').length;
+    const inboundCount = messages.filter(m => m.direction === 'inbound').length;
+    const outboundCount = messages.filter(m => m.direction !== 'inbound').length;
+    const automationRate = totalMessagesNow > 0 ? Math.round((outboundCount / totalMessagesNow) * 100) : 0;
+    const failedExecutions = flowExecutions.filter(e => e.status === 'failed' || e.status === 'abandoned').length;
+    const pendingExecutions = flowExecutions.filter(e => e.status === 'started').length;
+
+    const flowCounts = new Map<string, number>();
+    flowExecutions.forEach((e: any) => {
+      const name = e.flows?.name || 'Flujo sin nombre';
+      flowCounts.set(name, (flowCounts.get(name) || 0) + 1);
+    });
+    const topFlows = [...flowCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+
+    const peakDay = chartData.length > 0
+      ? chartData.reduce((a, b) => (b.value > a.value ? b : a))
+      : null;
+    const quietestDay = chartData.length > 0
+      ? chartData.reduce((a, b) => (b.value < a.value ? b : a))
+      : null;
+
+    const channelCounts = new Map<string, number>();
+    conversations.forEach((c: any) => {
+      const key = c.platform_type || 'whatsapp';
+      channelCounts.set(key, (channelCounts.get(key) || 0) + 1);
+    });
+    const topChannel = [...channelCounts.entries()].sort((a, b) => b[1] - a[1])[0];
+
+    const contactTrendLabel = contactTrend > 0 ? `+${contactTrend}%` : `${contactTrend}%`;
+    const metricsSummary = {
+      periodo: `${days} días`,
+      mensajes_total: totalMessagesNow,
+      mensajes_entrantes: inboundCount,
+      mensajes_salientes: outboundCount,
+      tasa_respuesta_bot: `${automationRate}%`,
+      mensajes_periodo_anterior: totalMessagesPrev,
+      variacion_mensajes: `${msgTrend > 0 ? '+' : ''}${msgTrend}%`,
+      contactos_totales: totalContacts,
+      contactos_nuevos: newContactsNow,
+      variacion_contactos_nuevos: `${contactTrendLabel} vs período anterior`,
+      conversaciones_abiertas: openConversationsCount,
+      conversaciones_cerradas: closedConversationsCount,
+      ejecuciones_flujos: flowExecutions.length,
+      ejecuciones_exitosas: completedExecutions.length,
+      ejecuciones_fallidas_o_abandonadas: failedExecutions,
+      ejecuciones_en_curso: pendingExecutions,
+      tasa_exito_flujos: `${successRate}%`,
+      tiempo_respuesta_promedio_seg: avgResponseTime,
+      flujo_mas_usado: topFlows[0] ? { nombre: topFlows[0][0], ejecuciones: topFlows[0][1] } : null,
+      top_flujos: topFlows.map(([nombre, ejecuciones]) => ({ nombre, ejecuciones })),
+      dia_pico: peakDay ? { fecha: peakDay.date, mensajes: peakDay.value } : null,
+      dia_mas_bajo: quietestDay && quietestDay !== peakDay ? { fecha: quietestDay.date, mensajes: quietestDay.value } : null,
+      canal_principal: topChannel ? { canal: topChannel[0], conversaciones: topChannel[1] } : null,
+    };
+
+    const INSIGHTS_SYSTEM = [
+      'Eres un analista de datos de un sistema de atención por mensajería (WhatsApp y otros canales).',
+      'Con base en las métricas JSON que recibes, escribe entre 4 y 6 insights en español,',
+      'específicos, accionables y con números concretos del período.',
+      'Cada insight debe tener: "type" (uno de: growth, bot, traffic, alert),',
+      '"text" (frase principal de 1-2 líneas, directa y sin relleno) y',
+      '"detail" (2 frases desarrolladas: el dato que lo respalda, su comparación',
+      'con el resto de métricas y una sugerencia concreta de acción; máximo 50 palabras).',
+      'Tipos: growth = crecimiento/oportunidad, bot = rendimiento de flujos/bots,',
+      'traffic = volumen y comportamiento de mensajes, alert = riesgo o punto de atención.',
+      'Responde SOLO con un array JSON válido, sin markdown ni texto extra.',
+    ].join(' ');
+
+    const parseAiInsights = (raw: string | undefined): any[] | null => {
+      if (!raw) return null;
+      const match = raw.match(/\[[\s\S]*\]/);
+      if (!match) return null;
+      try {
+        const parsed = JSON.parse(match[0]);
+        if (!Array.isArray(parsed)) return null;
+        const valid = parsed
+          .filter((i: any) => i && typeof i.text === 'string' && ['growth', 'bot', 'traffic', 'alert'].includes(i.type))
+          .map((i: any) => ({
+            type: i.type,
+            text: String(i.text).slice(0, 300),
+            detail: typeof i.detail === 'string' ? String(i.detail).slice(0, 400) : undefined,
+          }));
+        return valid.length > 0 ? valid.slice(0, 6) : null;
+      } catch {
+        return null;
+      }
+    };
+
+    let insights: any[] = getCachedInsights(`${orgId}:${range}`) || [];
     if (insights.length === 0) {
-      insights.push({ type: 'traffic', text: 'Aún no hay suficientes datos para generar insights. ¡Empieza a usar el sistema!' });
+      const aiResult = await generateOrgText(orgId, INSIGHTS_SYSTEM, JSON.stringify(metricsSummary), 900, 0.4);
+      insights = parseAiInsights(aiResult?.text) || [];
+      if (insights.length > 0) {
+        insightsCache.set(`${orgId}:${range}`, { data: insights, at: Date.now() });
+      }
     }
 
-    const openConversationsCount = conversations.filter(c => c.status === 'open').length;
-    if (openConversationsCount > 0) {
-      insights.push({ type: 'alert', text: `Hay ${openConversationsCount} conversaciones abiertas pendientes.` });
+    // ─── FALLBACK: insights basados en reglas (con datos detallados) ───
+    if (insights.length === 0) {
+      const avgPerDay = days > 0 ? Math.round((totalMessagesNow / days) * 10) / 10 : 0;
+      const top3Share = flowExecutions.length > 0
+        ? Math.round((topFlows.reduce((s, [, n]) => s + n, 0) / flowExecutions.length) * 100)
+        : 0;
+      const responseTimeLabel = avgResponseTime > 0
+        ? avgResponseTime >= 60
+          ? `${Math.floor(avgResponseTime / 60)}m ${avgResponseTime % 60}s`
+          : `${avgResponseTime}s`
+        : null;
+      const channelShare = topChannel && conversations.length > 0
+        ? Math.round((topChannel[1] / conversations.length) * 100)
+        : 0;
+      const contactsPerDay = days > 0 ? Math.round((newContactsNow / days) * 10) / 10 : 0;
+
+      if (totalMessagesNow > 0) {
+        const prevLabel = totalMessagesPrev > 0 ? ` vs ${totalMessagesPrev} del período anterior` : '';
+        if (msgTrend > 20) {
+          insights.push({
+            type: 'growth',
+            text: `Los mensajes crecieron ${msgTrend}% este período.`,
+            detail: `Pasaste de ${totalMessagesPrev} a ${totalMessagesNow} mensajes${prevLabel}, un promedio de ${avgPerDay} por día. El ${automationRate}% de los salientes los resolvió la automatización: considera ampliar los flujos para sostener el ritmo.`,
+          });
+        } else if (msgTrend < -20) {
+          insights.push({
+            type: 'alert',
+            text: `Los mensajes bajaron ${Math.abs(msgTrend)}% este período.`,
+            detail: `Cayeron de ${totalMessagesPrev} a ${totalMessagesNow} mensajes${prevLabel}, con un promedio de ${avgPerDay} diarios. Revisa campañas activas, horario de publicación y estado de tus canales.`,
+          });
+        } else {
+          insights.push({
+            type: 'traffic',
+            text: `Se procesaron ${totalMessagesNow} mensajes en ${days} días.`,
+            detail: `${inboundCount} entrantes y ${outboundCount} salientes, un promedio de ${avgPerDay} mensajes por día. El ${automationRate}% de respuesta automática ${automationRate > 50 ? 'muestra que tus flujos están trabajando bien' : 'indica espacio para automatizar más interacciones'}.`,
+          });
+        }
+      }
+      if (flowExecutions.length > 0) {
+        insights.push({
+          type: 'bot',
+          text: `Los flujos completaron el ${successRate}% de las ejecuciones.`,
+          detail: `${completedExecutions.length} de ${flowExecutions.length} exitosas${failedExecutions > 0 ? `, ${failedExecutions} fallidas o abandonadas` : ''}${pendingExecutions > 0 ? `, ${pendingExecutions} en curso` : ''}. Los 3 flujos principales concentran el ${top3Share}% del volumen${responseTimeLabel ? ` y el tiempo medio de ejecución es de ${responseTimeLabel}` : ''}.`,
+        });
+        if (topFlows[0]) {
+          const pct = Math.round((topFlows[0][1] / flowExecutions.length) * 100);
+          const others = topFlows.slice(1).map(([n, c]) => `"${n}" (${c})`).join(', ');
+          insights.push({
+            type: 'bot',
+            text: `"${topFlows[0][0]}" es tu flujo más usado.`,
+            detail: `Concentró ${topFlows[0][1]} de ${flowExecutions.length} ejecuciones (${pct}%)${others ? `; le siguen ${others}` : ''}. Revisa su tasa de finalización para detectar cuellos de botella.`,
+          });
+        }
+        if (responseTimeLabel && successRate < 80) {
+          insights.push({
+            type: 'alert',
+            text: 'La automatización tiene margen de mejora.',
+            detail: `La tasa de éxito es del ${successRate}% y el tiempo promedio por ejecución es de ${responseTimeLabel}. Revisa los nodos con más errores o abandonos en el Flow Builder.`,
+          });
+        }
+      }
+      if (newContactsNow > 0) {
+        insights.push({
+          type: 'growth',
+          text: `${newContactsNow} contactos nuevos este período.`,
+          detail: `Total de contactos: ${totalContacts}, con un ritmo de ${contactsPerDay} nuevos por día. La variación vs el período anterior es de ${contactTrendLabel}: ${contactTrend >= 0 ? 'la captación va en aumento' : 'conviene reforzar las campañas de captación'}.`,
+        });
+      }
+      if (peakDay && peakDay.value > 0) {
+        insights.push({
+          type: 'traffic',
+          text: `Tu día con más actividad fue el ${peakDay.date}.`,
+          detail: `Registró ${peakDay.value} mensajes (promedio diario: ${avgPerDay})${quietestDay && quietestDay !== peakDay ? `; el más bajo, ${quietestDay.date}, tuvo ${quietestDay.value}` : ''}. Programa envíos y cobertura de soporte en los días pico.`,
+        });
+      }
+      if (openConversationsCount > 0) {
+        insights.push({
+          type: 'alert',
+          text: `Hay ${openConversationsCount} conversaciones abiertas.`,
+          detail: `De ${conversations.length} conversaciones totales (${closedConversationsCount} cerradas). Las abiertas concentran la atención pendiente: resuélvelas pronto para no perder clientes ni ensuciar tus métricas de respuesta.`,
+        });
+      }
+      if (topChannel) {
+        insights.push({
+          type: 'traffic',
+          text: `Tu canal principal es ${topChannel[0]}.`,
+          detail: `Concentra ${topChannel[1]} de ${conversations.length} conversaciones (${channelShare}%). ${channelShare > 70 ? 'Casi todo tu tráfico depende de un solo canal: diversificar reduce el riesgo.' : 'Tienes presencia en varios canales, lo que da estabilidad al volumen.'}`,
+        });
+      }
+      if (insights.length === 0) {
+        insights.push({
+          type: 'traffic',
+          text: 'Aún no hay suficientes datos para generar insights.',
+          detail: 'Conecta tus canales y activa flujos para ver análisis detallados.',
+        });
+      }
     }
 
     res.json({
@@ -415,7 +620,7 @@ router.get('/dashboard', async (req: any, res) => {
         completionRate: successRate,
         avgResponseTime,
       },
-      activity: activity.slice(0, 8),
+      activity: activity.slice(0, 30),
       insights,
     });
   } catch (error) {

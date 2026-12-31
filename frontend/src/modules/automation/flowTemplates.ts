@@ -7,6 +7,7 @@ export interface FlowTemplate {
   category: 'sales' | 'support' | 'marketing' | 'onboarding' | 'other';
   triggers: string[];
   icon: any;
+  iconName?: string;
   accent: string;
   matchingStrategy?: 'strict' | 'flexible';
   reactivationTime?: number;
@@ -28,6 +29,7 @@ const welcomeMenu: FlowTemplate = {
   category: 'marketing',
   triggers: ['hola', 'buenos dias', 'menu', 'inicio', 'empezar'],
   icon: MessageSquare,
+  iconName: 'message',
   accent: 'from-violet-500 to-purple-600',
   matchingStrategy: 'flexible',
   reactivationTime: 30,
@@ -97,6 +99,7 @@ const salesFunnel: FlowTemplate = {
   category: 'sales',
   triggers: ['precio', 'comprar', 'pedido', 'producto', 'venta'],
   icon: Bot,
+  iconName: 'bot',
   accent: 'from-emerald-500 to-teal-600',
   matchingStrategy: 'strict',
   reactivationTime: 60,
@@ -164,6 +167,7 @@ const supportFlow: FlowTemplate = {
   category: 'support',
   triggers: ['soporte', 'ayuda', 'problema', 'error', 'reclamo'],
   icon: Sparkles,
+  iconName: 'sparkles',
   accent: 'from-blue-500 to-indigo-600',
   matchingStrategy: 'flexible',
   reactivationTime: 30,
@@ -210,6 +214,7 @@ const aiAssistant: FlowTemplate = {
   category: 'other',
   triggers: ['consulta', 'info', 'pregunta', 'ayuda', 'informacion'],
   icon: BrainCircuit,
+  iconName: 'brain',
   accent: 'from-rose-500 to-pink-600',
   matchingStrategy: 'flexible',
   reactivationTime: 30,

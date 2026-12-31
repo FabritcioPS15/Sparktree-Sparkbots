@@ -5,6 +5,7 @@ import { BrainCircuit, TrendingUp, Bot, MessageCircle, AlertTriangle, RefreshCw,
 interface Insight {
   type: 'growth' | 'bot' | 'traffic' | 'alert';
   text: string;
+  detail?: string;
 }
 
 interface AIInsightsProps {
@@ -84,20 +85,31 @@ export const AIInsights: React.FC<AIInsightsProps> = ({ insights: propInsights }
         }
       `}</style>
 
-      <div className="space-y-3 pt-2">
+      <div className="flex h-full min-h-0 flex-col pt-0">
         {/* Insight activo */}
+        <div className="flex w-full flex-1 min-h-0 flex-col">
         <div
           key={index}
-          className={`relative flex items-start gap-3 p-3 rounded-xl border border-slate-100 dark:border-white/5 bg-gradient-to-br ${getAccent(current.type)} animate-in fade-in slide-in-from-bottom-1 duration-300 cursor-pointer overflow-hidden`}
+          className={`relative flex h-full w-full items-center gap-3 p-4 rounded-xl border border-slate-100 dark:border-white/5 bg-gradient-to-br ${getAccent(current.type)} animate-in fade-in slide-in-from-bottom-1 duration-300 overflow-hidden`}
           onClick={() => setPaused((p) => !p)}
-          title={paused ? 'Reanudar rotación' : 'Pausar rotación'}
+          aria-live="polite"
         >
-          <div className="p-2 bg-white dark:bg-slate-900/60 rounded-lg shrink-0 mt-0.5 shadow-sm">
+          <div className="p-2 bg-white dark:bg-slate-900/60 rounded-lg shrink-0 shadow-sm">
             {getIcon(current.type)}
           </div>
-          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 leading-snug">
-            {current.text}
-          </p>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 leading-snug">
+              <span className="block text-[10px] font-semibold uppercase tracking-normal opacity-65 mb-1">
+                {current.type === 'growth' ? 'Crecimiento' : current.type === 'bot' ? 'Automatización' : current.type === 'alert' ? 'Atención' : 'Actividad'}
+              </span>
+              {current.text}
+            </p>
+            {current.detail && (
+              <p className="mt-2 text-[13px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                {current.detail}
+              </p>
+            )}
+          </div>
 
           {/* Barra de progreso de rotación */}
           {insights.length > 1 && !paused && (
@@ -110,10 +122,11 @@ export const AIInsights: React.FC<AIInsightsProps> = ({ insights: propInsights }
             </div>
           )}
         </div>
+        </div>
 
         {/* Controles de navegación */}
         {insights.length > 1 && (
-          <div className="flex items-center justify-between">
+          <div className="mt-3 flex items-center justify-between">
             <div className="flex items-center gap-1">
               {insights.map((_, idx) => (
                 <button
@@ -127,10 +140,10 @@ export const AIInsights: React.FC<AIInsightsProps> = ({ insights: propInsights }
             <div className="flex items-center gap-1">
               <button
                 onClick={() => setPaused((p) => !p)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-accent-500 hover:bg-accent-500/10 transition-colors"
-                title={paused ? 'Reanudar' : 'Pausar'}
+                className="px-2 py-1 rounded-md text-xs font-medium text-slate-500 hover:text-accent-600 hover:bg-accent-500/10 transition-colors"
+                title={paused ? 'Reanudar rotación' : 'Pausar rotación'}
               >
-                <RefreshCw className="w-3.5 h-3.5" style={paused ? {} : { animation: 'spin 6s linear infinite' }} />
+                {paused ? 'Reanudar' : 'Pausar'}
               </button>
               <button
                 onClick={(e) => { e.stopPropagation(); next(); }}

@@ -40,6 +40,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { queryKeys } from '../../../services/queryKeys';
 import { flowService, FlowBot } from '../../../services/flowService';
+import { getFlowIcon } from '../../automation/flowIcons';
 
 const EmojiStickerPicker = lazy(() => import('../components/EmojiStickerPicker').then(module => ({ default: module.EmojiStickerPicker })));
 const shortEmojiMessage = /^(?:(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*) *){1,3}$/u;
@@ -2795,7 +2796,7 @@ export const Conversations = () => {
                                   }}
                                   className="flex-1 flex items-center gap-2.5 min-w-0 px-1 py-0.5 text-left rounded-lg transition-colors hover:bg-gray-100/70 dark:hover:bg-white/5"
                                 >
-                                  <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dot}`} />
+                                  {(() => { const FlowIcon = getFlowIcon(flow); return <FlowIcon className="w-4 h-4 shrink-0 text-slate-400" />; })()}
                                   <div className="truncate">
                                     <p className="text-xs font-bold leading-tight truncate"><EmojiText>{flow.name}</EmojiText></p>
                                     <p className="text-[10px] text-gray-400 truncate">

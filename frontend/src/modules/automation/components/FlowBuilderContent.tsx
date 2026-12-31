@@ -55,6 +55,7 @@ import {
   HiMiniCheckCircle
 } from "react-icons/hi2";
 import { saveFlows, getActiveConnectionsForFlow, getKnowledgeBases, ragQuery } from '../../../services/api';
+import { FLOW_ICONS, getFlowIconName } from '../flowIcons';
 import { uploadProductMedia } from '../../../services/domains/catalogs';
 import { Loader } from '../../../components/ui/Loader';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
@@ -169,6 +170,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(flowData.name || '');
   const [flowCategory, setFlowCategory] = useState(flowData.category || 'other');
+  const [flowIcon, setFlowIcon] = useState<string>(getFlowIconName(flowData));
   const [reactivationTime, setReactivationTime] = useState<number>(flowData.reactivationTime || 30);
   const botModeOptions = [
     {
@@ -400,7 +402,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
       // PERSISTENCE STRATEGY: Store config in the Trigger node's data to avoid DB schema issues
       const updatedNodes = nodes.map(n =>
         n.type === 'trigger'
-          ? { ...n, data: { ...n.data, matchingStrategy, reactivationTime, keywords: currentTriggers } }
+          ? { ...n, data: { ...n.data, matchingStrategy, reactivationTime, keywords: currentTriggers, icon: n.type === 'trigger' ? flowIcon : n.data?.icon } }
           : n
       );
 
@@ -840,6 +842,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                     title="Editar nombre del flujo"
                     className="flex min-w-0 h-9 items-center gap-2.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 px-2 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
                   >
+                    {(() => { const HeaderIcon = FLOW_ICONS[flowIcon] || Bot; return <HeaderIcon className="w-4 h-4 shrink-0 text-accent-500" />; })()}
                     <h1 className="text-base font-semibold text-slate-900 dark:text-white tracking-tight truncate max-w-[220px] lg:max-w-[320px]" title={flowName}>
                       {flowName || 'Flujo sin nombre'}
                     </h1>
@@ -1131,6 +1134,25 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                         { value: 'other', label: 'Otro' },
                       ]}
                     />
+                  </div>
+                  <div>
+                    <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-200">Icono</label>
+                    <div className="grid grid-cols-8 gap-1.5">
+                      {Object.entries(FLOW_ICONS).map(([key, Icon]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setFlowIcon(key)}
+                          className={`aspect-square rounded-lg border flex items-center justify-center transition-all ${flowIcon === key
+                            ? 'border-accent-500 bg-accent-500/10 text-accent-600 dark:text-accent-400 ring-2 ring-accent-500/20'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:border-slate-300 hover:text-slate-600 dark:hover:text-slate-300'
+                          }`}
+                          title={key}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </button>
+                      ))}
+                    </div>
                   </div>
                   <div>
                     <label className="mb-2 flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">

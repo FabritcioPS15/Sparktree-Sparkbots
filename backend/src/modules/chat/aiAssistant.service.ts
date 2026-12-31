@@ -210,6 +210,39 @@ async function complete(orgId: string, system: string, messages: LLMMessage[], m
   return { text: response.content.trim(), provider: bundle.providerName, model: bundle.model };
 }
 
+/**
+ * Generación de texto genérico para la org (insights, resúmenes, etc.).
+ * Reutiliza la resolución de provider de ai_provider_configs. Devuelve null
+ * si la org no tiene provider configurado o la llamada falla.
+ */
+export async function generateOrgText(
+  orgId: string,
+  system: string,
+  user: string,
+  maxTokens = 600,
+  temperature = 0.5
+): Promise<{ text: string; provider: string; model: string } | null> {
+  try {
+    const bundle = await getProviderForOrg(orgId);
+    if (!bundle) return null;
+    const response = await bundle.provider.generateCompletion({
+      provider: bundle.providerName as LLMProvider,
+      model: bundle.model,
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: user },
+      ],
+      temperature,
+      maxTokens,
+    });
+    const text = response.content.trim();
+    return text ? { text, provider: bundle.providerName, model: bundle.model } : null;
+  } catch (e: any) {
+    console.warn('[AIAssistant] generateOrgText falló:', e?.message);
+    return null;
+  }
+}
+
 export const aiAssistantService = {
   async isAvailable(orgId: string): Promise<boolean> {
     return (await getProviderForOrg(orgId)) !== null;

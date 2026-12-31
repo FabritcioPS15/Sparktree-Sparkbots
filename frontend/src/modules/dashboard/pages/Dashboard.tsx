@@ -324,11 +324,11 @@ export const Dashboard = () => {
                         <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${item.bg} ${item.color}`}>
                           <Icon className="w-4 h-4" />
                         </div>
-                        <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 group-hover:text-white transition-colors">{item.name}</span>
+                        <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white transition-colors">{item.name}</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-lg font-bold tabular-nums text-slate-900 dark:text-white">{item.count}</span>
-                        <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+                        <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white group-hover:translate-x-0.5 transition-all" />
                       </div>
                     </button>
                   );

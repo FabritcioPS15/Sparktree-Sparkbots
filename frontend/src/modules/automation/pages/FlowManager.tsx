@@ -24,6 +24,7 @@ import { SearchBar } from '../../../components/ui/SearchBar';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { AiBadge } from '../../../components/ui/AiBadge';
+import { FLOW_ICONS, getFlowIcon, DEFAULT_FLOW_ICON } from '../flowIcons';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -70,7 +71,8 @@ export const FlowManager = () => {
     name: '',
     description: '',
     category: 'other' as 'sales' | 'support' | 'marketing' | 'onboarding' | 'other',
-    triggers: [] as string[]
+    triggers: [] as string[],
+    icon: DEFAULT_FLOW_ICON
   });
   const [selectedTemplate, setSelectedTemplate] = useState<FlowTemplate | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FlowBot | null>(null);
@@ -146,14 +148,17 @@ export const FlowManager = () => {
         matchingStrategy: tpl?.matchingStrategy,
         reactivationTime: tpl?.reactivationTime,
         nodes: tpl && tpl.nodes.length > 0
-          ? tpl.nodes.map((n) => ({ ...n, data: { ...n.data, _updatedAt: Date.now() } }))
-          : [{ id: 'trigger_1', type: 'trigger', position: { x: 100, y: 100 }, data: { label: 'Inicio', keywords: newFlowData.triggers } }],
+          ? tpl.nodes.map((n) => ({
+              ...n,
+              data: { ...n.data, icon: n.type === 'trigger' ? (tpl.iconName || newFlowData.icon) : n.data?.icon, _updatedAt: Date.now() },
+            }))
+          : [{ id: 'trigger_1', type: 'trigger', position: { x: 100, y: 100 }, data: { label: 'Inicio', keywords: newFlowData.triggers, icon: newFlowData.icon } }],
         edges: tpl ? tpl.edges : [],
       });
       addNotification({ type: 'success', title: tpl ? 'Flujo creado desde plantilla' : 'Flujo creado', message: `"${newFlowData.name}" fue creado. Ahora puedes configurarlo.` });
       await refreshFlows();
       setShowCreateForm(false);
-      setNewFlowData({ name: '', description: '', category: 'other', triggers: [] });
+      setNewFlowData({ name: '', description: '', category: 'other', triggers: [], icon: DEFAULT_FLOW_ICON });
       setSelectedTemplate(null);
       openFlowBuilder(newFlow);
     } catch (err) {
@@ -170,6 +175,7 @@ export const FlowManager = () => {
       description: tpl.description,
       category: tpl.category as any,
       triggers: tpl.triggers,
+      icon: tpl.iconName || DEFAULT_FLOW_ICON,
     }));
   };
 
@@ -183,7 +189,7 @@ export const FlowManager = () => {
       render: (_: any, flow: FlowBot) => (
         <div className="flex items-center gap-4">
           <div className={`w-10 h-10 rounded-xl flex items-center justify-center p-2 text-white transition-colors duration-500 ${flow.status === 'active' ? 'bg-accent-500 shadow-md shadow-accent-500/20' : 'bg-slate-900'}`}>
-            <Bot className="w-5 h-5" />
+            {(() => { const FlowIcon = getFlowIcon(flow); return <FlowIcon className="w-5 h-5" />; })()}
           </div>
           <div>
             <h4 className="font-black text-slate-900 dark:text-white leading-none mb-1.5">{flow.name}</h4>
@@ -364,7 +370,7 @@ export const FlowManager = () => {
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
-                        <Bot className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+                        {(() => { const FlowIcon = getFlowIcon(flow); return <FlowIcon className="w-4 h-4 text-slate-500 dark:text-slate-400" />; })()}
                       </div>
                       <div className="min-w-0">
                         <h3 className={`${LIST_PRIMARY} truncate`} title={flow.name}>{flow.name}</h3>
@@ -512,6 +518,25 @@ export const FlowManager = () => {
               </div>
             </div>
             <div>
+              <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200"><Tag className="h-4 w-4 text-slate-400" /> Icono</label>
+              <div className="grid grid-cols-8 gap-1.5">
+                {Object.entries(FLOW_ICONS).map(([key, Icon]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setNewFlowData({ ...newFlowData, icon: key })}
+                    className={`aspect-square rounded-lg border flex items-center justify-center transition-all ${newFlowData.icon === key
+                      ? 'border-accent-500 bg-accent-500/10 text-accent-600 dark:text-accent-400 ring-2 ring-accent-500/20'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:border-slate-300 hover:text-slate-600 dark:hover:text-slate-300'
+                    }`}
+                    title={key}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
               <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200"><Tag className="h-4 w-4 text-slate-400" /> Categoría</label>
               <Dropdown
                 value={newFlowData.category}
@@ -543,7 +568,7 @@ export const FlowManager = () => {
           onClose={() => setSelectedDetailFlow(null)}
           title={selectedDetailFlow?.name || 'Detalles del Flujo'}
           size="lg"
-          icon={<Bot className="w-5 h-5 text-slate-500" />}
+          icon={selectedDetailFlow ? (() => { const FlowIcon = getFlowIcon(selectedDetailFlow); return <FlowIcon className="w-5 h-5 text-slate-500" />; })() : <Bot className="w-5 h-5 text-slate-500" />}
           footer={
             <div className="flex gap-3 w-full">
               <button
