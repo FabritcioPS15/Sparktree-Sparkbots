@@ -37,6 +37,7 @@ import { useNotifications } from '../../../contexts/NotificationContext';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useCustomization } from '../../../contexts/CustomizationContext';
 import { useAuth } from '../../../contexts/AuthContext';
+import { ConversationsTutorial } from '../components/ConversationsTutorial';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { queryKeys } from '../../../services/queryKeys';
 import { flowService, FlowBot } from '../../../services/flowService';
@@ -2548,7 +2549,7 @@ export const Conversations = () => {
 
         {/* Sidebar Header */}
         <div className="pt-6 px-5 md:px-6 pb-3">
-          <div className="flex items-center justify-between mb-5">
+          <div data-tour="conversations-header" className="flex items-center justify-between mb-5">
             <div>
               <h1 className="text-xl font-black text-gray-900 dark:text-white tracking-tight">Conversaciones</h1>
               <p className="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest mt-0.5">
@@ -2557,7 +2558,8 @@ export const Conversations = () => {
                   : `${pendingReplyCount} chat${pendingReplyCount !== 1 ? 's' : ''} pendiente${pendingReplyCount !== 1 ? 's' : ''} de respuesta`}
               </p>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div data-tour="conversation-actions" className="flex items-center gap-1.5">
+              <ConversationsTutorial userId={organizationId || 'guest'} />
               <button
                 type="button"
                 aria-label="Nueva conversación"
@@ -2917,6 +2919,7 @@ export const Conversations = () => {
 
         {/* Chat Items List */}
         <div
+          data-tour="conversation-list"
           className={`flex-1 overflow-y-auto px-2 md:px-3 pb-4 space-y-1 custom-scrollbar ${!isScrolling ? 'hide-scrollbar' : ''}`}
           onScroll={(e) => {
             const el = e.currentTarget;
@@ -3834,7 +3837,7 @@ export const Conversations = () => {
                   </button>
                 </div>
               ) : (
-                <div className="relative bg-white dark:bg-[#202020] rounded-[1.5rem] pl-4 md:pl-5 shadow-sm border border-gray-200 dark:border-white/10 flex items-center transition-all focus-within:ring-2 focus-within:ring-accent-500/20 group">
+                <div data-tour="conversation-composer" className="relative bg-white dark:bg-[#202020] rounded-[1.5rem] pl-4 md:pl-5 shadow-sm border border-gray-200 dark:border-white/10 flex items-center transition-all focus-within:ring-2 focus-within:ring-accent-500/20 group">
                   <input
                     ref={messageInputRef}
                     type="text"
