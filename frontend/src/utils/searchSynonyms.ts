@@ -42,7 +42,7 @@ export const moduleSynonyms: ModuleSynonym[] = [
   {
     keywords: ['leads', 'prospectos', 'oportunidades', 'potenciales', 'ventas', 'clientes potenciales'],
     path: '/leads',
-    label: 'Potenciales'
+    label: 'Leads'
   },
   // Catálogos
   {
@@ -74,11 +74,11 @@ export const moduleSynonyms: ModuleSynonym[] = [
     path: '/analytics',
     label: 'Analíticas'
   },
-  // Constructor de Bots
+  // Automatizaciones
   {
     keywords: ['bot', 'bots', 'flujo', 'flujos', 'flow', 'flows', 'automatizacion', 'automatizaciones', 'chatbot', 'chatbots', 'ia', 'inteligencia artificial', 'dialogflow'],
     path: '/flow-manager',
-    label: 'Constructor de Bots'
+    label: 'Automatizaciones'
   },
   // Plantillas
   {
@@ -198,7 +198,7 @@ export const moduleSynonyms: ModuleSynonym[] = [
   {
     keywords: ['llm', 'ai', 'ia', 'openai', 'anthropic', 'claude', 'gpt', 'proveedor', 'proveedores', 'modelo', 'modelos'],
     path: '/ai/providers',
-    label: 'Proveedores LLM'
+    label: 'Proveedores de IA'
   },
   // Organizaciones (Admin)
   {

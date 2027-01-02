@@ -150,7 +150,7 @@ export class TasksService {
     const sortColumn = ['due_at', 'created_at', 'updated_at', 'priority'].includes(filters.sort || '')
       ? filters.sort!
       : 'created_at';
-    query = query.order(sortColumn, { ascending: sortColumn === 'created_at' ? false : true, nullsFirst: false });
+    query = query.order(sortColumn, { ascending: !['created_at', 'updated_at'].includes(sortColumn), nullsFirst: false });
 
     const { data, error, count } = await query.range(from, to);
     if (error) throw error;

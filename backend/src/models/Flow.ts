@@ -9,7 +9,7 @@ const FlowSchema = new mongoose.Schema({
   name: {
     type: String,
     required: true,
-    default: 'Nuevo Flujo'
+    default: 'Nueva automatización'
   },
   isActive: {
     type: Boolean,

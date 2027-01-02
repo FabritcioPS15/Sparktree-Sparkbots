@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle, Lock, RotateCcw, Eye, Save } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
+import { isConnectedWhatsAppCloudApi, useConnections } from '../../../contexts/ConnectionsContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import {
@@ -49,6 +50,8 @@ const NavToggle = ({ checked, onChange, disabled, label }: {
 export const NavigationPreferences = () => {
   const { user, organizationId } = useAuth();
   const { can } = usePermissions();
+  const { connections } = useConnections();
+  const hasConnectedCloudApi = connections.some(isConnectedWhatsAppCloudApi);
   const { addNotification } = useNotifications();
   const queryClient = useQueryClient();
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -66,8 +69,13 @@ export const NavigationPreferences = () => {
   );
 
   const catalog = useMemo(
-    () => buildNavigationCatalog(undefined, user?.role || 'empresa', can),
-    [user?.role, can]
+    () => buildNavigationCatalog(undefined, user?.role || 'empresa', can)
+      .map(category => ({
+        ...category,
+        modules: category.modules.filter(module => module.id !== '/whatsapp-templates' || hasConnectedCloudApi),
+      }))
+      .filter(category => category.modules.length > 0),
+    [user?.role, can, hasConnectedCloudApi]
   );
 
   const persist = (nextHidden: Set<string>) => {

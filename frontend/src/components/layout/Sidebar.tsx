@@ -1,8 +1,10 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { getPortalContainer } from '../../utils/themePortal';
 import { useAuth } from '../../contexts/AuthContext';
+import { isConnectedWhatsAppCloudApi, useConnections } from '../../contexts/ConnectionsContext';
 import { UserMenu } from './UserMenu';
 import { useNotifications as useNotificationContext } from '../../contexts/NotificationContext';
 import {
@@ -12,8 +14,10 @@ import {
 } from 'lucide-react';
 import { usePermissions } from '../../hooks/usePermissions';
 import { hasRouteAccess } from '../../modules/auth/constants';
-import { filterSidebarGroups, applyHiddenModules } from './sidebarVisibility';
+import { filterSidebarGroups, applyHiddenModules, applyOrganizationModules } from './sidebarVisibility';
 import { useNavigationPreferences } from '../../hooks/useNavigationPreferences';
+import { getOrganizationBusinessProfile } from '../../services/api';
+import { queryKeys } from '../../services/queryKeys';
 import { sidebarGroups } from './navigationItems';
 import type { MenuItem, SidebarGroup, SubMenuItem } from './navigationItems';
 import type { Permission } from '../../types/permissions';
@@ -37,9 +41,16 @@ interface SidebarProps {
 export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: SidebarProps) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, organizationId } = useAuth();
+  const { connections } = useConnections();
   const { can } = usePermissions();
   const { hiddenModules } = useNavigationPreferences();
+  const businessProfileQuery = useQuery({
+    queryKey: queryKeys.organizations.businessProfile(organizationId),
+    queryFn: getOrganizationBusinessProfile,
+    enabled: !!organizationId,
+    staleTime: 5 * 60 * 1000,
+  });
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true');
   const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set(['/connections', '/whatsapp-qr']));
 
@@ -48,8 +59,17 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
   // servidor; esto solo oculta UI.
   const getVisibleGroups = (): SidebarGroup[] => {
     const role = user?.role || 'empresa';
+    const hasConnectedCloudApi = connections.some(isConnectedWhatsAppCloudApi);
+    const availableGroups = hasConnectedCloudApi
+      ? sidebarGroups
+      : sidebarGroups.map(group => ({
+          ...group,
+          items: group.items.filter(item => item.path !== '/whatsapp-templates'),
+        }));
     // RBAC primero (autoridad), preferencias personales después (solo ocultan).
-    return applyHiddenModules(filterSidebarGroups(sidebarGroups, role, can), hiddenModules);
+    const organizationModules = businessProfileQuery.data?.profile?.enabled_modules;
+    const enabled = Array.isArray(organizationModules) ? new Set(organizationModules) : null;
+    return applyHiddenModules(applyOrganizationModules(filterSidebarGroups(availableGroups, role, can), enabled), hiddenModules);
   };
 
   const visibleGroups = getVisibleGroups();
@@ -471,6 +491,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
                                         <div className="ml-4 pl-2.5 border-l border-slate-200 dark:border-white/10 space-y-0.5 mt-0.5">
                                           {sub.subItems?.map((nested) => {
                                             const isNestedActive = location.pathname === nested.path;
+                                            const NestedIcon = nested.icon;
                                             return (
                                               <Link
                                                 key={nested.path}
@@ -481,6 +502,7 @@ export const Sidebar = ({ onCollapsedChange, isMobileOpen, onMobileClose }: Side
                                                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-accent-300 hover:bg-slate-50 dark:hover:bg-white/5 font-medium'
                                                   }`}
                                               >
+                                                {NestedIcon && <NestedIcon className="h-3.5 w-3.5 shrink-0" />}
                                                 <span>{nested.label}</span>
                                               </Link>
                                             );

@@ -30,9 +30,13 @@ export const filterSidebarGroups = <T extends SidebarMenuGroup>(
     .filter((group) => !group.roles || group.roles.includes(role))
     .map((group) => ({
       ...group,
-      items: group.items.filter(
-        (item) => hasRouteAccess(role, item.path) && (!item.permission || can(item.permission))
-      ),
+      items: group.items.flatMap((item) => {
+        const subItems = item.subItems?.filter(
+          (sub) => hasRouteAccess(role, sub.path) && (!sub.permission || can(sub.permission))
+        );
+        if (!hasRouteAccess(role, item.path) || (item.permission && !can(item.permission))) return [];
+        return [item.subItems ? { ...item, subItems } : item];
+      }),
     }))
     .filter((group) => group.items.length > 0);
 
@@ -52,3 +56,11 @@ export const applyHiddenModules = <T extends SidebarMenuGroup>(
       items: group.items.filter((item) => !hidden.has(item.path)),
     }))
     .filter((group) => group.items.length > 0);
+
+/** Módulos compartidos habilitados por la organización; null conserva compatibilidad con organizaciones sin perfil. */
+export const applyOrganizationModules = <T extends SidebarMenuGroup>(
+  groups: T[],
+  enabled: ReadonlySet<string> | null
+): T[] => enabled === null ? groups : groups
+  .map((group) => ({ ...group, items: group.items.filter((item) => item.path === '/' || enabled.has(item.path)) }))
+  .filter((group) => group.items.length > 0);

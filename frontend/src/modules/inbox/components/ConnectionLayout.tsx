@@ -131,21 +131,24 @@ export const EcosystemStatus = ({ platform, connectionReady = true }: EcosystemS
     <section className="card-panel min-w-0 p-4 sm:p-5">
       <h2 className="crm-section flex items-center gap-3"><Bot size={20} /> Automatizaciones</h2>
       <p className="crm-copy mt-3">
-        {connectionReady ? 'Estos flujos están activos en tu espacio. Revisa en el constructor qué canales usa cada uno.'
-          : `Los flujos de tu espacio no responderán en ${platform} mientras el canal esté desconectado.`}
+        {connectionReady ? 'Estas automatizaciones están activas en tu espacio. Abre Automatizaciones para revisar y editar cada una.'
+          : `Las automatizaciones de tu espacio no responderán en ${platform} mientras el canal esté desconectado.`}
       </p>
       {query.isLoading ? <div className="py-4"><Loader size="sm" /></div>
-        : query.isError ? <button onClick={() => query.refetch()} className="my-4 text-sm underline">Reintentar la carga de flujos</button>
+        : query.isError ? <button onClick={() => query.refetch()} className="my-4 text-sm underline">Reintentar la carga de automatizaciones</button>
         : flows.length ? (
           <ul className="my-4 divide-y divide-slate-100 border-y border-slate-200 dark:divide-white/10 dark:border-white/10">
             {flows.map(flow => (
               <li key={flow.id || flow._id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                <span className={`${LIST_PRIMARY} min-w-0 break-words`}>{flow.name}</span>
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.45)]" title="Automatización activa" />
+                  <span className={`${LIST_PRIMARY} min-w-0 break-words`}>{flow.name}</span>
+                </span>
                 <span className={LIST_SECONDARY}>{BOT_TYPE_LABELS[flow.category] || BOT_TYPE_LABELS.other}</span>
               </li>
             ))}
           </ul>
-        ) : <p className={`${LIST_SECONDARY} my-4`}>No hay flujos activos en tu espacio.</p>}
+        ) : <p className={`${LIST_SECONDARY} my-4`}>No hay automatizaciones activas en tu espacio.</p>}
       <Link to="/flow-manager" className="inline-flex items-center gap-2 text-sm font-semibold hover:underline dark:text-white">
         Ver automatizaciones <ArrowUpRight size={16} />
       </Link>

@@ -1,6 +1,5 @@
 import { supabase } from '../../core/config/supabase';
 import { getSlaStates, SlaConversationView } from '../sla/slaEngine.service';
-import { isMissingRelation } from '../../access/membership';
 
 /**
  * H4 — Cola de trabajo del agente ("Mi día").
@@ -20,6 +19,12 @@ const SLA_SEVERITY: Record<string, number> = { breached: 0, warning: 1, active: 
 
 const priorityRank = (p?: string | null) => PRIORITY_RANK[p || 'normal'] ?? 1;
 
+const nextSlaRemaining = (sla?: SlaConversationView) => {
+  const pending = [sla?.firstResponse, sla?.nextResponse, sla?.resolution]
+    .filter((metric: any) => metric && !metric.done && metric.targetSeconds != null);
+  return pending.length ? Math.min(...pending.map((metric: any) => metric.remainingSeconds ?? Infinity)) : null;
+};
+
 const contactName = (c: any): string => {
   const profile = c?.contacts?.profile_name;
   if (profile && profile !== 'Sin nombre') return profile;
@@ -35,15 +40,14 @@ const toConversationItem = (conv: any, sla?: SlaConversationView) => ({
   department: conv.department || null,
   lastMessageAt: conv.last_message_at || conv.created_at || null,
   slaStatus: sla?.status || null,
-  slaRemainingSeconds: sla
-    ? (sla.firstResponse?.remainingSeconds ?? sla.resolution?.remainingSeconds ?? null)
-    : null,
+  slaRemainingSeconds: nextSlaRemaining(sla),
   slaPaused: sla?.paused || false,
 });
 
 interface MessageContext {
   lastMsg: Map<string, { content: string | null; direction: string | null }>;
   unread: Map<string, number>;
+  failed: boolean;
 }
 
 /**
@@ -53,7 +57,7 @@ interface MessageContext {
 async function fetchMessageContext(orgId: string, convIds: string[]): Promise<MessageContext> {
   const lastMsg = new Map<string, { content: string | null; direction: string | null }>();
   const unread = new Map<string, number>();
-  if (!convIds.length) return { lastMsg, unread };
+  if (!convIds.length) return { lastMsg, unread, failed: false };
 
   const { data, error } = await supabase
     .from('messages')
@@ -65,7 +69,7 @@ async function fetchMessageContext(orgId: string, convIds: string[]): Promise<Me
 
   if (error) {
     console.warn('[workqueue] message context failed:', error?.message || error);
-    return { lastMsg, unread };
+    return { lastMsg, unread, failed: true };
   }
   for (const m of (data || []) as any[]) {
     if (!lastMsg.has(m.conversation_id)) {
@@ -75,7 +79,7 @@ async function fetchMessageContext(orgId: string, convIds: string[]): Promise<Me
       unread.set(m.conversation_id, (unread.get(m.conversation_id) || 0) + 1);
     }
   }
-  return { lastMsg, unread };
+  return { lastMsg, unread, failed: false };
 }
 
 const MESSAGE_SNIPPET_MAX = 140;
@@ -85,7 +89,9 @@ const enrichWithMessages = (item: any, ctx: MessageContext) => {
   const raw = typeof last?.content === 'string' ? last.content : '';
   const snippet = raw.startsWith('{') ? '[adjunto]' : raw.replace(/\s+/g, ' ').trim();
   const unreadCount = ctx.unread.get(item.id) || 0;
-  const needsReply = last?.direction === 'inbound' && unreadCount > 0;
+  // Leer un mensaje no significa que ya se haya respondido. Se resuelve cuando
+  // el mensaje más reciente de la conversación es saliente.
+  const needsReply = last?.direction === 'inbound';
   return {
     ...item,
     lastMessage: snippet ? snippet.slice(0, MESSAGE_SNIPPET_MAX) : null,
@@ -117,9 +123,9 @@ export async function getMyWorkQueue(orgId: string, userId: string, opts: WorkQu
   const includeUnassigned = opts.includeUnassigned === true;
 
   // 1) Conversaciones abiertas asignadas al agente.
-  const { data: convs, error: convErr } = await supabase
+  const { data: convs, count: openConversationCount, error: convErr } = await supabase
     .from('conversations')
-    .select('id, status, priority, platform_type, department, last_message_at, created_at, contacts(phone_number, profile_name)')
+    .select('id, status, priority, platform_type, department, last_message_at, created_at, contacts(phone_number, profile_name)', { count: 'exact' })
     .eq('organization_id', orgId)
     .eq('assigned_to', userId)
     .eq('status', 'open')
@@ -130,10 +136,14 @@ export async function getMyWorkQueue(orgId: string, userId: string, opts: WorkQu
   const myConvs: any[] = convs || [];
 
   // 2) Estados SLA de esas conversaciones (tiempo hábil vía motor H3).
-  //    Si la tabla conversation_sla no existe aún (pre-016), devuelve [].
+  let slaLoadError: string | null = null;
   const convIds = myConvs.map((c) => c.id);
   const slaStates = convIds.length
-    ? await getSlaStates(orgId, convIds).catch(() => [] as SlaConversationView[])
+    ? await getSlaStates(orgId, convIds).catch((error) => {
+      console.warn('[workqueue] SLA context failed:', error?.message || error);
+      slaLoadError = 'No se pudo consultar el estado de los SLA.';
+      return [] as SlaConversationView[];
+    })
     : ([] as SlaConversationView[]);
   const slaByConv = new Map(slaStates.map((s) => [s.conversationId, s]));
 
@@ -145,14 +155,14 @@ export async function getMyWorkQueue(orgId: string, userId: string, opts: WorkQu
       ...toConversationItem(x.conv, x.sla),
       policyName: x.sla!.policyName,
       firstResponse: x.sla!.firstResponse,
+      nextResponse: x.sla!.nextResponse,
       resolution: x.sla!.resolution,
       pauseReason: x.sla!.pauseReason,
     }))
     .sort((a: any, b: any) => {
       const sev = (SLA_SEVERITY[a.slaStatus] ?? 9) - (SLA_SEVERITY[b.slaStatus] ?? 9);
       if (sev !== 0) return sev;
-      const rem = (a.firstResponse?.remainingSeconds ?? a.resolution?.remainingSeconds ?? Infinity)
-        - (b.firstResponse?.remainingSeconds ?? b.resolution?.remainingSeconds ?? Infinity);
+      const rem = (nextSlaRemaining(a) ?? Infinity) - (nextSlaRemaining(b) ?? Infinity);
       if (rem !== 0) return rem;
       return priorityRank(b.priority) - priorityRank(a.priority);
     })
@@ -164,25 +174,31 @@ export async function getMyWorkQueue(orgId: string, userId: string, opts: WorkQu
       const p = priorityRank(b.priority) - priorityRank(a.priority);
       if (p !== 0) return p;
       return new Date(b.lastMessageAt || 0).getTime() - new Date(a.lastMessageAt || 0).getTime();
-    })
-    .slice(0, 25);
+    });
 
-  // 3) Tareas propias (pendientes / en curso). La tabla puede no existir aún
-  //    en el esquema provisional → degradar a lista vacía.
+  // 3) Tareas propias (pendientes / en curso), paginadas para que los KPIs
+  //    cuenten todas aunque en la interfaz solo se muestren las 25 primeras.
   let tasks: any[] = [];
+  let taskLoadError: string | null = null;
   if (includeTasks) {
     try {
-      const { data, error } = await supabase
-        .from('organization_tasks')
-        .select('id, title, status, priority, due_at, conversation_id, contact_id, created_at')
-        .eq('organization_id', orgId)
-        .is('deleted_at', null)
-        .or(`assigned_to.eq.${userId},created_by.eq.${userId}`)
-        .in('status', ['pending', 'in_progress'])
-        .order('due_at', { ascending: true, nullsFirst: false })
-        .limit(100);
-      if (error) throw error;
-      tasks = (data || []).map((t: any) => {
+      const taskRows: any[] = [];
+      const taskPageSize = 500;
+      for (let offset = 0; ; offset += taskPageSize) {
+        const { data, error } = await supabase
+          .from('organization_tasks')
+          .select('id, title, status, priority, due_at, conversation_id, contact_id, created_at')
+          .eq('organization_id', orgId)
+          .is('deleted_at', null)
+          .or(`assigned_to.eq.${userId},created_by.eq.${userId}`)
+          .in('status', ['pending', 'in_progress'])
+          .order('due_at', { ascending: true, nullsFirst: false })
+          .range(offset, offset + taskPageSize - 1);
+        if (error) throw error;
+        taskRows.push(...(data || []));
+        if (!data || data.length < taskPageSize) break;
+      }
+      tasks = taskRows.map((t: any) => {
         const due = t.due_at ? new Date(t.due_at) : null;
         const now = new Date();
         return {
@@ -203,16 +219,18 @@ export async function getMyWorkQueue(orgId: string, userId: string, opts: WorkQu
         const bd = b.dueAt ? new Date(b.dueAt).getTime() : Infinity;
         if (ad !== bd) return ad - bd;
         return priorityRank(b.priority) - priorityRank(a.priority);
-      }).slice(0, 25);
+      });
     } catch (e: any) {
-      if (!isMissingRelation(e)) console.error('[workqueue] tasks query failed:', e?.message || e);
+      console.error('[workqueue] tasks query failed:', e?.message || e);
       tasks = [];
+      taskLoadError = 'No se pudieron cargar las tareas.';
     }
   }
 
   // 4) Conversaciones abiertas sin asignar (solo para quien puede asignar).
   let unassigned: any[] = [];
   let unassignedCount = 0;
+  let unassignedLoadError: string | null = null;
   if (includeUnassigned) {
     const { data, count, error } = await supabase
       .from('conversations')
@@ -225,6 +243,9 @@ export async function getMyWorkQueue(orgId: string, userId: string, opts: WorkQu
     if (!error) {
       unassignedCount = count ?? 0;
       unassigned = (data || []).map((c: any) => toConversationItem(c));
+    } else {
+      console.warn('[workqueue] unassigned conversations query failed:', error.message);
+      unassignedLoadError = 'No se pudo cargar la cola sin asignar.';
     }
   }
 
@@ -232,13 +253,19 @@ export async function getMyWorkQueue(orgId: string, userId: string, opts: WorkQu
   //    conversaciones propias y las sin asignar — una sola query batch.
   const allConvIds = [...new Set([...convIds, ...unassigned.map((c: any) => c.id)])];
   const msgCtx = await fetchMessageContext(orgId, allConvIds);
+  const sectionErrors = {
+    ...(slaLoadError ? { sla: slaLoadError } : {}),
+    ...(taskLoadError ? { tasks: taskLoadError } : {}),
+    ...(unassignedLoadError ? { unassigned: unassignedLoadError } : {}),
+    ...(msgCtx.failed ? { messages: 'No se pudo cargar el contexto de mensajes.' } : {}),
+  };
   const enrichedSlaAttention = slaAttention.map((item: any) => enrichWithMessages(item, msgCtx));
   const enrichedConversations = conversations.map((item: any) => enrichWithMessages(item, msgCtx));
   const enrichedUnassigned = unassigned.map((item: any) => enrichWithMessages(item, msgCtx));
 
   // 6) Resumen agregado.
   const summary = {
-    openConversations: myConvs.length,
+    openConversations: openConversationCount ?? myConvs.length,
     unreadMessages: enrichedConversations.reduce((sum: number, c: any) => sum + (c.unreadCount || 0), 0),
     needsReply: enrichedConversations.filter((c: any) => c.needsReply).length,
     slaActive: slaStates.filter((s) => s.status === 'active').length,
@@ -255,9 +282,10 @@ export async function getMyWorkQueue(orgId: string, userId: string, opts: WorkQu
   return {
     generatedAt: new Date().toISOString(),
     summary,
+    sectionErrors,
     slaAttention: enrichedSlaAttention,
-    conversations: enrichedConversations,
-    tasks,
+    conversations: enrichedConversations.slice(0, 25),
+    tasks: tasks.slice(0, 25),
     unassigned: enrichedUnassigned,
   };
 }

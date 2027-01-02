@@ -20,12 +20,13 @@ export const getSystemUsers = async () => {
   }
 };
 
-export const getTeamUsers = async () => {
+export const getTeamUsers = async (options: { strict?: boolean } = {}) => {
   try {
     const response = await api.get('/users/team');
     return Array.isArray(response.data) ? response.data : [];
   } catch (error: any) {
     if (error?.response?.status !== 429) console.error('Error fetching team users:', error);
+    if (options.strict) throw error;
     return [];
   }
 };

@@ -25,10 +25,10 @@ export const ROLE_ALLOWED_PREFIXES: Record<string, string[]> = {
     '/tasks',
     '/reminders', '/cotizaciones', '/message-templates', '/whatsapp-templates',
     '/flows', '/flow-manager', '/business-hours', '/assignment-rules',
-    '/analytics', '/reports', '/sla', '/my-day', '/surveys',
+    '/analytics', '/reports', '/sla', '/my-day',
     '/whatsapp-qr', '/whatsapp', '/whatsapp-api', '/connections',
+    '/ai',
     '/telegram-config', '/instagram-config', '/facebook-config', '/tiktok-config',
-    '/webhooks',
   ],
   agent: ['/conversations', '/my-day', '/clients', '/catalogs', '/message-templates', '/knowledge-base', '/knowledge-bases', '/notifications', '/settings', '/tasks'],
 };
@@ -89,7 +89,8 @@ export const ROUTE_PERMISSIONS: Array<[string, Permission]> = [
   ['/agents', 'team.read'],
   ['/support', 'conversations.read'],
   ['/notifications', 'notifications.read'],
-  ['/ai/providers', 'ai.use'],
+  ['/ai/providers', 'platform.manage'],
+  ['/ai', 'ai.use'],
   ['/roles-permissions', 'team.read'],
   ['/audit-logs', 'settings.manage'],
   ['/admin/staff', 'platform.manage'],
@@ -109,6 +110,14 @@ export const getRoutePermission = (pathname: string): Permission | null => {
 };
 
 export const hasRouteAccess = (role: string, pathname: string): boolean => {
+  // Webhooks son configuración de plataforma, no una integración que deba
+  // editar cada organización. Encuestas se retiran de la navegación del CRM.
+  if (pathname === '/webhooks' || pathname.startsWith('/webhooks/')) return role === 'super_admin';
+  if (pathname === '/surveys' || pathname.startsWith('/surveys/')) return role === 'super_admin';
+  // La configuración de proveedores y claves es global de plataforma.
+  if (pathname === '/ai/providers' || pathname.startsWith('/ai/providers/')) {
+    return role === 'super_admin';
+  }
   const prefixes = ROLE_ALLOWED_PREFIXES[role] || [];
   if (prefixes.includes('*')) {
     // Solo super_admin accede a la consola de plataforma; el resto de roles

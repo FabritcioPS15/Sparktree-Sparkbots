@@ -705,24 +705,24 @@ export const Sla = () => {
 
               <div className="grid grid-cols-3 gap-4">
                 {([
-                  ['first_response_target_seconds', '1ª respuesta (seg)'],
-                  ['next_response_target_seconds', 'Respuesta sig. (seg)'],
-                  ['resolution_target_seconds', 'Resolución (seg)'],
+                  ['first_response_target_seconds', 'Primera respuesta (min)'],
+                  ['next_response_target_seconds', 'Respuesta posterior (min)'],
+                  ['resolution_target_seconds', 'Resolución (min)'],
                 ] as const).map(([key, label]) => (
                   <div key={key}>
                     <label className={LIST_HEADER}>{label}</label>
-                    <input type="number" min={0}
-                      value={(policyModal.form as any)[key] ?? ''}
+                    <input type="number" min={1} step={1}
+                      value={(policyModal.form as any)[key] == null ? '' : Math.ceil((policyModal.form as any)[key] / 60)}
                       onChange={e => setPolicyModal({
                         ...policyModal,
-                        form: { ...policyModal.form, [key]: e.target.value === '' ? null : Number(e.target.value) },
+                        form: { ...policyModal.form, [key]: e.target.value === '' ? null : Math.max(1, Number(e.target.value)) * 60 },
                       })}
                       className="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                     />
                   </div>
                 ))}
               </div>
-              <p className="text-[11px] text-slate-400">Ejemplos: 300 = 5 min · 3600 = 1 h · 28800 = 8 h · 86400 = 24 h.</p>
+              <p className="text-[11px] text-slate-400">Define minutos. Primera respuesta mide hasta el primer mensaje humano; la posterior se activa cuando el cliente vuelve a escribir; resolución termina al cerrar la conversación. Deja “posterior” vacío para no medirla.</p>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -749,12 +749,12 @@ export const Sla = () => {
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={!!policyModal.form.pause_outside_business_hours}
                     onChange={e => setPolicyModal({ ...policyModal, form: { ...policyModal.form, pause_outside_business_hours: e.target.checked } })} />
-                  Pausar SLA fuera del horario laboral
+                  Pausar SLA fuera del horario laboral configurado
                 </label>
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={!!policyModal.form.pause_waiting_customer}
                     onChange={e => setPolicyModal({ ...policyModal, form: { ...policyModal.form, pause_waiting_customer: e.target.checked } })} />
-                  Pausar cuando el agente espera respuesta del cliente
+                  Pausar SLA mientras se espera respuesta del cliente
                 </label>
               </div>
 

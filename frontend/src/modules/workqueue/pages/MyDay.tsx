@@ -44,10 +44,25 @@ const fmtRemaining = (seconds: number | null | undefined): string => {
   return `${Math.floor(seconds / 86400)}d`;
 };
 
-const fmtDateTime = (v?: string | null) =>
-  v ? new Date(v).toLocaleString('es-PE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+const fmtDateTime = (v?: string | null) => {
+  if (!v) return '—';
+  const date = new Date(v);
+  return Number.isNaN(date.getTime())
+    ? '—'
+    : date.toLocaleString('es-PE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+};
 
 const convHref = (id: string) => `/conversations?conversationId=${id}`;
+
+const isDueOnLocalToday = (value?: string | null) => {
+  if (!value) return false;
+  const due = new Date(value);
+  const now = new Date();
+  return !Number.isNaN(due.getTime())
+    && due.getFullYear() === now.getFullYear()
+    && due.getMonth() === now.getMonth()
+    && due.getDate() === now.getDate();
+};
 
 const ChannelDot = ({ platform }: { platform?: string | null }) => {
   const p = (platform || '').toLowerCase();
@@ -60,14 +75,23 @@ const ChannelDot = ({ platform }: { platform?: string | null }) => {
 };
 
 const SlaPill = ({ item }: { item: WorkQueueSlaAttention }) => {
-  const remaining = item.firstResponse?.remainingSeconds ?? item.resolution?.remainingSeconds ?? null;
-  const breached = item.slaStatus === 'breached' || item.firstResponse?.breached || item.resolution?.breached;
+  const metrics = [item.firstResponse, item.nextResponse, item.resolution]
+    .filter((value): value is NonNullable<typeof value> => Boolean(value))
+    .map(value => ({ ...value, done: 'done' in value ? value.done : !value.pending }));
+  const metric = metrics.find(value => value.breached && !value.done)
+    || metrics.find(value => !value.done && value.targetSeconds != null)
+    || metrics[0];
+  const remaining = metric?.remainingSeconds ?? item.slaRemainingSeconds ?? null;
+  const breached = item.slaStatus === 'breached' || metric?.breached;
+  const overdueBy = metric?.targetSeconds != null
+    ? Math.max(0, metric.elapsedSeconds - metric.targetSeconds)
+    : 0;
   return (
     <span className="inline-flex items-center gap-1">
       <Badge variant={SLA_STATUS_VARIANTS[item.slaStatus || ''] || 'info'} size="xs">{SLA_STATUS_LABELS[item.slaStatus || ''] || item.slaStatus}</Badge>
       {remaining != null && (
         <span className={`text-[10px] font-bold ${breached ? 'text-red-500' : item.slaStatus === 'warning' ? 'text-amber-500' : 'text-slate-400'}`}>
-          {fmtRemaining(remaining)}
+          {breached ? `Vencido hace ${fmtRemaining(overdueBy)}` : fmtRemaining(remaining)}
         </span>
       )}
       {item.slaPaused && <span className="text-[10px] text-slate-400">(pausado)</span>}
@@ -108,38 +132,41 @@ const ConversationRow = ({ conv, sla }: { conv: WorkQueueConversation; sla?: Wor
   </Link>
 );
 
-const TaskRow = ({ task, onComplete, completing }: { task: WorkQueueTask; onComplete?: (id: string) => void; completing?: boolean }) => (
-  <div className="flex items-center gap-3 px-4 py-2.5">
-    {onComplete && (
-      <button
-        onClick={() => onComplete(task.id)}
-        disabled={completing}
-        title="Marcar como completada"
-        className="group shrink-0 w-5 h-5 rounded-full border-2 border-slate-300 dark:border-slate-600 hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-all flex items-center justify-center disabled:opacity-50"
-      >
-        {completing ? <RefreshCw className="w-3 h-3 animate-spin text-slate-400" /> : <CheckCircle2 className="w-3.5 h-3.5 text-transparent group-hover:text-emerald-500" />}
-      </button>
-    )}
-    <ListTodo className={`w-4 h-4 shrink-0 ${task.overdue ? 'text-red-500' : task.dueToday ? 'text-amber-500' : 'text-slate-400'}`} />
-    <div className="flex-1 min-w-0">
-      <p className={`${LIST_PRIMARY} truncate`}><EmojiText>{task.title}</EmojiText></p>
-      <p className={`${LIST_SECONDARY}`}>
-        {task.dueAt ? `Vence ${fmtDateTime(task.dueAt)}` : 'Sin fecha límite'}
-        {task.status === 'in_progress' && ' · en curso'}
-      </p>
-    </div>
-    <div className="flex items-center gap-2 shrink-0">
-      {task.overdue && <Badge variant="danger" size="xs">Vencida</Badge>}
-      {task.dueToday && !task.overdue && <Badge variant="warning" size="xs">Hoy</Badge>}
-      <Badge variant={PRIORITY_VARIANTS[task.priority] || 'default'} size="xs">{PRIORITY_LABELS[task.priority] || task.priority}</Badge>
-      {task.conversationId && (
-        <Link to={convHref(task.conversationId)} className="text-slate-300 hover:text-accent-500 transition-colors" title="Abrir conversación">
-          <MessageSquare className="w-3.5 h-3.5" />
-        </Link>
+const TaskRow = ({ task, onComplete, completing }: { task: WorkQueueTask; onComplete?: (id: string) => void; completing?: boolean }) => {
+  const dueToday = isDueOnLocalToday(task.dueAt);
+  return (
+    <div className="flex items-center gap-3 px-4 py-2.5">
+      {onComplete && (
+        <button
+          onClick={() => onComplete(task.id)}
+          disabled={completing}
+          title="Marcar como completada"
+          className="group shrink-0 w-5 h-5 rounded-full border-2 border-slate-300 dark:border-slate-600 hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-all flex items-center justify-center disabled:opacity-50"
+        >
+          {completing ? <RefreshCw className="w-3 h-3 animate-spin text-slate-400" /> : <CheckCircle2 className="w-3.5 h-3.5 text-transparent group-hover:text-emerald-500" />}
+        </button>
       )}
+      <ListTodo className={`w-4 h-4 shrink-0 ${task.overdue ? 'text-red-500' : dueToday ? 'text-amber-500' : 'text-slate-400'}`} />
+      <div className="flex-1 min-w-0">
+        <p className={`${LIST_PRIMARY} truncate`}><EmojiText>{task.title}</EmojiText></p>
+        <p className={`${LIST_SECONDARY}`}>
+          {task.dueAt ? `Vence ${fmtDateTime(task.dueAt)}` : 'Sin fecha límite'}
+          {task.status === 'in_progress' && ' · En curso'}
+        </p>
+      </div>
+      <div className="flex items-center gap-2 shrink-0">
+        {task.overdue && <Badge variant="danger" size="xs">Vencida</Badge>}
+        {dueToday && !task.overdue && <Badge variant="warning" size="xs">Hoy</Badge>}
+        <Badge variant={PRIORITY_VARIANTS[task.priority] || 'default'} size="xs">{PRIORITY_LABELS[task.priority] || task.priority}</Badge>
+        {task.conversationId && (
+          <Link to={convHref(task.conversationId)} className="text-slate-300 hover:text-accent-500 transition-colors" title="Abrir conversación">
+            <MessageSquare className="w-3.5 h-3.5" />
+          </Link>
+        )}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 const KpiCard = ({ icon: Icon, label, value, tone = 'default' }: { icon: any; label: string; value: number; tone?: 'default' | 'danger' | 'warning' | 'success' }) => {
   const tones = {
@@ -158,6 +185,15 @@ const KpiCard = ({ icon: Icon, label, value, tone = 'default' }: { icon: any; la
     </Card>
   );
 };
+
+const SectionError = ({ message, onRetry }: { message: string; onRetry: () => void }) => (
+  <div role="alert" className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/10">
+    <span>{message}</span>
+    <button type="button" onClick={onRetry} className="shrink-0 inline-flex items-center gap-1.5 font-medium hover:underline">
+      <RefreshCw className="w-3.5 h-3.5" /> Reintentar
+    </button>
+  </div>
+);
 
 export const MyDay = () => {
   const { organizationId, user } = useAuth();
@@ -241,7 +277,7 @@ export const MyDay = () => {
           <KpiCard icon={AlertTriangle} label="SLA incumplidos" value={summary?.slaBreached ?? 0} tone={summary?.slaBreached ? 'danger' : 'default'} />
           {canSeeTasks && <KpiCard icon={ListTodo} label="Tareas pendientes" value={(summary?.tasksPending ?? 0) + (summary?.tasksInProgress ?? 0)} />}
           {canSeeTasks && <KpiCard icon={Clock} label="Tareas vencidas" value={summary?.tasksOverdue ?? 0} tone={summary?.tasksOverdue ? 'danger' : 'default'} />}
-          {canAssign && <KpiCard icon={UserPlus} label="Sin asignar" value={summary?.unassignedOpen ?? 0} tone="success" />}
+          {canAssign && <KpiCard icon={UserPlus} label="Sin asignar" value={summary?.unassignedOpen ?? 0} tone={(summary?.unassignedOpen ?? 0) > 0 ? 'warning' : 'default'} />}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -253,7 +289,9 @@ export const MyDay = () => {
               <Link to="/sla" className="text-[11px] font-bold text-accent-500 hover:underline">Panel SLA</Link>
             </div>
             <div className="divide-y divide-slate-100 dark:divide-white/5">
-              {(queue?.slaAttention || []).length === 0 ? (
+              {queue?.sectionErrors?.sla ? (
+                <SectionError message={queue.sectionErrors.sla} onRetry={() => queueQuery.refetch()} />
+              ) : (queue?.slaAttention || []).length === 0 ? (
                 <EmptyState className="border-0 rounded-none" icon={CheckCircle2} title="Todo bajo control" description="No tienes conversaciones con SLA activo que requieran atención." />
               ) : (
                 queue!.slaAttention.map((item) => <ConversationRow key={item.id} conv={item} sla={item} />)
@@ -269,6 +307,7 @@ export const MyDay = () => {
               <Link to="/conversations" className="text-[11px] font-bold text-accent-500 hover:underline">Inbox</Link>
             </div>
             <div className="divide-y divide-slate-100 dark:divide-white/5">
+              {queue?.sectionErrors?.messages && <SectionError message={queue.sectionErrors.messages} onRetry={() => queueQuery.refetch()} />}
               {(queue?.conversations || []).length === 0 ? (
                 <EmptyState className="border-0 rounded-none" icon={Inbox} title="Sin conversaciones" description="No tienes conversaciones abiertas asignadas." />
               ) : (
@@ -287,7 +326,9 @@ export const MyDay = () => {
                   <Link to="/tasks" className="text-[11px] font-bold text-accent-500 hover:underline">Ver todas</Link>
                 </div>
                 <div className="divide-y divide-slate-100 dark:divide-white/5">
-                  {(queue?.tasks || []).length === 0 ? (
+                  {queue?.sectionErrors?.tasks ? (
+                    <SectionError message={queue.sectionErrors.tasks} onRetry={() => queueQuery.refetch()} />
+                  ) : (queue?.tasks || []).length === 0 ? (
                     <EmptyState className="border-0 rounded-none" icon={ListTodo} title="Sin tareas" description="No tienes tareas pendientes ni en curso." />
                   ) : (
                     queue!.tasks.map((t) => (
@@ -303,7 +344,7 @@ export const MyDay = () => {
               </Card>
             )}
 
-            {canAssign && (queue?.unassigned || []).length > 0 && (
+            {canAssign && ((queue?.unassigned || []).length > 0 || !!queue?.sectionErrors?.unassigned) && (
               <Card className="overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-white/5">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -312,6 +353,7 @@ export const MyDay = () => {
                   </h3>
                 </div>
                 <div className="divide-y divide-slate-100 dark:divide-white/5">
+                  {queue?.sectionErrors?.unassigned && <SectionError message={queue.sectionErrors.unassigned} onRetry={() => queueQuery.refetch()} />}
                   {queue!.unassigned.map((conv) => <ConversationRow key={conv.id} conv={conv} />)}
                 </div>
               </Card>

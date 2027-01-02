@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Phone, Mail, MessageSquare, TrendingUp, Eye, Tag, UserPlus, ListFilter, Sparkles, Target, CheckCircle2, Flame, CircleDot, Snowflake } from 'lucide-react';
-import { getLeads, updateLead } from '../../../services/api';
+import { Phone, Mail, MessageSquare, TrendingUp, Eye, Tag, UserPlus, ListFilter, Sparkles, Target, CheckCircle2, Flame, CircleDot, Snowflake, UserRoundCheck } from 'lucide-react';
+import { getLeads, updateLead, getCrmClients, convertLeadToCrmClient } from '../../../services/api';
 import { queryKeys } from '../../../services/queryKeys';
 import { formatPhoneNumber } from '../../../utils/phone';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -20,6 +20,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { TagChip } from '../../../components/ui/TagChip';
 import { TableCard } from '../../../components/ui/TableCard';
 import { Modal } from '../../../components/ui/Modal';
+import { LIST_CELL, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -35,6 +36,7 @@ interface Lead {
   priority: 'low' | 'medium' | 'high';
   source: 'website' | 'whatsapp' | 'referral' | 'social' | 'other';
   score: number;
+  scoreBreakdown: Array<{ key: string; label: string; points: number; max: number }>;
   lastInteraction: string;
   notes: string;
   assignedTo?: string;
@@ -60,7 +62,8 @@ const mapLead = (contact: any): Lead => {
     email: contact.email || attrs.email,
     status: contact.status || attrs.status || 'new',
     priority: contact.priority || attrs.priority || 'medium',
-    score: attrs.score ?? 85,
+    score: Number.isFinite(Number(contact.score)) ? Math.max(0, Math.min(100, Math.round(Number(contact.score)))) : 0,
+    scoreBreakdown: Array.isArray(contact.breakdown) ? contact.breakdown : [],
     notes: attrs.notes || '',
     budget: attrs.budget,
     timeline: attrs.timeline,
@@ -84,7 +87,7 @@ export const Leads = () => {
   const queryClient = useQueryClient();
   const { organizationId } = useAuth();
   const { can } = usePermissions();
-  const canManageCrm = can('crm.manage');
+  const canManageCrm = can('leads.update') && can('crm.manage');
   const leadsQuery = useQuery({
     queryKey: queryKeys.crm.leads(organizationId),
     queryFn: fetchLeads,
@@ -99,12 +102,25 @@ export const Leads = () => {
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
-  const [editForm, setEditForm] = useState({ name: '', phone: '', email: '' });
+  const [editForm, setEditForm] = useState({ name: '', phone: '', email: '', company: '', budget: '', timeline: '', status: 'new' as Lead['status'] });
   const [savingEdit, setSavingEdit] = useState(false);
+  const [convertingLead, setConvertingLead] = useState<Lead | null>(null);
+  const [conversionClientId, setConversionClientId] = useState('new');
+  const [createOpportunity, setCreateOpportunity] = useState(false);
+  const [opportunityName, setOpportunityName] = useState('');
+  const [opportunityValue, setOpportunityValue] = useState('');
+  const [savingConversion, setSavingConversion] = useState(false);
   const itemsPerPage = 10;
 
+  const crmClientsQuery = useQuery({
+    queryKey: queryKeys.crm.clients(organizationId),
+    queryFn: () => getCrmClients({ limit: 1000 }),
+    enabled: !!convertingLead,
+    staleTime: 60_000,
+  });
+
   const updateLeadMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: { name?: string; phone?: string; email?: string } }) => updateLead(id, data),
+    mutationFn: ({ id, data }: { id: string; data: { name?: string; phone?: string; email?: string; company?: string; budget?: string; timeline?: string; status?: Lead['status'] } }) => updateLead(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.crm.leads(organizationId) });
     },
@@ -141,9 +157,15 @@ export const Leads = () => {
   };
 
   const getScoreColor = (score: number) => {
-    if (score >= 80) return 'text-gray-700 bg-gray-100';
-    if (score >= 60) return 'text-gray-600 bg-gray-100';
-    return 'text-gray-500 bg-gray-100';
+    if (score >= 80) return 'text-slate-800 bg-slate-100 dark:text-slate-200 dark:bg-slate-700/60';
+    if (score >= 60) return 'text-slate-700 bg-slate-100 dark:text-slate-300 dark:bg-slate-700/60';
+    return 'text-slate-600 bg-slate-100 dark:text-slate-400 dark:bg-slate-700/60';
+  };
+
+  const getScoreBand = (score: number) => {
+    if (score >= 80) return 'Alto';
+    if (score >= 60) return 'Medio';
+    return 'Bajo';
   };
 
   const getStatusText = (status: string) => {
@@ -180,7 +202,7 @@ export const Leads = () => {
 
   const handleEditLead = (lead: Lead) => {
     setEditingLead(lead);
-    setEditForm({ name: lead.name, phone: lead.phone, email: lead.email || '' });
+    setEditForm({ name: lead.name, phone: lead.phone, email: lead.email || '', company: lead.company || '', budget: lead.budget || '', timeline: lead.timeline || '', status: lead.status });
   };
 
   const handleSaveEdit = async () => {
@@ -189,7 +211,7 @@ export const Leads = () => {
     try {
       await updateLeadMutation.mutateAsync({
         id: editingLead.id,
-        data: { name: editForm.name, phone: editForm.phone, email: editForm.email },
+        data: { ...editForm },
       });
       addNotification({ type: 'success', title: 'Lead actualizado', message: `${editForm.name} fue actualizado.` });
       setEditingLead(null);
@@ -197,6 +219,44 @@ export const Leads = () => {
       addNotification({ type: 'error', title: 'Error', message: 'No se pudo guardar.' });
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const startConversion = (lead: Lead) => {
+    setConvertingLead(lead);
+    setConversionClientId('new');
+    setCreateOpportunity(false);
+    setOpportunityName(`Seguimiento de ${lead.name}`);
+    setOpportunityValue(lead.budget && Number.isFinite(Number(lead.budget)) ? String(Number(lead.budget)) : '');
+  };
+
+  const handleConvertLead = async () => {
+    if (!convertingLead) return;
+    if (createOpportunity && (!opportunityValue || !Number.isFinite(Number(opportunityValue)) || Number(opportunityValue) < 0)) {
+      addNotification({ type: 'warning', title: 'Revisa el valor', message: 'Ingresa un valor estimado válido para la oportunidad.' });
+      return;
+    }
+    setSavingConversion(true);
+    try {
+      await convertLeadToCrmClient(convertingLead.id, {
+        clientId: conversionClientId === 'new' ? undefined : conversionClientId,
+        createOpportunity,
+        opportunityName: opportunityName.trim(),
+        opportunityValue: createOpportunity ? Number(opportunityValue) : undefined,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.crm.leads(organizationId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.crm.leadSummary(organizationId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.crm.clients(organizationId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.crm.deals(organizationId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.crm(organizationId) }),
+      ]);
+      addNotification({ type: 'success', title: 'Lead convertido', message: createOpportunity ? 'Se vinculó el cliente y se creó la oportunidad.' : 'El contacto ahora figura como cliente del CRM.' });
+      setConvertingLead(null);
+    } catch (error: any) {
+      addNotification({ type: 'error', title: 'No se pudo convertir', message: error?.response?.data?.error || 'Inténtalo de nuevo.' });
+    } finally {
+      setSavingConversion(false);
     }
   };
 
@@ -209,23 +269,16 @@ export const Leads = () => {
   const responsiveColumns: ResponsiveColumn<Lead>[] = [
     {
       key: 'lead',
-      header: 'Lead / Empresa',
+      header: 'Lead',
       mobilePriority: 'high',
       render: (_value, lead) => (
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-accent-500/10 flex items-center justify-center font-black text-accent-600 dark:text-accent-400 text-sm group-hover:scale-110 transition-transform">
-            {lead.name.charAt(0)}
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 text-sm shrink-0">
+            {lead.name.charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
-            <div className="font-black text-slate-900 dark:text-white text-sm tracking-tight group-hover:text-accent-600 dark:group-hover:text-accent-400 transition-colors truncate">{lead.name}</div>
-            <div className="text-xs font-bold text-slate-400 dark:text-slate-500 truncate">{lead.company || 'Personal'}</div>
-            <div className="flex gap-1 mt-1">
-              {lead.tags.slice(0, 2).map((tag: any, index: number) => (
-                <TagChip key={index} color="slate" size="xs">
-                  {tag}
-                </TagChip>
-              ))}
-            </div>
+            <div className={`${LIST_CELL} truncate`}>{lead.name}</div>
+            {lead.company && <div className={`${LIST_SECONDARY} truncate`}>{lead.company}</div>}
           </div>
         </div>
       )
@@ -235,24 +288,24 @@ export const Leads = () => {
       header: 'Contacto',
       mobilePriority: 'high',
       render: (_value, lead) => (
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
-            <div className="p-1 bg-slate-100 dark:bg-slate-800 rounded"><Mail className="w-3 h-3" /></div>
+        <div className="space-y-0.5 min-w-0">
+          <div className={`${LIST_SECONDARY} flex items-center gap-1.5 min-w-0`}>
+            <Mail className="w-3.5 h-3.5 shrink-0 text-slate-400" />
             <span className="truncate">{lead.email || 'Sin correo'}</span>
           </div>
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
-            <div className="p-1 bg-slate-100 dark:bg-slate-800 rounded"><Phone className="w-3 h-3" /></div>
-            {(() => { const p = formatPhoneNumber(lead.phone); return p.prefix ? <><span className="text-accent-500">{p.prefix}</span> {p.number}</> : <span>{lead.phone}</span>; })()}
+          <div className={`${LIST_SECONDARY} flex items-center gap-1.5 min-w-0`}>
+            <Phone className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+            <span className="truncate">{(() => { const p = formatPhoneNumber(lead.phone); return p.prefix ? `${p.prefix} ${p.number}` : lead.phone; })()}</span>
           </div>
         </div>
       )
     },
     {
       key: 'status',
-      header: 'Estado & Score',
+      header: 'Estado',
       mobilePriority: 'medium',
       render: (_value, lead) => (
-        <div className="flex items-center gap-4">
+        <div className="flex flex-col items-start gap-1">
           <div className="space-y-1">
             <Badge variant={getStatusVariant(lead.status)} size="xs" dot>
               {getStatusText(lead.status)}
@@ -263,13 +316,33 @@ export const Leads = () => {
               </Badge>
             </div>
           </div>
-          <div className="flex flex-col items-center">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shadow-lg ${getScoreColor(lead.score)}`}>
-              {lead.score}
-            </div>
-            <span className="text-[8px] font-black text-slate-400 dark:text-slate-500 mt-1 uppercase">Score</span>
-          </div>
         </div>
+      )
+    },
+    {
+      key: 'score',
+      header: 'Score',
+      mobilePriority: 'medium',
+      render: (_value, lead) => (
+        <span className={`inline-flex min-w-9 justify-center rounded-full px-2.5 py-1 ${LIST_CELL} ${getScoreColor(lead.score)}`}>
+          {lead.score}
+        </span>
+      )
+    },
+    {
+      key: 'currentStage',
+      header: 'Etapa',
+      mobilePriority: 'low',
+      render: (_value, lead) => <span className={LIST_CELL}>{lead.currentStage || 'Sin etapa'}</span>
+    },
+    {
+      key: 'lastInteraction',
+      header: 'Última actividad',
+      mobilePriority: 'low',
+      render: (_value, lead) => (
+        <span className={LIST_SECONDARY}>
+          {lead.lastInteraction ? new Date(lead.lastInteraction).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Sin actividad'}
+        </span>
       )
     }
   ];
@@ -277,7 +350,7 @@ export const Leads = () => {
   if (loading) return <PageLoader sectionName="Todos los leads" />;
   if (leadsQuery.isError) return (
     <PageContainer>
-      <PageHeader title="Leads" description="Consulta y da seguimiento a tus prospectos." />
+      <PageHeader title="Leads" description="Consulta y da seguimiento a tus leads y prospectos." />
       <PageBody><ErrorState message="No se pudieron cargar los leads." onRetry={() => leadsQuery.refetch()} /></PageBody>
     </PageContainer>
   );
@@ -287,7 +360,7 @@ export const Leads = () => {
       <PageHeader
         title="Todos los"
         highlight="leads"
-        description="Consulta, filtra y da seguimiento a todos los leads de tu negocio."
+        description="Administra tus leads desde una sola vista. Prospecto es una etapa del cliente; aquí puedes calificar, dar seguimiento y convertir oportunidades."
         icon={TrendingUp}
         action={
           <div className="flex items-center gap-3">
@@ -344,6 +417,7 @@ export const Leads = () => {
                     <KebabMenu actions={[
                       { label: 'Ver Detalle', icon: <Eye className="w-3.5 h-3.5" />, onClick: () => setSelectedLead(lead) },
                       { label: 'Enviar Mensaje', icon: <MessageSquare className="w-3.5 h-3.5" />, onClick: () => openLeadChat(lead) },
+                      ...(canManageCrm && lead.status !== 'converted' ? [{ label: 'Convertir en cliente', icon: <UserRoundCheck className="w-3.5 h-3.5" />, onClick: () => startConversion(lead) }] : []),
                     ]} />
                   )
                 }
@@ -374,39 +448,44 @@ export const Leads = () => {
                       {/* Header */}
                       <div className="flex items-start justify-between mb-3">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-accent-500/10 flex items-center justify-center font-black text-accent-600 dark:text-accent-400 text-sm">
-                            {lead.name.charAt(0)}
+                          <div className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 text-sm">
+                            {lead.name.charAt(0).toUpperCase()}
                           </div>
-                          <div>
-                            <p className="font-bold text-slate-900 dark:text-white text-sm leading-tight">{lead.name}</p>
-                            <p className="text-xs text-slate-500 font-medium">{lead.company || 'Personal'}</p>
+                          <div className="min-w-0">
+                            <p className="text-sm text-slate-900 dark:text-white truncate">{lead.name}</p>
+                            {lead.company && <p className="text-xs text-slate-500 truncate">{lead.company}</p>}
                           </div>
                         </div>
-                        <div className="flex flex-col items-center">
-                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm shadow-sm ${getScoreColor(lead.score)}`}>
+                        <div className="flex flex-col items-center shrink-0">
+                          <div className={`min-w-9 h-8 px-2 rounded-lg flex items-center justify-center text-sm ${getScoreColor(lead.score)}`}>
                             {lead.score}
                           </div>
-                          <span className="text-[8px] font-black text-slate-400 uppercase mt-0.5">Score</span>
+                          <span className="text-[10px] text-slate-500 mt-0.5">Score</span>
                         </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 mb-3">
+                        <span>{lead.email || 'Sin correo'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{formatPhoneNumber(lead.phone).full || lead.phone}</span>
                       </div>
 
                       {/* Tags */}
                       {lead.tags.length > 0 && (
-                        <div className="flex gap-1 flex-wrap mb-3">
-                          {lead.tags.slice(0, 3).map((tag, i) => (
-                            <span key={i} className="text-[10px] font-bold px-2 py-0.5 bg-accent-500/10 text-accent-600 dark:text-accent-400 rounded-full">{tag}</span>
+                        <div className="flex gap-1.5 flex-wrap mb-3">
+                          {lead.tags.slice(0, 2).map((tag, i) => (
+                            <span key={i} className="text-xs px-2 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-700/60 dark:text-slate-300 rounded-md">{tag}</span>
                           ))}
+                          {lead.tags.length > 2 && <span className="text-xs text-slate-500 px-1 py-0.5">+{lead.tags.length - 2}</span>}
                         </div>
                       )}
 
                       {/* Status & Priority */}
-                      <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/50">
+                      <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-700/50">
                         <Badge variant={getStatusVariant(lead.status)} size="xs" dot>
                           {getStatusText(lead.status)}
                         </Badge>
-                        <Badge variant={getPriorityVariant(lead.priority)} size="xs" shape="rounded">
-                          {getPriorityText(lead.priority)}
-                        </Badge>
+                        <span className="text-xs text-slate-500 dark:text-slate-400">Prioridad {getPriorityText(lead.priority).toLowerCase()}</span>
                       </div>
                     </div>
                   ))}
@@ -435,145 +514,188 @@ export const Leads = () => {
           )}
         </TableCard>
 
-        {/* Modern Lead Detail Modal */}
         <Modal
           open={!!selectedLead}
           onClose={() => setSelectedLead(null)}
-          title={selectedLead?.name || ''}
-          size="full"
-          icon={selectedLead ? <div className="w-10 h-10 bg-accent-600 rounded-xl flex items-center justify-center text-white text-lg font-black shadow-lg">{selectedLead.name.charAt(0)}</div> : undefined}
-          className="overflow-hidden"
+          title={selectedLead?.name || 'Detalle del lead'}
+          subtitle={selectedLead?.company || 'Información y seguimiento'}
+          size="xl"
+          icon={selectedLead ? <div className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-sm text-slate-600 dark:text-slate-300">{selectedLead.name.charAt(0).toUpperCase()}</div> : undefined}
+          footer={selectedLead ? (
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <button type="button" onClick={() => { openLeadChat(selectedLead); setSelectedLead(null); }} className="inline-flex items-center justify-center gap-2 rounded-lg bg-accent-500 px-4 py-2.5 text-sm font-medium text-slate-950 hover:bg-accent-400 transition-colors">
+                <MessageSquare className="w-4 h-4" /> Abrir conversación
+              </button>
+              {canManageCrm && selectedLead.status !== 'converted' && (
+                <button type="button" onClick={() => { startConversion(selectedLead); setSelectedLead(null); }} className="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-200 px-4 py-2.5 text-sm font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900 dark:text-emerald-300 dark:hover:bg-emerald-950/30">
+                  <UserRoundCheck className="w-4 h-4" /> Convertir en cliente
+                </button>
+              )}
+              {canManageCrm && (
+                <button type="button" onClick={() => { handleEditLead(selectedLead); setSelectedLead(null); }} className="rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  Editar lead
+                </button>
+              )}
+            </div>
+          ) : undefined}
         >
           {selectedLead && (
-            <div className="flex flex-col -m-6">
-              <div className="flex gap-3 mt-4 px-6">
-                <Badge variant={getStatusVariant(selectedLead.status)} size="md" dot>
-                  {getStatusText(selectedLead.status)}
-                </Badge>
-                <Badge variant={getPriorityVariant(selectedLead.priority)} size="md">
-                  Prioridad {getPriorityText(selectedLead.priority)}
-                </Badge>
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={getStatusVariant(selectedLead.status)} size="sm" dot>{getStatusText(selectedLead.status)}</Badge>
+                <Badge variant={getPriorityVariant(selectedLead.priority)} size="sm">Prioridad {getPriorityText(selectedLead.priority)}</Badge>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-6 pt-4 space-y-10 custom-scrollbar">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                  <div className="md:col-span-2 space-y-10">
-                    <section className="space-y-6">
-                      <h3 className="text-xs font-black text-slate-400 dark:text-slate-500 uppercase tracking-[0.2em] flex items-center gap-3">
-                        <div className="w-8 h-px bg-slate-200 dark:bg-slate-800" />
-                        Análisis del Happy Path
-                      </h3>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="p-6 dark:bg-slate-800/50 rounded-3xl border border-slate-100 dark:border-slate-700/50">
-                          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Presupuesto Estimado</p>
-                          <p className="text-xl font-black text-slate-900 dark:text-white">{selectedLead.budget || 'Bajo consulta'}</p>
-                        </div>
-                        <div className="p-6 dark:bg-slate-800/50 rounded-3xl border border-slate-100 dark:border-slate-700/50">
-                          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Tiempo de Cierre</p>
-                          <p className="text-xl font-black text-slate-900 dark:text-white">{selectedLead.timeline || 'Inmediato'}</p>
-                        </div>
-                      </div>
-                      <div className="p-8 bg-accent-500/5 rounded-3xl border border-accent-500/20">
-                        <p className="text-[10px] font-black text-accent-500 uppercase tracking-widest mb-4">Notas de la IA</p>
-                        <p className="text-slate-700 dark:text-slate-300 font-bold leading-relaxed">{selectedLead.notes || 'Sin notas registradas.'}</p>
-                      </div>
-                    </section>
-
-                    <section className="space-y-6">
-                      <h3 className="text-xs font-black text-slate-400 dark:text-slate-500 uppercase tracking-[0.2em] flex items-center gap-3">
-                        <div className="w-8 h-px bg-slate-200 dark:bg-slate-800" />
-                        Etiquetas & Segmentación
-                      </h3>
-                      <div className="flex flex-wrap gap-2">
-                        {selectedLead.tags.map((tag, index) => (
-                          <TagChip key={index} color="primary" size="md" icon={<Tag className="w-3 h-3" />}>
-                            {tag.toUpperCase()}
-                          </TagChip>
-                        ))}
-                      </div>
-                    </section>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Contacto</h3>
+                  <div className="space-y-2">
+                    <div className="flex items-start gap-2.5"><Mail className="w-4 h-4 mt-0.5 text-slate-400" /><div className="min-w-0"><p className="text-xs text-slate-500">Correo</p><p className="text-sm text-slate-800 dark:text-slate-200 break-all">{selectedLead.email || 'Sin correo'}</p></div></div>
+                    <div className="flex items-start gap-2.5"><Phone className="w-4 h-4 mt-0.5 text-slate-400" /><div><p className="text-xs text-slate-500">Teléfono</p><p className="text-sm text-slate-800 dark:text-slate-200">{(() => { const p = formatPhoneNumber(selectedLead.phone); return p.prefix ? `${p.prefix} ${p.number}` : selectedLead.phone; })()}</p></div></div>
                   </div>
+                </section>
 
-                  <div className="space-y-4">
-                    <div className="p-8 bg-slate-900 dark:bg-white rounded-[2.5rem] text-white dark:text-slate-900 shadow-2xl">
-                      <p className="text-[10px] font-black uppercase tracking-widest opacity-60 mb-1">Lead Score</p>
-                      <p className="text-6xl font-black mb-6">{selectedLead.score}</p>
-                      <div className="space-y-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.8)]" />
-                          <p className="text-xs font-bold uppercase opacity-80">Calidad Premium</p>
-                        </div>
-                        <div className="pt-6 border-t border-white/10 dark:border-slate-200">
-                          <p className="text-[10px] font-black uppercase opacity-60 mb-2">Etapa Actual</p>
-                          <p className="text-lg font-black uppercase">{selectedLead.currentStage}</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-4">
-                      <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Contacto Directo</h4>
-                      <div className="p-6 dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 space-y-4">
-                        <div className="flex items-center gap-4">
-                          <div className="w-10 h-10 bg-white dark:bg-slate-900 rounded-xl flex items-center justify-center shadow-sm">
-                            <Mail className="w-5 h-5 text-indigo-500" />
-                          </div>
-                          <div>
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Email</p>
-                            <p className="text-sm font-bold truncate">{selectedLead.email || 'N/A'}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-4">
-                          <div className="w-10 h-10 bg-white dark:bg-slate-900 rounded-xl flex items-center justify-center shadow-sm">
-                            <Phone className="w-5 h-5 text-emerald-500" />
-                          </div>
-                          <div>
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">WhatsApp</p>
-                            <p className="text-sm font-bold truncate">
-                              {(() => { const p = formatPhoneNumber(selectedLead.phone); return p.prefix ? <><span className="text-accent-500">{p.prefix}</span> {p.number}</> : selectedLead.phone; })()}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+                <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Calificación</h3>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div><p className="text-xs text-slate-500">Score automático</p><p className="text-sm text-slate-800 dark:text-slate-200">{selectedLead.score} / 100 · {getScoreBand(selectedLead.score)}</p></div>
+                    <div><p className="text-xs text-slate-500">Etapa</p><p className="text-sm text-slate-800 dark:text-slate-200">{selectedLead.currentStage || 'Sin etapa'}</p></div>
+                    <div><p className="text-xs text-slate-500">Presupuesto</p><p className="text-sm text-slate-800 dark:text-slate-200">{selectedLead.budget || 'Sin definir'}</p></div>
+                    <div><p className="text-xs text-slate-500">Plazo</p><p className="text-sm text-slate-800 dark:text-slate-200">{selectedLead.timeline || 'Sin definir'}</p></div>
+                    <p className="col-span-2 text-xs text-slate-500 dark:text-slate-400">Se calcula con los datos de contacto (30 puntos), calificación (50) y actividad (20). La automatización por sí sola no suma puntos.</p>
                   </div>
+                </section>
+              </div>
+
+              <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Desglose del score</h3>
+                  <span className="text-xs text-slate-500">Bajo 0–59 · Medio 60–79 · Alto 80–100</span>
                 </div>
-              </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2">
+                  {selectedLead.scoreBreakdown.map(item => (
+                    <div key={item.key} className="flex items-center justify-between gap-3 text-sm">
+                      <span className="text-slate-600 dark:text-slate-300">{item.label}</span>
+                      <span className="tabular-nums text-slate-500">{item.points} / {item.max}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
 
-              <div className="p-6 dark:bg-slate-800/20 border-t border-slate-100 dark:border-slate-800/50 flex gap-4">
-                <button onClick={() => { openLeadChat(selectedLead); setSelectedLead(null); }} className="flex-1 px-8 py-5 bg-accent-600 text-white font-black rounded-2xl shadow-xl shadow-accent-600/20 hover:scale-105 active:scale-95 transition-all text-sm uppercase tracking-widest flex items-center justify-center gap-3">
-                  <MessageSquare className="w-5 h-5" />
-                  Iniciar Chat WhatsApp
-                </button>
-                {canManageCrm && (
-                  <button onClick={() => { handleEditLead(selectedLead); setSelectedLead(null); }} className="px-8 py-5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-black rounded-2xl shadow-sm hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-all text-sm uppercase tracking-widest">
-                    Editar
-                  </button>
-                )}
+              <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Notas</h3>
+                <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{selectedLead.notes || 'No hay notas registradas.'}</p>
+              </section>
+
+              {selectedLead.tags.length > 0 && (
+                <section className="space-y-2">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Etiquetas</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedLead.tags.map((tag, index) => <TagChip key={index} color="slate" size="sm" icon={<Tag className="w-3 h-3" />}>{tag}</TagChip>)}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
+        </Modal>
+
+        <Modal
+          open={!!convertingLead}
+          onClose={() => setConvertingLead(null)}
+          title="Convertir lead en cliente"
+          subtitle="Vincula el contacto con el CRM y, si corresponde, abre una oportunidad comercial."
+          size="lg"
+          loading={savingConversion}
+          icon={<UserRoundCheck className="h-5 w-5 text-emerald-600" />}
+          footer={(
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={savingConversion} onClick={() => setConvertingLead(null)} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">Cancelar</button>
+              <button type="button" disabled={savingConversion || crmClientsQuery.isLoading || crmClientsQuery.isError} onClick={() => { void handleConvertLead(); }} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                <UserRoundCheck className="h-4 w-4" /> {savingConversion ? 'Convirtiendo…' : 'Confirmar conversión'}
+              </button>
+            </div>
+          )}
+        >
+          {convertingLead && (
+            <div className="space-y-5">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-700 dark:bg-slate-800/60">
+                <p className="font-semibold text-slate-900 dark:text-white">{convertingLead.name}</p>
+                <p className="mt-0.5 text-slate-500 dark:text-slate-400">{convertingLead.phone}{convertingLead.email ? ` · ${convertingLead.email}` : ''}</p>
               </div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Perfil de cliente en CRM
+                <select value={conversionClientId} onChange={(event) => setConversionClientId(event.target.value)} disabled={crmClientsQuery.isLoading || crmClientsQuery.isError} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+                  <option value="new">Crear un nuevo cliente con este contacto</option>
+                  {(crmClientsQuery.data || []).map((client: any) => <option key={client.id} value={client.id}>{client.name}{client.phone ? ` · ${client.phone}` : ''}</option>)}
+                </select>
+              </label>
+              {crmClientsQuery.isLoading && <p role="status" className="text-sm text-slate-500">Cargando clientes del CRM…</p>}
+              {crmClientsQuery.isError && <p role="alert" className="text-sm text-rose-600">No se pudieron cargar los clientes. Cierra y vuelve a abrir esta ventana.</p>}
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                <input type="checkbox" checked={createOpportunity} onChange={(event) => setCreateOpportunity(event.target.checked)} className="mt-1 accent-emerald-600" />
+                <span><span className="block text-sm font-medium text-slate-800 dark:text-slate-100">Crear una oportunidad</span><span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">Se agregará al pipeline en etapa de prospectación y quedará vinculada al cliente.</span></span>
+              </label>
+              {createOpportunity && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 sm:col-span-2">Nombre de oportunidad
+                    <input value={opportunityName} onChange={(event) => setOpportunityName(event.target.value)} maxLength={120} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+                  </label>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Valor estimado (PEN)
+                    <input type="number" min="0" step="0.01" value={opportunityValue} onChange={(event) => setOpportunityValue(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+                  </label>
+                </div>
+              )}
             </div>
           )}
         </Modal>
 
         {/* Modal Editar Lead */}
-        <Modal open={editingLead !== null} onClose={() => setEditingLead(null)} title="Editar Lead" icon={<div className="w-11 h-11 rounded-2xl bg-accent-500/10 border border-accent-500/20 flex items-center justify-center"><UserPlus className="w-5 h-5 text-accent-600" /></div>}>
-          <div className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">Nombre</label>
-              <input type="text" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-2xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all font-bold text-sm text-slate-900 dark:text-white" />
+        <Modal
+          open={editingLead !== null}
+          onClose={() => setEditingLead(null)}
+          title="Editar lead"
+          subtitle="Actualiza la información de contacto."
+          size="md"
+          loading={savingEdit}
+          icon={<div className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center"><UserPlus className="w-4 h-4 text-slate-600 dark:text-slate-300" /></div>}
+          footer={(
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={savingEdit} onClick={() => setEditingLead(null)} className="rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50">Cancelar</button>
+              <button type="button" onClick={handleSaveEdit} disabled={savingEdit} className="rounded-lg bg-accent-500 px-4 py-2.5 text-sm font-medium text-slate-950 hover:bg-accent-400 disabled:opacity-50">{savingEdit ? 'Guardando…' : 'Guardar cambios'}</button>
             </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">Teléfono</label>
-              <input type="tel" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-2xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all font-bold text-sm text-slate-900 dark:text-white" />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">Email</label>
-              <input type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} className="w-full px-4 py-3 dark:bg-white/5 border border-slate-200 dark:border-slate-800 rounded-2xl focus:border-accent-500/50 focus:ring-4 focus:ring-accent-500/5 outline-none transition-all font-bold text-sm text-slate-900 dark:text-white" />
-            </div>
-            <div className="flex gap-3 pt-2">
-              <button onClick={() => setEditingLead(null)} className="flex-1 py-3 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">Cancelar</button>
-              <button onClick={handleSaveEdit} disabled={savingEdit} className="flex-1 py-3 bg-accent-500 text-black text-sm font-bold rounded-xl hover:bg-accent-600 transition-all disabled:opacity-50 flex items-center justify-center gap-2">
-                {savingEdit ? 'Guardando...' : 'Guardar'}
-              </button>
+          )}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Nombre
+              <input type="text" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className="mt-1.5 w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-accent-500/50 focus:ring-2 focus:ring-accent-500/10 outline-none transition-colors text-sm text-slate-900 dark:text-white" />
+            </label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Teléfono
+              <input type="tel" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} className="mt-1.5 w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-accent-500/50 focus:ring-2 focus:ring-accent-500/10 outline-none transition-colors text-sm text-slate-900 dark:text-white" />
+            </label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Correo
+              <input type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} className="mt-1.5 w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-accent-500/50 focus:ring-2 focus:ring-accent-500/10 outline-none transition-colors text-sm text-slate-900 dark:text-white" />
+            </label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Empresa
+              <input type="text" value={editForm.company} onChange={(e) => setEditForm({ ...editForm, company: e.target.value })} className="mt-1.5 w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-accent-500/50 focus:ring-2 focus:ring-accent-500/10 outline-none transition-colors text-sm text-slate-900 dark:text-white" />
+            </label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Presupuesto estimado
+              <input type="text" value={editForm.budget} onChange={(e) => setEditForm({ ...editForm, budget: e.target.value })} className="mt-1.5 w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-accent-500/50 focus:ring-2 focus:ring-accent-500/10 outline-none transition-colors text-sm text-slate-900 dark:text-white" />
+            </label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Plazo estimado
+              <input type="text" value={editForm.timeline} onChange={(e) => setEditForm({ ...editForm, timeline: e.target.value })} className="mt-1.5 w-full px-3 py-2.5 dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-accent-500/50 focus:ring-2 focus:ring-accent-500/10 outline-none transition-colors text-sm text-slate-900 dark:text-white" />
+            </label>
+            <div className="sm:col-span-2">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Estado de calificación</label>
+              <Dropdown
+                value={editForm.status}
+                onChange={(status) => setEditForm({ ...editForm, status: status as Lead['status'] })}
+                options={[
+                  { value: 'new', label: 'Nuevo' },
+                  { value: 'contacted', label: 'Contactado' },
+                  { value: 'qualified', label: 'Calificado' },
+                  { value: 'lost', label: 'Perdido' },
+                ]}
+              />
             </div>
           </div>
         </Modal>

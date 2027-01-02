@@ -4,6 +4,7 @@ import axios from 'axios';
 import { executeRAGNode } from '../../../../automation/nodes/knowledge/rag.node';
 import { normalizeMessageType } from '../../../../shared/utils/messageType';
 import { notificationService } from '../../../notifications/notification.service';
+import { generateOrgText } from '../../../chat/aiAssistant.service';
 
 const PHONE_VAR_KEYWORDS = ['telefono', 'phone', 'celular'];
 
@@ -263,6 +264,18 @@ export async function handleIncomingMessage(
 
   const executeNode = async (flow: any, nodeId: string) => {
     let currentNodeId: string | null = nodeId;
+    const renderNodeText = (template: unknown) => {
+      const text = typeof template === 'string' ? template : '';
+      const attributes = (contactData as any)?.custom_attributes || {};
+      const incomingText = message?.text?.body || message?.content || '';
+      return text.replace(/\{\{([^}]+)\}\}/g, (_match: string, rawKey: string) => {
+        const key = String(rawKey).trim();
+        if (key === 'message') return String(incomingText);
+        const value = key.split('.').reduce((current: any, part: string) => current?.[part], attributes) ??
+          key.split('.').reduce((current: any, part: string) => current?.[part], contactData as any);
+        return value === undefined || value === null ? '' : typeof value === 'string' ? value : JSON.stringify(value);
+      });
+    };
 
     while (currentNodeId) {
       console.log(`[Flow Engine] Executing node ID: ${currentNodeId}`);
@@ -302,12 +315,45 @@ export async function handleIncomingMessage(
         try { await setFlowHistory([]); } catch (e) { }
       } else if (node.type === 'text') {
         try {
-          console.log(`[Flow Engine] Sending text message: "${node.data?.text}" to ${senderPhone} (JID: ${contactJid || 'using phone'})`);
-          const res = await waService.sendTextMessage(senderPhone, node.data?.text || '', { jid: contactJid });
+          const renderedText = renderNodeText(node.data?.text);
+          console.log(`[Flow Engine] Sending text message to ${senderPhone} (JID: ${contactJid || 'using phone'})`);
+          const res = await waService.sendTextMessage(senderPhone, renderedText, { jid: contactJid });
           console.log(`[Flow Engine] Text message sent successfully. Response:`, res?.key ? 'OK' : 'Unknown');
-          await saveOutgoingMessage('text', node.data?.text, res);
+          await saveOutgoingMessage('text', renderedText, res);
         } catch (error) {
           console.error(`[Flow Engine] ERROR sending text message:`, error);
+        }
+      } else if (node.type === 'llm') {
+        try {
+          const systemPrompt = renderNodeText(node.data?.systemPrompt) || 'Responde en español de forma clara y breve usando el contexto proporcionado.';
+          const userPrompt = renderNodeText(node.data?.userPrompt) || renderNodeText('{{message}}');
+          const result = await generateOrgText(
+            organizationConfig.organizationId!,
+            systemPrompt,
+            userPrompt,
+            Math.min(1500, Math.max(64, Number(node.data?.maxTokens) || 400)),
+            Math.min(2, Math.max(0, Number(node.data?.temperature) || 0.7)),
+            { provider: node.data?.provider, model: node.data?.model },
+          );
+          if (!result?.text) throw new Error('No hay un proveedor de IA disponible para esta organización.');
+          const attributes = (contactData as any)?.custom_attributes || {};
+          const updatedAttributes = { ...attributes, llm_response: result.text, ai_response: result.text, ai_provider: result.provider, ai_model: result.model };
+          if (contactData) (contactData as any).custom_attributes = updatedAttributes;
+          await supabase.from('contacts').update({ custom_attributes: updatedAttributes })
+            .eq('id', organizationConfig.contactId).eq('organization_id', organizationConfig.organizationId);
+        } catch (error) {
+          console.error('[Flow Engine] El nodo de IA no pudo generar respuesta:', error);
+          try {
+            const fallback = 'Por el momento no puedo generar una respuesta automática. Un asesor continuará la atención.';
+            const res = await waService.sendTextMessage(senderPhone, fallback, { jid: contactJid });
+            await saveOutgoingMessage('text', fallback, res);
+            await supabase.from('contacts').update({ bot_state: 'handoff' })
+              .eq('id', organizationConfig.contactId).eq('organization_id', organizationConfig.organizationId);
+          } catch (fallbackError) {
+            console.error('[Flow Engine] No se pudo entregar el caso a un asesor:', fallbackError);
+          }
+          currentNodeId = null;
+          break;
         }
       } else if (node.type === 'interactive') {
         const history = await getFlowHistory();

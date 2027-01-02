@@ -16,7 +16,6 @@ import { LIST_SECONDARY, LIST_PRIMARY } from '../../../components/ui/listStyles'
 import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Modal } from '../../../components/ui/Modal';
-import { CountBadge } from '../../../components/ui/CountBadge';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { getQuotes, createQuote, updateQuote, deleteQuote, createOrder } from '../../../services/api';
@@ -423,18 +422,7 @@ export const Cotizaciones = () => {
   return (
     <PageContainer>
       <PageBody className="pt-4">
-        <CompactPageHeader title="Cotizaciones" action={
-        <div className="flex items-center gap-3">
-
-          <Can permission="quotes.manage">
-            <HeaderButton variant="primary" onClick={openCreate} icon={<Plus className="w-4 h-4" />}>
-              Nueva Cotización
-            </HeaderButton>
-          </Can>
-        </div>
-        }>
-          <div className="flex items-center gap-3"><span className="crm-title">Cotizaciones</span><CountBadge count={filtered.length} /></div>
-        </CompactPageHeader>
+        <CompactPageHeader title="Cotizaciones" />
         {!!quotes.length && (
           <dl className="card-panel mb-4 grid grid-cols-2 gap-3 p-4 md:grid-cols-5">
             {[
@@ -446,12 +434,17 @@ export const Cotizaciones = () => {
           </dl>
         )}
         <TableCard>
-          <CollectionToolbar view={view} search={searchTerm} placeholder="Buscar por número, cliente o correo" count={filtered.length}
+          <CollectionToolbar search={searchTerm} placeholder="Buscar por número, cliente o correo" count={filtered.length}
             onSearch={value => { setSearchTerm(value); setCurrentPage(1); }}
             filters={[{ label: 'Estado', value: filterStatus, options: STATUS_OPTIONS,
               onChange: value => { setFilterStatus(value); setCurrentPage(1); } }]}
             order={{ label: 'Ordenar por', value: order, onChange: value => { setOrder(value); setCurrentPage(1); },
-              options: [{ value: 'recent', label: 'Más recientes' }, { value: 'expiry', label: 'Vencimiento' }, { value: 'client', label: 'Cliente A–Z' }] }} />
+              options: [{ value: 'recent', label: 'Más recientes' }, { value: 'expiry', label: 'Vencimiento' }, { value: 'client', label: 'Cliente A–Z' }] }}
+            actions={can('quotes.manage') ? (
+              <HeaderButton variant="primary" onClick={openCreate} icon={<Plus className="w-4 h-4" />}>
+                Nueva Cotización
+              </HeaderButton>
+            ) : undefined} />
           <ResponsiveList data={paginated} columns={columns} view={view.value} getId={row => row.id}
             onRowClick={row => setShowDetailModal(row)}
             actions={row => [{ element: (

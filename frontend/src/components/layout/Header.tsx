@@ -6,7 +6,7 @@ import {
   Palette, Lock, ChevronRight, ChevronsLeft, ChevronsRight, RotateCcw
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { useConnections } from '../../contexts/ConnectionsContext';
+import { isConnectedWhatsAppCloudApi, useConnections } from '../../contexts/ConnectionsContext';
 import { useCustomization, STATUS_GROUPS, BADGE_VARIANTS, LOCKED_STATUS_VARIANTS, isLockedStatus } from '../../contexts/CustomizationContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { THEME_OPTIONS, ThemePreview } from './UserMenu';
@@ -23,14 +23,20 @@ import { StatusBadge } from '../ui/StatusBadge';
 import { getBreadcrumbs } from './breadcrumbs';
 import { searchContactsGlobal, searchConversationsGlobal } from '../../services/api';
 import { queryKeys } from '../../services/queryKeys';
+import { useCollectionView } from '../ui/CollectionToolbar';
+import { ViewToggle } from '../ui/ViewToggle';
+import { DashboardTutorial } from '../../modules/dashboard/components/DashboardTutorial';
+import { ConversationsTutorial } from '../../modules/inbox/components/ConversationsTutorial';
+import { ModuleTutorial } from './ModuleTutorial';
 
 interface HeaderProps {
   onMenuClick?: () => void;
 }
 
-const getSearchResults = (query: string, role: string, can: (p: Permission) => boolean) => {
+const getSearchResults = (query: string, role: string, can: (p: Permission) => boolean, hasConnectedCloudApi: boolean) => {
   const q = query.trim().toLowerCase();
   const allowedItems = SEARCH_ITEMS.filter((item) => {
+    if (item.path === '/whatsapp-templates' && !hasConnectedCloudApi) return false;
     if (!hasRouteAccess(role, item.path)) return false;
     const required = getRoutePermission(item.path);
     return !required || can(required);
@@ -46,17 +52,15 @@ const SEARCH_ITEMS = [
   { label: 'Tareas', path: '/tasks', keywords: 'tareas actividades pendientes equipo' },
   { label: 'Recordatorios', path: '/reminders', keywords: 'recordatorios avisos seguimiento' },
   { label: 'SLA', path: '/sla', keywords: 'sla nivel servicio cumplimiento' },
-  { label: 'Encuestas', path: '/surveys', keywords: 'encuestas csat satisfaccion' },
-  { label: 'Reglas de Asignación', path: '/assignment-rules', keywords: 'asignacion reglas enrutamiento' },
-  { label: 'Clientes potenciales', path: '/clients/potentials', keywords: 'potenciales prospectos calificacion' },
+  { label: 'Reglas, simulador e historial', path: '/assignment-rules', keywords: 'asignacion reglas agentes simulador historial enrutamiento' },
   { label: 'Dashboard', path: '/', keywords: 'inicio panel dashboard home resumen' },
   { label: 'Clientes', path: '/clients', keywords: 'clientes contactos directorio crm' },
   { label: 'Conversaciones', path: '/conversations', keywords: 'conversaciones chats mensajes inbox whatsapp telegram instagram facebook tiktok' },
   { label: 'Catálogos', path: '/catalogs', keywords: 'catalogos productos servicios' },
-  { label: 'Leads', path: '/leads', keywords: 'leads potenciales prospectos oportunidades ventas' },
+  { label: 'Leads', path: '/leads', keywords: 'leads potenciales prospectos oportunidades ventas clientes potenciales calificacion' },
   { label: 'Analíticas', path: '/analytics', keywords: 'analiticas metricas graficos rendimiento' },
   { label: 'Reportes', path: '/reports', keywords: 'reportes informes datos' },
-  { label: 'Flujos', path: '/flow-manager', keywords: 'flujos bots chatbot automatizacion flow' },
+  { label: 'Automatizaciones', path: '/flow-manager', keywords: 'automatizaciones automatizacion flujos bots chatbot flow' },
   { label: 'Plantillas de mensajes', path: '/message-templates', keywords: 'plantillas mensajes internas texto' },
   { label: 'Templates WhatsApp', path: '/whatsapp-templates', keywords: 'templates whatsapp meta cloud api oficiales' },
   { label: 'Horarios de Atención', path: '/business-hours', keywords: 'horarios atencion disponibilidad' },
@@ -94,7 +98,7 @@ const SEARCH_ITEMS = [
   { label: 'Empresas', path: '/superadmin/companies', keywords: 'empresas superadmin' },
   { label: 'Métricas del Negocio', path: '/superadmin/business-metrics', keywords: 'metricas negocio superadmin' },
   { label: 'Logs del Sistema', path: '/superadmin/system-logs', keywords: 'logs sistema superadmin' },
-  { label: 'Proveedores LLM', path: '/ai/providers', keywords: 'ai proveedores llm inteligencia' },
+  { label: 'Proveedores de IA', path: '/ai/providers', keywords: 'ai proveedores llm inteligencia' },
 ];
 
 export const Header = ({ onMenuClick }: HeaderProps) => {
@@ -103,6 +107,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
   const role = user?.role || 'empresa';
   const canManageWorkspace = can('integrations.read') && hasRouteAccess(role, '/connections');
   const { connections } = useConnections();
+  const hasConnectedCloudApi = connections.some(isConnectedWhatsAppCloudApi);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSocialOpen, setIsSocialOpen] = useState(false);
@@ -141,6 +146,13 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
   const compactTitle = current && ['/whatsapp', '/whatsapp-api', '/whatsapp-qr', '/instagram-config', '/facebook-config', '/telegram-config', '/tiktok-config'].includes(current.path)
     ? current.label : '';
 
+  // Toggle tabla/cuadrícula en el top header para módulos con vista dual.
+  // Comparte estado con la página vía useCollectionView (misma key + evento).
+  const viewModule = location.pathname.startsWith('/clients') ? 'clients'
+    : location.pathname.startsWith('/cotizaciones') ? 'quotes'
+    : null;
+  const collectionView = useCollectionView(viewModule ?? '__none__');
+
   // Búsqueda global de entidades (contactos y conversaciones), con debounce.
   const [debouncedQuery, setDebouncedQuery] = useState('');
   useEffect(() => {
@@ -167,7 +179,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
   });
   const isSearchingEntities = entitySearchEnabled && (searchingContacts || searchingConversations);
   const hasEntityResults = contactResults.length > 0 || conversationResults.length > 0;
-  const moduleResults = getSearchResults(searchQuery, role, can);
+  const moduleResults = getSearchResults(searchQuery, role, can, hasConnectedCloudApi);
 
   const closeSearch = () => { setIsSearchOpen(false); setSearchQuery(''); };
 
@@ -300,7 +312,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
-                        const results = getSearchResults(searchQuery, role, can);
+                        const results = getSearchResults(searchQuery, role, can, hasConnectedCloudApi);
                         if (results.length > 0) {
                           navigate(results[0].path);
                           setIsSearchOpen(false);
@@ -326,19 +338,19 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
           {breadcrumbs.length > 0 && (
             <nav
               aria-label="Breadcrumb"
-              className="hidden md:flex items-center gap-1.5 text-sm min-w-0"
+              className="hidden md:flex items-center gap-1.5 text-base min-w-0"
             >
               {breadcrumbs.map((crumb, index) => {
                 const isLast = index === breadcrumbs.length - 1;
                 return (
                   <span key={crumb.path + crumb.label} className="flex items-center gap-1 min-w-0">
-                    {index > 0 && <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />}
+                    {index > 0 && <ChevronRight className="w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0" />}
                     {isLast ? (
-                      <span aria-current="page" className={compactTitle ? 'crm-title truncate' : 'font-semibold text-slate-700 dark:text-slate-200 truncate'}>{compactTitle || crumb.label}</span>
+                      <span aria-current="page" className="font-bold text-slate-800 dark:text-slate-100 truncate">{crumb.label}</span>
                     ) : (
                       <Link
                         to={crumb.path}
-                        className="text-slate-600 dark:text-slate-300 hover:underline truncate"
+                        className="font-medium text-slate-600 dark:text-slate-300 hover:underline truncate"
                       >
                         {crumb.label}
                       </Link>
@@ -347,6 +359,11 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                 );
               })}
             </nav>
+          )}
+          {viewModule && (
+            <div className="hidden md:flex items-center ml-2 shrink-0">
+              <ViewToggle value={collectionView.value} onChange={collectionView.onChange} />
+            </div>
           )}
         </div>
 
@@ -374,7 +391,7 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
-                        const results = getSearchResults(searchQuery, role, can);
+                        const results = getSearchResults(searchQuery, role, can, hasConnectedCloudApi);
                         if (results.length > 0) {
                           navigate(results[0].path);
                           setIsSearchOpen(false);
@@ -393,6 +410,10 @@ export const Header = ({ onMenuClick }: HeaderProps) => {
 
         {/* Right: channels */}
         <div className="flex items-center gap-1.5">
+
+          {location.pathname === '/' && <DashboardTutorial userId={user?.id} />}
+          {location.pathname.startsWith('/conversations') && <ConversationsTutorial userId={user?.id} />}
+          {location.pathname !== '/' && !location.pathname.startsWith('/conversations') && <ModuleTutorial pathname={location.pathname} />}
 
           {/* Desktop social channels: fila horizontal colapsable */}
           {canManageWorkspace && !socialsCollapsed && (

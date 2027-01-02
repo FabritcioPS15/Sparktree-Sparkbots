@@ -94,8 +94,8 @@ export const Connections = () => {
         <div className="mb-4 p-3 bg-gradient-to-r from-accent-500/10 to-accent-500/5 border border-accent-500/20 rounded-xl flex items-start gap-3">
           <Plug className="w-4 h-4 text-accent-500 shrink-0 mt-0.5" />
           <p className="text-xs text-slate-700 dark:text-slate-300">
-            <span className="text-accent-600 dark:text-accent-500 font-black uppercase text-[10px] tracking-widest">Los bots y automatizaciones funcionan para todas las redes sociales.</span>
-            <br />Una vez conectada una plataforma, puedes usar el <Link to="/builder" className="text-accent-500 hover:text-accent-400 font-bold underline underline-offset-2">Constructor de Bots</Link> para crear automatizaciones en todas tus conexiones.
+            <span className="text-accent-600 dark:text-accent-500 font-black uppercase text-[10px] tracking-widest">Las automatizaciones funcionan para todas las redes sociales.</span>
+            <br />Una vez conectada una plataforma, puedes usar <Link to="/flow-manager" className="text-accent-500 hover:text-accent-400 font-bold underline underline-offset-2">Automatizaciones</Link> para crear respuestas en todas tus conexiones.
           </p>
         </div>
 

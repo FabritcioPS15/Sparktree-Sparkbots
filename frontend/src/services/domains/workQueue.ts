@@ -10,6 +10,10 @@ export interface WorkQueueSlaMetric {
   done: boolean;
 }
 
+export interface WorkQueueNextResponseMetric extends Omit<WorkQueueSlaMetric, 'done'> {
+  pending: boolean;
+}
+
 export interface WorkQueueConversation {
   id: string;
   contactName: string;
@@ -30,6 +34,7 @@ export interface WorkQueueConversation {
 export interface WorkQueueSlaAttention extends WorkQueueConversation {
   policyName: string | null;
   firstResponse: WorkQueueSlaMetric | null;
+  nextResponse?: WorkQueueNextResponseMetric | null;
   resolution: WorkQueueSlaMetric | null;
   pauseReason: string | null;
 }
@@ -69,6 +74,7 @@ export interface WorkQueue {
   tasks: WorkQueueTask[];
   unassigned: WorkQueueConversation[];
   sections?: { tasks: boolean; unassigned: boolean };
+  sectionErrors?: { sla?: string; tasks?: string; unassigned?: string; messages?: string };
 }
 
 export const getMyWorkQueue = async (): Promise<WorkQueue> => {

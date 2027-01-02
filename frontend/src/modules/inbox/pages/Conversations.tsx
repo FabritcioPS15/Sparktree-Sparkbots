@@ -5,6 +5,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getConversations, getConversationById, getConversationMessages, deleteConversation, getCatalogs, getTeamUsers, assignAgentToConversation, getAiStatus, suggestReply, summarizeConversation, getAutoReply, setAutoReply, sendSurveyLink } from '../../../services/api';
 import api from '../../../services/api';
+import { WhatsAppCloudIcon } from '../../../components/ui/WhatsAppCloudIcon';
 import {
   Check, CheckCheck, Send, Search, Filter, Users, MoreVertical, Smile, Paperclip, Mic, Star, MessageCircle, Trash2, ChevronLeft, ChevronRight, ChevronDown, Store, Package, X, Bell, BellOff, Shield, Plus, Cloud, QrCode, Bot, User, Camera, Video, FileText, Zap, Pencil, Palette, MapPin, Navigation, ListFilter, CheckCircle2, XCircle, BookmarkPlus, Tag, RotateCcw, BrainCircuit, ClipboardList, StickyNote, Settings
 } from 'lucide-react';
@@ -37,7 +38,6 @@ import { useNotifications } from '../../../contexts/NotificationContext';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useCustomization } from '../../../contexts/CustomizationContext';
 import { useAuth } from '../../../contexts/AuthContext';
-import { ConversationsTutorial } from '../components/ConversationsTutorial';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { queryKeys } from '../../../services/queryKeys';
 import { flowService, FlowBot } from '../../../services/flowService';
@@ -533,7 +533,7 @@ export const Conversations = () => {
       addNotification({
         type: 'success',
         title: autoReplyEnabled ? 'Auto-respuesta IA desactivada' : 'Auto-respuesta IA activada',
-        message: autoReplyEnabled ? 'La IA dejará de responder esta conversación.' : 'La IA responderá cuando el bot esté en pausa o no haya flujo activo.',
+        message: autoReplyEnabled ? 'La IA dejará de responder esta conversación.' : 'La IA responderá cuando el bot esté en pausa o no haya una automatización activa.',
       });
     } catch (err: any) {
       addNotification({ type: 'error', title: 'No se pudo cambiar el ajuste', message: err?.response?.data?.error || 'Inténtalo de nuevo.' });
@@ -904,13 +904,13 @@ export const Conversations = () => {
       setFlowsList(prev => prev.map(f => ((f.id || f._id) === flowId ? { ...f, ...updated } : f)));
       addNotification({
         type: 'success',
-        title: updated.status === 'active' ? 'Flujo activado' : 'Flujo desactivado',
+        title: updated.status === 'active' ? 'Automatización activada' : 'Automatización desactivada',
         message: flow.name,
       });
     } catch (err: any) {
       addNotification({
         type: 'error',
-        title: 'No se pudo actualizar el flujo',
+        title: 'No se pudo actualizar la automatización',
         message: err?.response?.data?.error || 'Inténtalo de nuevo.',
       });
     } finally {
@@ -2559,7 +2559,6 @@ export const Conversations = () => {
               </p>
             </div>
             <div data-tour="conversation-actions" className="flex items-center gap-1.5">
-              <ConversationsTutorial userId={organizationId || 'guest'} />
               <button
                 type="button"
                 aria-label="Nueva conversación"
@@ -2717,14 +2716,14 @@ export const Conversations = () => {
                 <div className="relative" ref={flowsMenuRef}>
                   <button
                     type="button"
-                    aria-label="Gestionar bots y flujos"
+                    aria-label="Gestionar automatizaciones"
                     onClick={() => { void toggleFlowsMenu(); }}
                     className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${isFlowsMenuOpen
                       ? 'bg-accent-500 text-white shadow-md shadow-accent-500/30'
                       : 'text-gray-400 hover:bg-accent-50 hover:text-accent-500'
                       }`}
                   >
-                    <Tooltip content="Gestionar bots y flujos">
+                    <Tooltip content="Gestionar automatizaciones">
                       <Bot className="w-5 h-5" />
                     </Tooltip>
                   </button>
@@ -2737,13 +2736,13 @@ export const Conversations = () => {
                             <Bot className="w-4 h-4" />
                           </div>
                           <div>
-                            <p className="text-[11px] font-black text-gray-900 dark:text-white leading-tight">Bots y flujos</p>
+                            <p className="text-[11px] font-black text-gray-900 dark:text-white leading-tight">Automatizaciones</p>
                             <p className="text-[9px] text-gray-400 font-medium">Automatizaciones de la organización</p>
                           </div>
                         </div>
                         <button
                           type="button"
-                          aria-label="Gestionar bots y flujos"
+                          aria-label="Gestionar automatizaciones"
                           title="Gestionar"
                           onClick={() => {
                             setIsFlowsMenuOpen(false);
@@ -2762,7 +2761,7 @@ export const Conversations = () => {
                           </div>
                         ) : flowsList.length === 0 ? (
                           <div className="p-3 text-center">
-                            <p className="text-xs text-gray-400 mb-2">No hay flujos creados</p>
+                            <p className="text-xs text-gray-400 mb-2">No hay automatizaciones creadas</p>
                             <button
                               type="button"
                               onClick={() => {
@@ -2771,7 +2770,7 @@ export const Conversations = () => {
                               }}
                               className="px-3 py-1.5 bg-accent-500 text-white text-xs font-bold rounded-xl hover:bg-accent-600 transition-all shadow-sm"
                             >
-                              Crear flujo
+                              Crear automatización
                             </button>
                           </div>
                         ) : (
@@ -2811,7 +2810,7 @@ export const Conversations = () => {
                                   role="switch"
                                   aria-checked={isActive}
                                   aria-label={isActive ? `Desactivar ${flow.name}` : `Activar ${flow.name}`}
-                                  title={isActive ? 'Desactivar flujo' : 'Activar flujo'}
+                                  title={isActive ? 'Desactivar automatización' : 'Activar automatización'}
                                   disabled={isToggling}
                                   onClick={(e) => { void handleToggleFlowStatus(flow, e); }}
                                   className={`relative w-9 h-5 rounded-full transition-colors shrink-0 disabled:opacity-50 ${isActive ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`}
@@ -3477,7 +3476,7 @@ export const Conversations = () => {
                               )}
                               {isBotPaused(selectedConv) && (
                                 <button onClick={handleReactivateBot} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors whitespace-nowrap">
-                                  <Bot className="w-4 h-4 shrink-0 text-emerald-500" /> Reactivar bot de flujos
+                                  <Bot className="w-4 h-4 shrink-0 text-emerald-500" /> Reactivar automatización
                                 </button>
                               )}
                               <button onClick={() => { setIsChatMenuOpen(false); setIsChatThemeOpen(true); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors whitespace-nowrap">
@@ -4121,7 +4120,7 @@ export const Conversations = () => {
                   : 'border-slate-200 dark:border-slate-700 text-gray-500 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
               >
-                <Cloud className="w-4 h-4" />
+                <WhatsAppCloudIcon className="h-4 w-4" />
                 Cloud API (Meta Template)
               </button>
             </div>

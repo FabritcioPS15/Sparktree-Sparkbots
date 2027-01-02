@@ -15,6 +15,7 @@ import userRoutes from './modules/users/users.routes';
 import navigationPreferencesRoutes from './modules/users/navigationPreferences.routes';
 import conversationRoutes from './modules/chat/conversations.routes';
 import analyticsRoutes from './modules/analytics/analytics.routes';
+import reportsRoutes from './modules/reports/reports.routes';
 import settingsRoutes from './modules/settings/settings.routes';
 import flowRoutes from './modules/bots/bots.routes';
 import leadRoutes from './modules/leads/leads.routes';
@@ -56,6 +57,8 @@ import accessRoutes from './access/access.routes';
 import notificationRoutes from './modules/notifications/notification.routes';
 import announcementRoutes from './modules/announcements/announcements.routes';
 import organizationRoutes from './modules/onboarding/organization.routes';
+import businessProfileRoutes from './modules/onboarding/businessProfile.routes';
+import customFieldsRoutes from './modules/onboarding/customFields.routes';
 import publicOrganizationRoutes from './modules/onboarding/public.routes';
 import metaOAuthRoutes, { metaOAuthCallback } from './modules/integrations/meta/oauth.routes';
 
@@ -338,6 +341,8 @@ app.use('/api/audit-logs', requirePermission('settings.manage'));
 app.use('/api/access', accessRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/organizations', organizationRoutes);
+app.use('/api/organizations', businessProfileRoutes);
+app.use('/api/custom-fields', customFieldsRoutes);
 
 // Routers con gates internos por endpoint (permisos finos o duales)
 app.use('/api/users', navigationPreferencesRoutes);
@@ -356,6 +361,7 @@ app.use('/api/announcements', announcementRoutes);
 
 // Routers con gate por módulo (GET → read, mutaciones → manage)
 app.use('/api/analytics', requirePermission('reports.read'), analyticsRoutes);
+app.use('/api/reports', reportsRoutes);
 app.use('/api/settings', requireModuleAccess('settings.read', 'settings.manage'), settingsRoutes);
 app.use('/api/flows', requireModuleAccess('automations.read', 'automations.update'), flowRoutes);
 app.use('/api/business-hours', requireModuleAccess('automations.read', 'automations.update'), businessHoursRoutes);
@@ -369,7 +375,7 @@ app.use('/api/internal-notes', requireModuleAccess('conversations.read', 'conver
 app.use('/api/inbox', requireModuleAccess('conversations.read', 'conversations.respond'), inboxRoutes);
 app.use('/api/catalogs', requireModuleAccess('catalogs.read', 'catalogs.manage'), catalogsRoutes);
 app.use('/api/knowledge', requireModuleAccess('knowledge.read', 'knowledge.manage'), knowledgeRoutes);
-app.use('/api/ai', requireModuleAccess('ai.use', 'ai.configure'), aiRoutes);
+app.use('/api/ai', aiRoutes);
 app.use('/api/calendar', requireModuleAccess('calendar.read', 'calendar.manage'), calendarRoutes);
 app.use('/api/promotions', requireModuleAccess('promotions.read', 'promotions.manage'), promotionsRoutes);
 app.use('/api/quotes', requireModuleAccess('quotes.read', 'quotes.manage'), quotesRoutes);

@@ -3,8 +3,9 @@ import { isMissingRelation } from '../../access/membership';
 import { LLMProviderInterface } from '../../ai/providers/base-provider.interface';
 import { OpenAIProvider } from '../../ai/providers/openai.provider';
 import { AnthropicProvider } from '../../ai/providers/anthropic.provider';
-import { LLMConfig, LLMMessage, LLMProvider } from '../../ai/types/ai.types';
+import { LLMMessage, LLMProvider } from '../../ai/types/ai.types';
 import { sendConversationText, loadConversationForSend, SendMessageError } from './conversationMessenger.service';
+import { aiAccessService, AiUsageLimitError, type AiProviderSource } from '../ai/aiAccess.service';
 
 /**
  * H7 — Asistente de IA para conversaciones del Inbox.
@@ -18,11 +19,10 @@ import { sendConversationText, loadConversationForSend, SendMessageError } from 
  *    conversación tiene auto-reply activo y el bot de flujos está en pausa
  *    (bot_state='handoff') o no existe flujo activo para la organización.
  *
- * Los providers se leen de `ai_provider_configs` (DB, multiempresa) — NO del
- * AIService en memoria, que pierde las configs al reiniciar.
+ * Los providers se leen de `platform_ai_provider_configs` (configuración
+ * global administrada por super_admin). El contexto RAG sigue aislado por org.
  */
 
-const PROVIDER_PREFERENCE: LLMProvider[] = ['openai', 'anthropic'];
 const MAX_TRANSCRIPT_MESSAGES = 40;
 const MAX_TRANSCRIPT_CHARS = 12000;
 const AUTO_REPLY_BATCH = 10;
@@ -32,6 +32,7 @@ interface ProviderBundle {
   provider: LLMProviderInterface;
   providerName: string;
   model: string;
+  source: AiProviderSource;
 }
 
 const providerCache = new Map<string, { bundle: ProviderBundle | null; at: number }>();
@@ -42,49 +43,32 @@ const ORG_CTX_TTL_MS = 60 * 1000;
 
 /** Solo para tests: limpia los caches por org (providers y contexto). */
 export function clearAiAssistantCache() {
-  providerCache.clear();
+  clearGlobalAiProviderCache();
   orgContextCache.clear();
 }
 
-async function getProviderForOrg(orgId: string): Promise<ProviderBundle | null> {
-  const cached = providerCache.get(orgId);
+export function clearGlobalAiProviderCache() {
+  providerCache.clear();
+}
+
+async function getProviderForOrg(orgId: string, requestedProvider?: string): Promise<ProviderBundle | null> {
+  const cacheKey = `${orgId}:${requestedProvider || 'default'}`;
+  const cached = providerCache.get(cacheKey);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.bundle;
 
-  const { data, error } = await supabase
-    .from('ai_provider_configs')
-    .select('*')
-    .eq('organization_id', orgId)
-    .eq('is_active', true)
-    .order('created_at', { ascending: true });
-
   let bundle: ProviderBundle | null = null;
-  if (!error && data && data.length > 0) {
-    const sorted = [...data].sort((a: any, b: any) => {
-      const rank = (p: string) => {
-        const i = PROVIDER_PREFERENCE.indexOf(p as LLMProvider);
-        return i === -1 ? PROVIDER_PREFERENCE.length : i;
-      };
-      return rank(a.provider) - rank(b.provider);
-    });
-    const cfg: any = sorted[0];
-    const providerName = cfg.provider as LLMProvider;
-    if (providerName === 'openai' || providerName === 'anthropic') {
-      const llmConfig: LLMConfig = {
-        provider: providerName,
-        apiKey: cfg.api_key,
-        defaultModel: cfg.default_model || (providerName === 'openai' ? 'gpt-4o' : 'claude-3-5-sonnet-20241022'),
-        baseUrl: cfg.base_url || undefined,
-      };
-      try {
-        const provider = providerName === 'openai' ? new OpenAIProvider(llmConfig) : new AnthropicProvider(llmConfig);
-        bundle = { provider, providerName, model: llmConfig.defaultModel };
-      } catch (e) {
-        console.error('[AIAssistant] No se pudo instanciar provider:', e);
-        bundle = null;
-      }
+  const resolved = await aiAccessService.resolveProvider(orgId, requestedProvider);
+  if (resolved) {
+    const { providerName, config: llmConfig, source } = resolved;
+    try {
+      const provider = providerName === 'anthropic' ? new AnthropicProvider(llmConfig) : new OpenAIProvider(llmConfig);
+      bundle = { provider, providerName, model: llmConfig.defaultModel, source };
+    } catch (e) {
+      console.error('[AIAssistant] No se pudo instanciar provider:', e);
+      bundle = null;
     }
   }
-  providerCache.set(orgId, { bundle, at: Date.now() });
+  providerCache.set(cacheKey, { bundle, at: Date.now() });
   return bundle;
 }
 
@@ -199,20 +183,42 @@ async function buildAssistantSystem(baseSystem: string, orgId: string): Promise<
 
 async function complete(orgId: string, system: string, messages: LLMMessage[], maxTokens: number): Promise<{ text: string; provider: string; model: string }> {
   const bundle = await getProviderForOrg(orgId);
-  if (!bundle) throw new SendMessageError(503, 'No hay un proveedor de IA configurado para esta organización');
-  const response = await bundle.provider.generateCompletion({
-    provider: bundle.providerName as LLMProvider,
-    model: bundle.model,
-    messages: [{ role: 'system', content: system }, ...messages],
-    temperature: 0.6,
-    maxTokens,
-  });
-  return { text: response.content.trim(), provider: bundle.providerName, model: bundle.model };
+  if (!bundle) throw new SendMessageError(503, 'No hay un proveedor de IA disponible para esta organización');
+  const requestMessages = [{ role: 'system' as const, content: system }, ...messages];
+  const reserveEstimate = Math.ceil(requestMessages.reduce((sum, item) => sum + item.content.length, 0) / 3) + maxTokens;
+  let reserved = 0;
+  try {
+    if (bundle.source === 'platform') {
+      try { reserved = await aiAccessService.reservePlatformTokens(orgId, reserveEstimate); }
+      catch (error) {
+        if (error instanceof AiUsageLimitError) throw new SendMessageError(402, error.message);
+        throw error;
+      }
+    }
+    const response = await bundle.provider.generateCompletion({
+      provider: bundle.providerName as LLMProvider,
+      model: bundle.model,
+      messages: requestMessages,
+      temperature: 0.6,
+      maxTokens,
+    });
+    if (reserved) {
+      const actual = response.usage?.totalTokens || Math.ceil((requestMessages.reduce((sum, item) => sum + item.content.length, 0) + response.content.length) / 3);
+      await aiAccessService.settlePlatformTokens(orgId, reserved, actual);
+    }
+    return { text: response.content.trim(), provider: bundle.providerName, model: bundle.model };
+  } catch (error) {
+    if (reserved) {
+      try { await aiAccessService.settlePlatformTokens(orgId, reserved, 0); }
+      catch (settlementError) { console.error('[AIAssistant] No se pudo liberar la reserva de tokens:', settlementError); }
+    }
+    throw error;
+  }
 }
 
 /**
  * Generación de texto genérico para la org (insights, resúmenes, etc.).
- * Reutiliza la resolución de provider de ai_provider_configs. Devuelve null
+ * Reutiliza la resolución de provider de platform_ai_provider_configs. Devuelve null
  * si la org no tiene provider configurado o la llamada falla.
  */
 export async function generateOrgText(
@@ -220,24 +226,39 @@ export async function generateOrgText(
   system: string,
   user: string,
   maxTokens = 600,
-  temperature = 0.5
+  temperature = 0.5,
+  options?: { provider?: string; model?: string }
 ): Promise<{ text: string; provider: string; model: string } | null> {
   try {
-    const bundle = await getProviderForOrg(orgId);
+    const bundle = await getProviderForOrg(orgId, options?.provider);
     if (!bundle) return null;
-    const response = await bundle.provider.generateCompletion({
-      provider: bundle.providerName as LLMProvider,
-      model: bundle.model,
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
-      temperature,
-      maxTokens,
-    });
-    const text = response.content.trim();
-    return text ? { text, provider: bundle.providerName, model: bundle.model } : null;
+    const selectedModel = options?.model || bundle.model;
+    const messages: LLMMessage[] = [{ role: 'user', content: user }];
+    const requestMessages = [{ role: 'system' as const, content: system }, ...messages];
+    const reserveEstimate = Math.ceil(requestMessages.reduce((sum, item) => sum + item.content.length, 0) / 3) + maxTokens;
+    let reserved = 0;
+    try {
+      if (bundle.source === 'platform') {
+        try { reserved = await aiAccessService.reservePlatformTokens(orgId, reserveEstimate); }
+        catch (error) { if (error instanceof AiUsageLimitError) throw new SendMessageError(402, error.message); throw error; }
+      }
+      const response = await bundle.provider.generateCompletion({ provider: bundle.providerName as LLMProvider, model: selectedModel, messages: requestMessages, temperature, maxTokens });
+      if (reserved) {
+        const actual = response.usage?.totalTokens || Math.ceil((requestMessages.reduce((sum, item) => sum + item.content.length, 0) + response.content.length) / 3);
+        await aiAccessService.settlePlatformTokens(orgId, reserved, actual);
+      }
+      const text = response.content.trim();
+      return text ? { text, provider: bundle.providerName, model: selectedModel } : null;
+    } catch (error) {
+      if (reserved) {
+        try { await aiAccessService.settlePlatformTokens(orgId, reserved, 0); }
+        catch (settlementError) { console.error('[AIAssistant] No se pudo liberar la reserva de tokens:', settlementError); }
+      }
+      if (error instanceof SendMessageError) throw error;
+      throw error;
+    }
   } catch (e: any) {
+    if (e instanceof SendMessageError && e.status === 402) throw e;
     console.warn('[AIAssistant] generateOrgText falló:', e?.message);
     return null;
   }

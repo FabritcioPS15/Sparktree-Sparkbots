@@ -25,11 +25,15 @@ export const queryKeys = {
   analytics: {
     full: (orgId: OrgId, channel?: string) => tenantKey(orgId, 'analytics', 'full', channel ?? 'all'),
   },
+  reports: {
+    data: (orgId: OrgId, type: string, from: string, to: string) => tenantKey(orgId, 'reports', type, from, to),
+  },
   crm: {
     clients: (orgId: OrgId) => tenantKey(orgId, 'crm', 'clients'),
     // V6 — página server-side del directorio (sin filtros cliente).
     clientsPage: (orgId: OrgId, params?: unknown) => tenantKey(orgId, 'crm', 'clients-page', params ?? null),
     leads: (orgId: OrgId) => tenantKey(orgId, 'crm', 'leads'),
+    leadSummary: (orgId: OrgId) => tenantKey(orgId, 'crm', 'lead-summary'),
     deals: (orgId: OrgId) => tenantKey(orgId, 'crm', 'deals'),
     pipeline: (orgId: OrgId) => tenantKey(orgId, 'crm', 'pipeline'),
   },
@@ -154,7 +158,7 @@ export const queryKeys = {
     auditLogs: (orgId: OrgId, params?: unknown) => tenantKey(orgId, 'users', 'audit-logs', params ?? null),
   },
   ai: {
-    providers: (orgId: OrgId) => tenantKey(orgId, 'ai', 'providers'),
+    providers: () => ['platform', 'ai', 'providers'] as const,
   },
   settings: {
     org: (orgId: OrgId) => tenantKey(orgId, 'settings', 'organization'),
@@ -165,5 +169,6 @@ export const queryKeys = {
     list: (orgId: OrgId) => tenantKey(orgId, 'organizations', 'list'),
     admin: (orgId: OrgId) => tenantKey(orgId, 'organizations', 'admin'),
     adminProfile: (orgId: OrgId, companyId: string) => tenantKey(orgId, 'organizations', 'admin-profile', companyId),
+    businessProfile: (orgId: OrgId) => tenantKey(orgId, 'organizations', 'business-profile'),
   },
 } as const;

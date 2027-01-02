@@ -4,15 +4,17 @@ import {
   BookOpen, Clock, Workflow, MoreHorizontal,
   ShoppingBag, Tag, MessageSquareText, Sparkles,
   Bell, Webhook,
-  Activity, Globe, DollarSign,
+  Activity, Globe, DollarSign, BrainCircuit,
   Mail, Calendar as CalendarIcon,
   FileText, Megaphone, Cloud,
-  Goal, ListTodo, Timer, Sun, Star
+  Goal, ListTodo, Timer, Sun, UserCog
 } from 'lucide-react';
 import { SiDialogflow } from 'react-icons/si';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } from 'react-icons/fa';
 import { IoShareSocialSharp } from 'react-icons/io5';
 import type { Permission } from '../../types/permissions';
+import { WhatsAppCloudIcon } from '../ui/WhatsAppCloudIcon';
+import { WhatsAppQrIcon } from '../ui/WhatsAppQrIcon';
 
 export interface SubMenuItem {
   label: string;
@@ -72,7 +74,6 @@ export const sidebarGroups: SidebarGroup[] = [
     items: [
       { icon: BarChart3, label: 'Resumen CRM', path: '/crm', permission: 'crm.read' },
       { icon: Users, label: 'Clientes', path: '/clients', permission: 'contacts.read' },
-      { icon: Sparkles, label: 'Potenciales', path: '/clients/potentials', permission: 'leads.read' },
       { icon: TrendingUp, label: 'Leads', path: '/leads', permission: 'leads.read' },
       { icon: Goal, label: 'Pipeline', path: '/pipeline', permission: 'crm.read' },
     ],
@@ -99,8 +100,8 @@ export const sidebarGroups: SidebarGroup[] = [
             path: '/whatsapp',
             icon: FaWhatsapp,
             subItems: [
-              { label: 'Conectar por QR', path: '/whatsapp-qr' },
-              { label: 'API de WhatsApp', path: '/whatsapp-api' },
+              { label: 'Conectar por QR', path: '/whatsapp-qr', icon: WhatsAppQrIcon },
+              { label: 'API de WhatsApp', path: '/whatsapp-api', icon: WhatsAppCloudIcon },
             ],
           },
           { label: 'Instagram', path: '/instagram-config', icon: FaInstagram },
@@ -111,7 +112,7 @@ export const sidebarGroups: SidebarGroup[] = [
       },
       { icon: BarChart3, label: 'Analíticas', path: '/analytics', permission: 'reports.read' },
       { icon: FileText, label: 'Reportes', path: '/reports', permission: 'reports.read' },
-      { icon: SiDialogflow, label: 'Constructor de bots', path: '/flow-manager', permission: 'automations.read' },
+      { icon: SiDialogflow, label: 'Automatizaciones', path: '/flow-manager', permission: 'automations.read' },
       { icon: MessageSquareText, label: 'Respuestas internas', path: '/message-templates', permission: 'templates.read' },
       { icon: Cloud, label: 'Plantillas de Meta', path: '/whatsapp-templates', permission: 'integrations.read' },
       { icon: BookOpen, label: 'Bases de conocimiento', path: '/knowledge-bases', permission: 'knowledge.read' },
@@ -119,10 +120,14 @@ export const sidebarGroups: SidebarGroup[] = [
       { icon: Tag, label: 'Promociones', path: '/promotions', permission: 'promotions.read' },
       { icon: Mail, label: 'Redactar correo', path: '/email', permission: 'settings.read' },
       { icon: Timer, label: 'SLA', path: '/sla', permission: 'sla.read' },
-      { icon: Star, label: 'Encuestas', path: '/surveys', permission: 'reports.read' },
-      { icon: Clock, label: 'Horarios de atención', path: '/business-hours', permission: 'automations.read' },
-      { icon: Workflow, label: 'Asignación', path: '/assignment-rules', permission: 'conversations.assign' },
-      { icon: Webhook, label: 'Webhooks / API', path: '/webhooks', permission: 'integrations.read' },
+      { icon: BrainCircuit, label: 'IA de SparkTree', path: '/ai', permission: 'ai.use' },
+      {
+        icon: UserCog, label: 'Agentes', path: '/agents', permission: 'team.read',
+        subItems: [
+          { label: 'Reglas, simulador e historial', path: '/assignment-rules', icon: Workflow, permission: 'conversations.assign' },
+          { label: 'Horarios de atención', path: '/business-hours', icon: Clock, permission: 'automations.read' },
+        ],
+      },
     ],
   },
   {
@@ -135,6 +140,8 @@ export const sidebarGroups: SidebarGroup[] = [
       { icon: Users, label: 'Usuarios y Roles', path: '/admin/staff', permission: 'platform.manage' },
       { icon: DollarSign, label: 'Métricas del Negocio', path: '/superadmin/business-metrics', permission: 'platform.manage' },
       { icon: Activity, label: 'Logs del Sistema', path: '/superadmin/system-logs', permission: 'platform.manage' },
+      { icon: BrainCircuit, label: 'Proveedores de IA', path: '/ai/providers', permission: 'platform.manage' },
+      { icon: Webhook, label: 'Webhooks / API', path: '/webhooks', permission: 'platform.manage' },
     ]
   }
 ];

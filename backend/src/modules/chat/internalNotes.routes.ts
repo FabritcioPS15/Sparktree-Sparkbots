@@ -5,6 +5,13 @@ import { tenantMiddleware, TenantRequest } from '../../core/middleware/tenant';
 const router = Router();
 
 const fail = (res: Response, error: any, fallback: string) => {
+  const schemaUnavailable = error?.code === '42703'
+    || error?.code === 'PGRST204'
+    || /column .* does not exist/i.test(error?.message || '');
+  if (schemaUnavailable) {
+    res.status(503).json({ error: 'Las notas por cliente requieren aplicar la migración 022_internal_notes_collaboration.sql.' });
+    return;
+  }
   const status = error instanceof NoteError ? error.statusCode : 500;
   if (status >= 500) console.error(fallback, error);
   res.status(status).json({ error: status >= 500 ? fallback : error.message });

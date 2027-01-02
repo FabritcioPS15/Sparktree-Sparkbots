@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogOut, QrCode, RefreshCw, Smartphone } from 'lucide-react';
+import { LogOut, QrCode, RefreshCw } from 'lucide-react';
 import { getQRStatus, initializeQR, logoutQR } from '../../../services/api';
 import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -13,6 +13,7 @@ import { LIST_PRIMARY, LIST_CELL } from '../../../components/ui/listStyles';
 import { PageLoader } from '../../../components/layout/PageLoader';
 import { EcosystemStatus } from '../components/ConnectionLayout';
 import { SetupSteps, ConnectionSetup } from '../components/ConnectionSetup';
+import { WhatsAppQrIcon } from '../../../components/ui/WhatsAppQrIcon';
 
 interface Session {
   status: string;
@@ -82,7 +83,7 @@ function QRSession() {
       <section className="card-panel p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="crm-section flex items-center gap-3">
-            <Smartphone size={20} /> {connected ? 'Dispositivo vinculado' : 'Vincular dispositivo'}
+            <WhatsAppQrIcon className="h-5 w-5" /> {connected ? 'Dispositivo vinculado' : 'Vincular dispositivo'}
           </h2>
           {!session.isError && <StatusBadge status={connected ? 'connected' : data?.qr ? 'pending' : failed ? 'error' : waiting ? 'connecting' : data?.status || 'disconnected'} />}
         </div>

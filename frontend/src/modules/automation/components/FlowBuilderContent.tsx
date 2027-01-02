@@ -837,14 +837,14 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
                     }}
                     role="button"
                     tabIndex={0}
-                    aria-label="Cambiar nombre del flujo"
+                    aria-label="Cambiar nombre de la automatización"
                     onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setTempName(flowName); setIsEditingName(true); } }}
-                    title="Editar nombre del flujo"
+                    title="Editar nombre de la automatización"
                     className="flex min-w-0 h-9 items-center gap-2.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 px-2 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
                   >
                     {(() => { const HeaderIcon = FLOW_ICONS[flowIcon] || Bot; return <HeaderIcon className="w-4 h-4 shrink-0 text-accent-500" />; })()}
                     <h1 className="text-base font-semibold text-slate-900 dark:text-white tracking-tight truncate max-w-[220px] lg:max-w-[320px]" title={flowName}>
-                      {flowName || 'Flujo sin nombre'}
+                      {flowName || 'Automatización sin nombre'}
                     </h1>
                     <Edit2 className="w-3.5 h-3.5 shrink-0 text-slate-400 group-hover/edit-name:text-slate-600 dark:group-hover/edit-name:text-slate-200 transition-colors" />
                   </div>
@@ -1118,7 +1118,7 @@ export const FlowBuilderContent = ({ flowData, onBack }: FlowBuilderContentProps
               {activeTab === 'propiedades' && !selectedNode && (
                 <div className="space-y-5 text-slate-900 dark:text-white">
                   <div>
-                    <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-200">Nombre del flujo</label>
+                    <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-200">Nombre de la automatización</label>
                     <input value={flowName} onChange={(e) => setFlowName(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium outline-none transition focus:border-accent-500 focus:ring-2 focus:ring-accent-500/15 dark:border-slate-700 dark:bg-slate-800/70 dark:text-white" />
                   </div>
                   <div>

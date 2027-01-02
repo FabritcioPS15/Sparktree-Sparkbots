@@ -114,10 +114,10 @@ export const FlowManager = () => {
   const duplicateFlow = async (flow: FlowBot) => {
     try {
       await flowService.duplicateFlow(flow.id);
-      addNotification({ type: 'success', title: 'Flujo duplicado', message: `"${flow.name}" fue duplicado correctamente.` });
+      addNotification({ type: 'success', title: 'Automatización duplicada', message: `"${flow.name}" fue duplicada correctamente.` });
       await refreshFlows();
     } catch (err) {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo duplicar el flujo.' });
+      addNotification({ type: 'error', title: 'Error', message: 'No se pudo duplicar la automatización.' });
       console.error('Error duplicating flow:', err);
     }
   };
@@ -127,10 +127,10 @@ export const FlowManager = () => {
     setDeleting(true);
     try {
       await flowService.deleteFlow(deleteTarget.id);
-      addNotification({ type: 'success', title: 'Flujo eliminado', message: `"${deleteTarget.name}" fue eliminado correctamente.` });
+      addNotification({ type: 'success', title: 'Automatización eliminada', message: `"${deleteTarget.name}" fue eliminada correctamente.` });
       await refreshFlows();
     } catch (err) {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar el flujo.' });
+      addNotification({ type: 'error', title: 'Error', message: 'No se pudo eliminar la automatización.' });
       console.error('Error deleting flow:', err);
     } finally {
       setDeleting(false);
@@ -155,14 +155,14 @@ export const FlowManager = () => {
           : [{ id: 'trigger_1', type: 'trigger', position: { x: 100, y: 100 }, data: { label: 'Inicio', keywords: newFlowData.triggers, icon: newFlowData.icon } }],
         edges: tpl ? tpl.edges : [],
       });
-      addNotification({ type: 'success', title: tpl ? 'Flujo creado desde plantilla' : 'Flujo creado', message: `"${newFlowData.name}" fue creado. Ahora puedes configurarlo.` });
+      addNotification({ type: 'success', title: tpl ? 'Automatización creada desde plantilla' : 'Automatización creada', message: `"${newFlowData.name}" fue creada. Ahora puedes configurarla.` });
       await refreshFlows();
       setShowCreateForm(false);
       setNewFlowData({ name: '', description: '', category: 'other', triggers: [], icon: DEFAULT_FLOW_ICON });
       setSelectedTemplate(null);
       openFlowBuilder(newFlow);
     } catch (err) {
-      addNotification({ type: 'error', title: 'Error', message: 'No se pudo crear el flujo.' });
+      addNotification({ type: 'error', title: 'Error', message: 'No se pudo crear la automatización.' });
       console.error('Error creating flow:', err);
     }
   };
@@ -185,7 +185,7 @@ export const FlowManager = () => {
   const columns = [
     {
       key: 'flow',
-      header: 'Flujo',
+      header: 'Automatización',
       render: (_: any, flow: FlowBot) => (
         <div className="flex items-center gap-4">
           <div className={`w-10 h-10 rounded-xl flex items-center justify-center p-2 text-white transition-colors duration-500 ${flow.status === 'active' ? 'bg-accent-500 shadow-md shadow-accent-500/20' : 'bg-slate-900'}`}>
@@ -269,7 +269,7 @@ export const FlowManager = () => {
         <div onClick={(e) => e.stopPropagation()}>
           <KebabMenu actions={[
             ...(canManageAutomations ? [
-              { label: 'Abrir constructor', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => openFlowBuilder(flow) },
+              { label: 'Editar automatización', icon: <Edit className="w-3.5 h-3.5" />, onClick: () => openFlowBuilder(flow) },
               { label: 'Duplicar', icon: <Copy className="w-3.5 h-3.5" />, onClick: () => duplicateFlow(flow) },
               { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(flow), variant: 'danger' as const },
             ] : []),
@@ -293,8 +293,8 @@ export const FlowManager = () => {
     );
   };
 
-  if (loading) return <PageLoader sectionName="Gestor de Flujos" />;
-  if (loadError) return <PageContainer><PageHeader title="Constructor de Bots AI" /><PageBody><ErrorState message="No se pudieron cargar los flujos." onRetry={() => { void refreshFlows(); }} /></PageBody></PageContainer>;
+  if (loading) return <PageLoader sectionName="Automatizaciones" />;
+  if (loadError) return <PageContainer><PageHeader title="Automatizaciones" /><PageBody><ErrorState message="No se pudieron cargar las automatizaciones." onRetry={() => { void refreshFlows(); }} /></PageBody></PageContainer>;
 
   const totalFlows = flows.length;
   const activeFlows = flows.filter(f => f.status === 'active').length;
@@ -303,16 +303,15 @@ export const FlowManager = () => {
     <PageContainer>
       {renderEditor()}
       <PageHeader
-        title="Gestor de"
-        highlight="flujos"
-        description="Organiza tus automatizaciones, revisa su estado y abre el constructor para editarlas."
+        title="Automatizaciones"
+        description="Organiza tus respuestas automáticas y revisa su estado desde un solo lugar."
         icon={Bot}
         action={
           <div className="flex items-center gap-3">
             <CountBadge count={flows.length} />
             {canManageAutomations && (
               <HeaderButton onClick={() => setShowCreateForm(true)} icon={<Plus className="w-4 h-4" />}>
-                Nuevo Flujo
+                Nueva automatización
               </HeaderButton>
             )}
           </div>
@@ -325,13 +324,13 @@ export const FlowManager = () => {
         <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100 dark:border-slate-800">
             <div>
-              <h2 className={LIST_PRIMARY}>Tus flujos</h2>
+              <h2 className={LIST_PRIMARY}>Tus automatizaciones</h2>
               <p className={LIST_SECONDARY}>{totalFlows} en total · {activeFlows} activos · {inactiveFlows} inactivos</p>
             </div>
             <ViewToggle value={viewMode} onChange={setViewMode} />
           </div>
           <div className="flex flex-col gap-3 mb-5 sm:flex-row sm:items-center">
-            <SearchBar value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar flujos..." className="flex-1" />
+            <SearchBar value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar automatizaciones..." className="flex-1" />
             <div className="flex flex-wrap items-center gap-2">
             <Dropdown
               value={filterCategory}
@@ -350,9 +349,9 @@ export const FlowManager = () => {
           {filteredAndSortedFlows.length === 0 ? (
             <EmptyState
               icon={Bot}
-              title={searchTerm || filterCategory !== 'all' ? 'No hay coincidencias' : 'No hay flujos'}
-              description={searchTerm || filterCategory !== 'all' ? 'Prueba con otros filtros.' : 'Crea tu primer flujo para comenzar.'}
-              actionLabel={canManageAutomations && !searchTerm && filterCategory === 'all' ? 'Crear flujo' : undefined}
+              title={searchTerm || filterCategory !== 'all' ? 'No hay coincidencias' : 'No hay automatizaciones'}
+              description={searchTerm || filterCategory !== 'all' ? 'Prueba con otros filtros.' : 'Crea tu primera automatización para comenzar.'}
+              actionLabel={canManageAutomations && !searchTerm && filterCategory === 'all' ? 'Crear automatización' : undefined}
               onAction={canManageAutomations && !searchTerm && filterCategory === 'all' ? () => setShowCreateForm(true) : undefined}
             />
           ) : viewMode === 'grid' ? (
@@ -417,13 +416,13 @@ export const FlowManager = () => {
                       <button
                         onClick={() => openFlowBuilder(flow)}
                         className="inline-flex items-center gap-2 px-3 h-9 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg text-sm font-semibold hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent-500"
-                        title="Abrir Constructor de Flujos"
+                        title="Editar automatización"
                       >
-                        <Edit className="w-3.5 h-3.5" /> Editar flujo
+                        <Edit className="w-3.5 h-3.5" /> Editar
                       </button>
                       <KebabMenu actions={[
-                        { label: 'Duplicar flujo', icon: <Copy className="w-4 h-4" />, onClick: () => duplicateFlow(flow) },
-                        { label: 'Eliminar flujo', icon: <Trash2 className="w-4 h-4" />, onClick: () => setDeleteTarget(flow), variant: 'danger' },
+                        { label: 'Duplicar automatización', icon: <Copy className="w-4 h-4" />, onClick: () => duplicateFlow(flow) },
+                        { label: 'Eliminar automatización', icon: <Trash2 className="w-4 h-4" />, onClick: () => setDeleteTarget(flow), variant: 'danger' },
                       ]} />
                     </div>
                     )}
@@ -447,7 +446,7 @@ export const FlowManager = () => {
         <Modal
           open={showCreateForm}
           onClose={() => setShowCreateForm(false)}
-          title="Crear Nuevo Flujo"
+          title="Crear automatización"
           size="xl"
           icon={<div className="w-10 h-10 bg-gradient-to-br from-accent-500 to-accent-600 rounded-xl flex items-center justify-center shadow-lg"><Bot className="w-5 h-5 text-black" /></div>}
           footer={
@@ -456,7 +455,7 @@ export const FlowManager = () => {
                 Cancelar
               </Button>
               <Button onClick={createFlow} disabled={!newFlowData.name.trim()}>
-                Crear flujo
+                Crear automatización
               </Button>
             </div>
           }
@@ -509,7 +508,7 @@ export const FlowManager = () => {
               )}
             </div>
             <div>
-              <label htmlFor="new-flow-name" className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200"><Bot className="h-4 w-4 text-slate-400" /> Nombre del flujo</label>
+              <label htmlFor="new-flow-name" className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200"><Bot className="h-4 w-4 text-slate-400" /> Nombre de la automatización</label>
               <div className="relative">
                 <Bot className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                 <input id="new-flow-name" required type="text" value={newFlowData.name} onChange={e => setNewFlowData({ ...newFlowData, name: e.target.value })}
@@ -562,11 +561,11 @@ export const FlowManager = () => {
           </div>
         </Modal>
 
-        {/* Modal de Detalles y Estadísticas de Flujo */}
+        {/* Modal de detalles y estadísticas de automatización */}
         <Modal
           open={!!selectedDetailFlow}
           onClose={() => setSelectedDetailFlow(null)}
-          title={selectedDetailFlow?.name || 'Detalles del Flujo'}
+          title={selectedDetailFlow?.name || 'Detalles de la automatización'}
           size="lg"
           icon={selectedDetailFlow ? (() => { const FlowIcon = getFlowIcon(selectedDetailFlow); return <FlowIcon className="w-5 h-5 text-slate-500" />; })() : <Bot className="w-5 h-5 text-slate-500" />}
           footer={
@@ -587,7 +586,7 @@ export const FlowManager = () => {
                   className="flex-1 h-10 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl text-[13px] font-semibold transition-all flex items-center justify-center gap-2"
                 >
                   <Edit className="w-3.5 h-3.5" />
-                  <span>Abrir Constructor</span>
+                  <span>Editar automatización</span>
                 </button>
               )}
             </div>
@@ -641,7 +640,7 @@ export const FlowManager = () => {
                             await flowService.updateFlow(selectedDetailFlow.id, { description: tempDescription });
                             setSelectedDetailFlow({ ...selectedDetailFlow, description: tempDescription });
                             setIsEditingDescription(false);
-                            addNotification({ type: 'success', title: 'Flujo actualizado', message: 'La descripción se guardó correctamente.' });
+                            addNotification({ type: 'success', title: 'Automatización actualizada', message: 'La descripción se guardó correctamente.' });
                             refreshFlows();
                           } catch (err) {
                             addNotification({ type: 'error', title: 'Error', message: 'No se pudo actualizar la descripción.' });
@@ -734,7 +733,7 @@ export const FlowManager = () => {
         open={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={deleteFlow}
-        title="Eliminar flujo"
+        title="Eliminar automatización"
         message={`¿Eliminar "${deleteTarget?.name || ''}"? Esta acción no se puede deshacer.`}
         confirmText="Eliminar"
         variant="danger"

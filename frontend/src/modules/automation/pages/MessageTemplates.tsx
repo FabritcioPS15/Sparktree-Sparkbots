@@ -215,7 +215,7 @@ export const MessageTemplates = () => {
     <PageContainer>
       <PageHeader
         title="Plantillas de Mensajes"
-        description="Plantillas de texto internas para mensajes manuales, campañas y recordatorios — no requieren aprobación de Meta (para templates oficiales de WhatsApp ve a Templates WhatsApp)"
+        description="Plantillas de texto internas para mensajes manuales, campañas y recordatorios — no requieren aprobación de Meta."
         icon={MessageSquare}
         action={
           <div className="flex items-center gap-3">

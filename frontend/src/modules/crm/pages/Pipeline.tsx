@@ -23,7 +23,7 @@ import { ErrorState } from '../../../components/ui/ErrorState';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { useNotifications } from '../../../contexts/NotificationContext';
-import { queryKeys } from '../../../services/queryKeys';
+import { queryKeys, tenantKey } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 
@@ -81,8 +81,11 @@ export const Pipeline = () => {
   const conversations = pipelineQuery.data?.conversations || [];
   const contacts = pipelineQuery.data?.contacts || [];
 
-  const refreshPipeline = () =>
-    queryClient.invalidateQueries({ queryKey: queryKeys.crm.pipeline(organizationId) });
+  const refreshPipeline = () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.crm.pipeline(organizationId) });
+    void queryClient.invalidateQueries({ queryKey: tenantKey(organizationId, 'crm') });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.crm(organizationId) });
+  };
 
   // Deals guardados en localStorage (fallback cuando el backend falla)
   // se inyectan en las etapas del pipeline para seguir visibles.
@@ -217,6 +220,8 @@ export const Pipeline = () => {
         setLocalVersion((v) => v + 1);
       } else {
         await updateCrmDeal(dealId, { stage: newStage });
+        void queryClient.invalidateQueries({ queryKey: tenantKey(organizationId, 'crm') });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.crm(organizationId) });
       }
     } catch (error) {
       addNotification({ type: 'error', title: 'Cambio de etapa', message: 'No se pudo mover la oportunidad.' });

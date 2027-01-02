@@ -252,7 +252,17 @@ function businessWindowsForLocalDay(
     }
     windows.push({ start: startUtc, end: endUtc });
   }
-  return windows.sort((a, b) => a.start.getTime() - b.start.getTime());
+  const sorted = windows.sort((a, b) => a.start.getTime() - b.start.getTime());
+  const merged: Array<{ start: Date; end: Date }> = [];
+  for (const window of sorted) {
+    const previous = merged[merged.length - 1];
+    if (previous && window.start.getTime() <= previous.end.getTime()) {
+      if (window.end > previous.end) previous.end = window.end;
+    } else {
+      merged.push({ ...window });
+    }
+  }
+  return merged;
 }
 
 function addDaysKey(key: string, delta: number): string {

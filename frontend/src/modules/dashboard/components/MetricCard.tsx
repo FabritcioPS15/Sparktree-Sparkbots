@@ -6,6 +6,7 @@ import { cn } from '../../../utils/cn';
 interface MetricCardProps {
   title: string;
   value: string | number;
+  description?: string;
   icon?: React.ReactNode;
   trend?: {
     value: number; // e.g., 18 for +18%
@@ -16,7 +17,7 @@ interface MetricCardProps {
   delay?: number; // for staggered animations
 }
 
-export const MetricCard: React.FC<MetricCardProps> = ({ title, value, icon, trend, sparkline, delay = 0 }) => {
+export const MetricCard: React.FC<MetricCardProps> = ({ title, value, description, icon, trend, sparkline, delay = 0 }) => {
   const isPositive = trend?.direction === 'up';
   const isNegative = trend?.direction === 'down';
   const isNeutral = trend?.direction === 'neutral';
@@ -33,6 +34,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({ title, value, icon, tren
           <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
             {value}
           </h2>
+          {description && <p className="max-w-[24ch] text-xs leading-4 text-slate-500 dark:text-slate-400">{description}</p>}
           
           {trend && (
             <div className="flex items-center gap-2">

@@ -7,16 +7,19 @@ import { CountBadge } from '../../../components/ui/CountBadge';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
 import { PageLoader } from '../../../components/layout/PageLoader';
-import { DataTable } from '../../../components/ui/DataTable';
+import { ResponsiveList } from '../../../components/ui/ResponsiveList';
 import { Modal } from '../../../components/ui/Modal';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { Badge } from '../../../components/ui/Badge';
 import { KebabMenu } from '../../../components/ui/KebabMenu';
+import { TableCard } from '../../../components/ui/TableCard';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useNotifications } from '../../../contexts/NotificationContext';
 import { adminService } from '../../../services/adminService';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
+import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { SystemUser, Organization, CreateUserDTO, UserRole } from '../../../types/admin';
 import { tenantKey } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -153,8 +156,8 @@ export const StaffManagement = () => {
             {user.full_name?.[0] || user.email[0].toUpperCase()}
           </div>
           <div>
-            <div className="font-bold text-slate-900 dark:text-white">{user.full_name || 'Sin nombre'}</div>
-            <div className="text-xs text-gray-400 font-bold">{user.email}</div>
+            <div className={`${LIST_PRIMARY} truncate`}>{user.full_name || 'Sin nombre'}</div>
+            <div className={LIST_SECONDARY}>{user.email}</div>
           </div>
         </div>
       )
@@ -202,17 +205,6 @@ export const StaffManagement = () => {
         </div>
       )
     },
-    {
-      key: 'actions',
-      header: '',
-      className: 'w-12',
-      render: (_: any, user: SystemUser) => (
-        <KebabMenu actions={[
-          { label: 'Editar', icon: <SettingsIcon className="w-3.5 h-3.5" />, onClick: () => setEditingUser(user) },
-          { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(user.id), variant: 'danger' },
-        ]} />
-      )
-    }
   ];
 
   if (loading) return <PageLoader sectionName="Usuarios" />;
@@ -241,9 +233,9 @@ export const StaffManagement = () => {
       />
 
       <PageBody>
-        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-100 dark:border-slate-600/60 shadow-sm overflow-hidden p-6">
-          <div className="flex items-center gap-3 mb-4">
-            <SearchBar value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar usuarios por nombre o email..." className="flex-1" />
+        <TableCard>
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <SearchBar value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }} placeholder="Buscar usuarios por nombre o email..." className="w-full flex-1" />
             <Dropdown
               value={roleFilter}
               onChange={(v) => setRoleFilter(v)}
@@ -259,16 +251,19 @@ export const StaffManagement = () => {
             <ViewToggle value={viewMode} onChange={setViewMode} />
           </div>
 
-          <DataTable
+          <ResponsiveList
             columns={columns}
             data={paginatedUsers}
-            pagination={{
-              currentPage,
-              totalPages,
-              onPageChange: setCurrentPage
-            }}
+            view={viewMode}
+            getId={(row) => row.id}
+            emptyMessage="No hay usuarios que coincidan con la búsqueda."
+            pagination={{ currentPage, totalPages: Math.max(1, totalPages), onPageChange: setCurrentPage }}
+            actions={(row) => [{ element: <KebabMenu actions={[
+              { label: 'Editar', icon: <SettingsIcon className="w-3.5 h-3.5" />, onClick: () => setEditingUser(row) },
+              { label: 'Eliminar', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => setDeleteTarget(row.id), variant: 'danger' },
+            ]} /> }]}
           />
-        </div>
+        </TableCard>
       </PageBody>
 
       {/* Unified User Modal (Create/Edit) */}

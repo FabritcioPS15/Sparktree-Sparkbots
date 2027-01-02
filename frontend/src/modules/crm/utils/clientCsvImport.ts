@@ -90,6 +90,8 @@ export const getClientCsvHeaders = (text: string) => {
   return headers;
 };
 
+export const getClientCsvRows = (text: string) => parseCsv(text);
+
 export const suggestClientCsvMapping = (headers: string[]): ClientCsvMapping => {
   const normalized = headers.map(normalizeHeader);
   return Object.fromEntries(
@@ -100,8 +102,7 @@ export const suggestClientCsvMapping = (headers: string[]): ClientCsvMapping => 
   ) as ClientCsvMapping;
 };
 
-export const parseClientCsv = (text: string, existingClients: any[] = [], mapping?: ClientCsvMapping): ClientImportRow[] => {
-  const rows = parseCsv(text);
+export const parseClientRows = (rows: string[][], existingClients: any[] = [], mapping?: ClientCsvMapping): ClientImportRow[] => {
   if (rows.length < 2) throw new Error('El archivo debe incluir encabezados y al menos una fila de datos.');
   if (rows.length > 10_001) throw new Error('El archivo supera el límite de 10,000 filas por importación. Divídelo en archivos más pequeños.');
 
@@ -117,7 +118,7 @@ export const parseClientCsv = (text: string, existingClients: any[] = [], mappin
     customer: 'customer', cliente: 'customer', churned: 'churned', perdido: 'churned',
   };
 
-  return rows.slice(1).map((cells, index) => {
+  return rows.slice(1).map((cells, index) => ({ cells, index })).filter(({ cells }) => cells.some(cell => String(cell || '').trim() !== '')).map(({ cells, index }) => {
     const get = (key: keyof ClientImportValues) => columns[key] < 0 ? '' : (cells[columns[key]] || '').trim();
     const values: ClientImportValues = {
       name: get('name'),
@@ -145,3 +146,6 @@ export const parseClientCsv = (text: string, existingClients: any[] = [], mappin
     return row;
   });
 };
+
+export const parseClientCsv = (text: string, existingClients: any[] = [], mapping?: ClientCsvMapping): ClientImportRow[] =>
+  parseClientRows(parseCsv(text), existingClients, mapping);

@@ -120,7 +120,14 @@ export const InternalNotesPanel = ({ entityType, entityId, className }: Internal
             <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
           </div>
         ) : notesQuery.isError ? (
-          <p className={`${LIST_SECONDARY} text-center py-6`}>No se pudieron cargar las notas.</p>
+          <div role="alert" className="py-6 text-center">
+            <p className={`${LIST_SECONDARY} text-red-600 dark:text-red-400`}>
+              {(notesQuery.error as any)?.response?.data?.error || 'No se pudieron cargar las notas.'}
+            </p>
+            <button type="button" onClick={() => { void notesQuery.refetch(); }} className="mt-2 text-xs font-semibold underline underline-offset-2">
+              Reintentar
+            </button>
+          </div>
         ) : notes.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-8 text-center">
             <StickyNote className="h-6 w-6 text-slate-300 dark:text-slate-600" />

@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { requireModuleAccess } from '../../access/access.middleware';
+import { requireModuleAccess, requirePermission } from '../../access/access.middleware';
 import { aiAssistantService } from './aiAssistant.service';
 import { SendMessageError } from './conversationMessenger.service';
 
@@ -40,12 +40,12 @@ router.get('/conversations/:id/auto-reply', requireModuleAccess('ai.use'), handl
 ));
 
 // GET /api/ai-assistant/prompt — instrucciones personalizadas del asistente
-router.get('/prompt', requireModuleAccess('ai.use'), handle(async (req) =>
+router.get('/prompt', requirePermission('platform.manage'), handle(async (req) =>
   aiAssistantService.getAssistantPrompt(orgId(req)!)
 ));
 
 // PUT /api/ai-assistant/prompt — { prompt: string } (máx. 2000 chars)
-router.put('/prompt', requireModuleAccess('ai.configure'), handle(async (req) =>
+router.put('/prompt', requirePermission('platform.manage'), handle(async (req) =>
   aiAssistantService.setAssistantPrompt(orgId(req)!, String(req.body?.prompt ?? ''))
 ));
 

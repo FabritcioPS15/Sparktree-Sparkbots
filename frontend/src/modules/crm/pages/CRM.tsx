@@ -219,7 +219,7 @@ export const CRM = () => {
                 <span className="text-xs text-gray-500 font-bold uppercase">Total</span>
               </div>
               <p className="text-2xl font-black text-gray-900 dark:text-white">{dashboard.totalClients}</p>
-              <p className="text-xs text-gray-500 mt-1">Clientes</p>
+              <p className="text-xs text-gray-500 mt-1">Registros en el CRM</p>
             </div>
 
             <div className="bg-white dark:bg-dark-card rounded-xl p-5 border border-gray-200 dark:border-gray-800 shadow-sm">
@@ -230,7 +230,7 @@ export const CRM = () => {
                 <span className="text-xs text-gray-500 font-bold uppercase">Valor</span>
               </div>
               <p className="text-2xl font-black text-gray-900 dark:text-white">{formatCurrency(Number(dashboard.pipelineValue ?? dashboard.totalValue ?? 0))}</p>
-              <p className="text-xs text-gray-500 mt-1">Pipeline abierto</p>
+              <p className="text-xs text-gray-500 mt-1">{dashboard.openDeals || 0} oportunidades abiertas</p>
             </div>
 
             <div className="bg-white dark:bg-dark-card rounded-xl p-5 border border-gray-200 dark:border-gray-800 shadow-sm">
@@ -241,7 +241,7 @@ export const CRM = () => {
                 <span className="text-xs text-gray-500 font-bold uppercase">Conversión</span>
               </div>
               <p className="text-2xl font-black text-gray-900 dark:text-white">{dashboard.conversionRate || 0}%</p>
-              <p className="text-xs text-gray-500 mt-1">Tasa de conversión</p>
+              <p className="text-xs text-gray-500 mt-1">{dashboard.potentialClients || 0} leads y prospectos en captación</p>
             </div>
 
             <div className="bg-white dark:bg-dark-card rounded-xl p-5 border border-gray-200 dark:border-gray-800 shadow-sm">
@@ -252,9 +252,34 @@ export const CRM = () => {
                 <span className="text-xs text-gray-500 font-bold uppercase">Activos</span>
               </div>
               <p className="text-2xl font-black text-gray-900 dark:text-white">{dashboard.clientsByStatus?.customer || 0}</p>
-              <p className="text-xs text-gray-500 mt-1">Clientes activos</p>
+              <p className="text-xs text-gray-500 mt-1">Cuentas con estado cliente</p>
             </div>
           </div>
+        )}
+
+        {dashboard?.contactSources && (
+          <section className="mb-6 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-dark-card" aria-labelledby="crm-origins-title">
+            <div className="mb-3">
+              <h2 id="crm-origins-title" className="text-sm font-bold text-slate-900 dark:text-white">Contactos por origen</h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Los perfiles del Inbox y destinatarios de envíos se guardan aparte de los clientes CRM. Campañas y recordatorios cuentan registros cargados, así que una persona puede aparecer en más de un envío.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              {[
+                { label: 'CRM agregados manualmente', value: dashboard.contactSources.crmManual || 0 },
+                { label: 'CRM de otros orígenes', value: dashboard.contactSources.crmOtherSources || 0 },
+                { label: 'Perfiles de canales / Inbox', value: dashboard.contactSources.channelContacts || 0 },
+                { label: 'Destinatarios en campañas', value: dashboard.contactSources.campaignRecipients || 0 },
+                { label: 'Destinatarios en recordatorios', value: dashboard.contactSources.reminderRecipients || 0 },
+              ].map(item => (
+                <div key={item.label} className="min-w-0 rounded-lg bg-slate-50 px-3 py-2.5 dark:bg-slate-900/60">
+                  <p className="text-lg font-bold text-slate-900 dark:text-white">{item.value}</p>
+                  <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">{item.label}</p>
+                </div>
+              ))}
+            </div>
+          </section>
         )}
 
         <TableCard>

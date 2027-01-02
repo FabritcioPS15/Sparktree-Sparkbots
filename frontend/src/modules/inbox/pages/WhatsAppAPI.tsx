@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, Cloud, Copy, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
 import api, { getMarketingMessagesEligibility } from '../../../services/api';
 import { PageLoader } from '../../../components/layout/PageLoader';
 import { Button } from '../../../components/ui/Button';
@@ -14,6 +14,7 @@ import { useNotifications } from '../../../contexts/NotificationContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { queryKeys } from '../../../services/queryKeys';
+import { WhatsAppCloudIcon } from '../../../components/ui/WhatsAppCloudIcon';
 
 interface CloudConnection {
   id: string;
@@ -204,7 +205,7 @@ function CloudSetup() {
           {(hasLines || !canManageIntegrations) && (
             <section className="card-panel px-4 sm:px-5">
               <div className="flex flex-wrap items-center justify-between gap-3 py-4">
-                <h2 className="crm-section flex items-center gap-3"><Cloud size={20} /> Líneas de Cloud API</h2>
+                <h2 className="crm-section flex items-center gap-3"><WhatsAppCloudIcon className="h-5 w-5" /> Líneas de Cloud API</h2>
                 {canManageIntegrations && !showForm && (
                   <Button leftIcon={<Plus size={16} />} onClick={() => setShowForm(true)}>Añadir línea</Button>
                 )}

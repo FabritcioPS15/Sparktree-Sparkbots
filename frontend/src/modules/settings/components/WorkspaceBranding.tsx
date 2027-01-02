@@ -98,8 +98,8 @@ export const WorkspaceBranding = ({ organizationId }: { organizationId: string |
       <section className={cardClass}>
         <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
           <div>
-            <h2 className="text-base md:text-lg font-bold text-slate-900 dark:text-white">Marca de la tienda</h2>
-            <p className={`${LIST_SECONDARY} mt-0.5`}>Nombre, colores, logo y dominio que identifican tu organización.</p>
+            <h2 className="text-base md:text-lg font-bold text-slate-900 dark:text-white">Marca y dirección del espacio</h2>
+            <p className={`${LIST_SECONDARY} mt-0.5`}>Identifica este espacio de trabajo dentro del CRM; no crea una página web pública para tu empresa.</p>
           </div>
           {organization?.status && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
@@ -109,6 +109,10 @@ export const WorkspaceBranding = ({ organizationId }: { organizationId: string |
         </div>
 
         {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-600 dark:bg-red-500/10">{error}</p>}
+
+        <div className="mb-5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs leading-relaxed text-slate-600 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-300">
+          El nombre y el logo identifican tu organización en el sistema. El subdominio es la dirección del espacio en el CRM; un dominio personalizado puede apuntar aquí después de configurar su DNS. La web comercial de tu empresa se administra aparte.
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <label className="space-y-2">

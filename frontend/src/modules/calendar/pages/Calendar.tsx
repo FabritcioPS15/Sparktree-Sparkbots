@@ -291,7 +291,7 @@ export const Calendar = () => {
                 </div>
               ))}
             </div>
-          </div>
+          </section>
 
           {/* Events list sidebar */}
           <section aria-label={`Eventos de ${MONTHS[currentMonth]}`} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-dark-card sm:p-5">

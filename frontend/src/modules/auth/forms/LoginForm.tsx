@@ -10,6 +10,7 @@ import {
   Shield,
   Terminal,
   UserCog,
+  UserRound,
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -33,6 +34,7 @@ const QUICK_ACCOUNTS = [
   { label: 'Super Admin', hint: 'Acceso total', email: 'admin@sparktree.io', role: 'super_admin', icon: Shield },
   { label: 'Usuario común', hint: 'Operación diaria', email: 'staff@sparktree.io', role: 'staff', icon: UserCog },
   { label: 'Empresa Demo', hint: 'Cuenta demo', email: 'empresa@demo.com', role: 'admin', icon: Building2 },
+  { label: 'Persona natural', hint: 'Cosmetóloga independiente', email: 'persona@demo.local', role: 'admin', icon: UserRound },
   { label: 'Admin Local', hint: 'Entorno local', email: 'admin@localhost', role: 'admin', icon: Terminal },
 ];
 
@@ -73,7 +75,7 @@ export const LoginForm = () => {
       message: firstName ? `Bienvenido de nuevo, ${firstName}.` : 'Bienvenido de nuevo.',
       dismissAfter: 3500,
     });
-    navigate(AUTH_HOME_BY_ROLE[data.user.role] || '/');
+    navigate(accountEmail === 'persona@demo.local' ? '/business-setup' : (AUTH_HOME_BY_ROLE[data.user.role] || '/'));
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -193,7 +195,7 @@ export const LoginForm = () => {
         </AuthButton>
       </motion.div>
 
-      <motion.div variants={fieldVariants} className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-1">
+      {import.meta.env.DEV && <motion.div variants={fieldVariants} className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-1">
         <button
           type="button"
           onClick={() => setShowDemos((current) => !current)}
@@ -248,7 +250,7 @@ export const LoginForm = () => {
             </motion.div>
           )}
         </AnimatePresence>
-      </motion.div>
+      </motion.div>}
 
       <motion.p variants={fieldVariants} className="pt-0.5 text-center text-[12.5px] text-slate-500">
         ¿Aún no tienes cuenta?{' '}

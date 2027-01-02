@@ -15,10 +15,11 @@
 --   9. schema_message_templates      — message_templates
 --  10. schema_audit                  — audit_logs
 --  11. schema_reconstructed         — objetos que solo existían en la DB real
---  12. migrations 003-023           — campañas, memberships, invitations,
+--  12. migrations 003-024           — campañas, memberships, invitaciones,
 --                                    tasks/activities, assignment engine, SLA,
 --                                    notif prefs, CSAT, AI assistant, announcements,
---                                    internal notes collab, navigation prefs
+--                                    internal notes collab, navigation prefs,
+--                                    business profile + organization modules
 --  13. add_*.sql + ajuste final     — whatsapp_cloud checks, image_base64,
 --                                    meta templates en reminders
 --
@@ -653,6 +654,24 @@ CREATE TABLE IF NOT EXISTS public.ai_provider_configs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_ai_provider_configs_org_id ON public.ai_provider_configs(organization_id);
+ALTER TABLE public.ai_provider_configs ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.ai_provider_configs FROM anon, authenticated;
+
+-- Configuración global de IA (solo super_admin; runtime compartido por organizaciones).
+CREATE TABLE IF NOT EXISTS public.platform_ai_provider_configs (
+  id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+  provider varchar(50) NOT NULL CHECK (provider IN ('openai', 'anthropic', 'llama', 'local')),
+  api_key text NOT NULL,
+  default_model varchar(255) NOT NULL,
+  base_url text,
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (provider)
+);
+
+ALTER TABLE public.platform_ai_provider_configs ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.platform_ai_provider_configs FROM anon, authenticated;
 
 -- 5. Seed inicial de planes (si la tabla estaba vacía)
 INSERT INTO public.plans (name, type, price, currency, cycle, features, limits)
@@ -3685,3 +3704,120 @@ ALTER TABLE public.platform_connections
 ALTER TABLE public.platform_connections
   ADD CONSTRAINT platform_connections_platform_type_check
   CHECK (platform_type IN ('whatsapp', 'whatsapp_cloud', 'telegram', 'instagram', 'facebook_messenger', 'tiktok', 'mercadolibre'));
+
+-- Perfiles de canales vinculados manualmente a una persona del CRM (migración 023).
+CREATE TABLE IF NOT EXISTS public.crm_contact_identity_links (
+  organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  contact_id uuid NOT NULL REFERENCES public.contacts(id) ON DELETE CASCADE,
+  primary_contact_id uuid NOT NULL REFERENCES public.contacts(id) ON DELETE CASCADE,
+  linked_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, contact_id),
+  CONSTRAINT crm_contact_identity_links_not_self CHECK (contact_id <> primary_contact_id)
+);
+CREATE INDEX IF NOT EXISTS idx_crm_contact_identity_links_primary
+  ON public.crm_contact_identity_links (organization_id, primary_contact_id);
+ALTER TABLE public.crm_contact_identity_links ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.crm_contact_identity_links FROM anon, authenticated;
+
+-- Perfil del negocio y módulos confirmados por organización (migración 024).
+CREATE TABLE IF NOT EXISTS public.organization_business_profiles (
+  organization_id uuid PRIMARY KEY REFERENCES public.organizations(id) ON DELETE CASCADE,
+  business_type text NOT NULL CHECK (business_type IN ('individual', 'company')),
+  industry text NOT NULL DEFAULT 'other',
+  description text NOT NULL DEFAULT '',
+  template_id text NOT NULL DEFAULT 'other',
+  enabled_modules text[] NOT NULL DEFAULT '{}',
+  setup_completed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_org_business_profiles_industry
+  ON public.organization_business_profiles (industry);
+COMMENT ON TABLE public.organization_business_profiles IS
+  'Tipo de titular, actividad y módulos sugeridos/confirmados por organización. No otorga permisos: RBAC y el plan siguen siendo autoridad.';
+
+-- Campos personalizados tipados para entidades del CRM (migración 025).
+CREATE TABLE IF NOT EXISTS public.organization_custom_field_definitions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  entity_type text NOT NULL CHECK (entity_type IN ('contact', 'appointment')),
+  field_key text NOT NULL,
+  label text NOT NULL,
+  field_type text NOT NULL CHECK (field_type IN ('text', 'number', 'date', 'select', 'boolean')),
+  options jsonb NOT NULL DEFAULT '[]'::jsonb,
+  is_required boolean NOT NULL DEFAULT false,
+  is_active boolean NOT NULL DEFAULT true,
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (organization_id, entity_type, field_key), UNIQUE (organization_id, id)
+);
+CREATE TABLE IF NOT EXISTS public.organization_custom_field_values (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  entity_type text NOT NULL CHECK (entity_type IN ('contact', 'appointment')),
+  entity_id uuid NOT NULL, field_definition_id uuid NOT NULL, value jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT organization_custom_field_values_definition_fk FOREIGN KEY (organization_id, field_definition_id)
+    REFERENCES public.organization_custom_field_definitions(organization_id, id) ON DELETE CASCADE,
+  UNIQUE (field_definition_id, entity_id)
+);
+CREATE INDEX IF NOT EXISTS idx_org_custom_field_values_entity ON public.organization_custom_field_values (organization_id, entity_type, entity_id);
+ALTER TABLE public.organization_custom_field_definitions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.organization_custom_field_values ENABLE ROW LEVEL SECURITY;
+
+-- Acceso, proveedores propios y cuota mensual de IA por organización (migración 026).
+CREATE TABLE IF NOT EXISTS public.organization_ai_settings (
+  organization_id uuid PRIMARY KEY REFERENCES public.organizations(id) ON DELETE CASCADE,
+  provider_source text NOT NULL DEFAULT 'platform' CHECK (provider_source IN ('platform', 'custom')),
+  platform_ai_enabled boolean NOT NULL DEFAULT true,
+  custom_provider_enabled boolean NOT NULL DEFAULT true,
+  monthly_token_limit_override bigint CHECK (monthly_token_limit_override IS NULL OR monthly_token_limit_override >= -1),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.organization_ai_provider_configs (
+  id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+  organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  provider varchar(50) NOT NULL CHECK (provider IN ('openai', 'anthropic', 'llama', 'local')),
+  api_key text NOT NULL, default_model varchar(255) NOT NULL, base_url text,
+  is_active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (organization_id, provider)
+);
+CREATE TABLE IF NOT EXISTS public.organization_ai_usage_periods (
+  organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  period_start date NOT NULL, tokens_used bigint NOT NULL DEFAULT 0 CHECK (tokens_used >= 0), updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, period_start)
+);
+ALTER TABLE public.organization_ai_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.organization_ai_provider_configs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.organization_ai_usage_periods ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.organization_ai_settings FROM anon, authenticated;
+REVOKE ALL ON public.organization_ai_provider_configs FROM anon, authenticated;
+REVOKE ALL ON public.organization_ai_usage_periods FROM anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.reserve_platform_ai_tokens(p_organization_id uuid, p_period_start date, p_tokens bigint, p_limit bigint)
+RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_current bigint;
+BEGIN
+  IF p_organization_id IS NULL OR p_period_start IS NULL OR p_tokens IS NULL OR p_tokens < 1 OR p_limit IS NULL OR p_limit < -1 THEN RAISE EXCEPTION 'Invalid platform AI reservation'; END IF;
+  INSERT INTO public.organization_ai_usage_periods (organization_id, period_start, tokens_used) VALUES (p_organization_id, p_period_start, 0) ON CONFLICT (organization_id, period_start) DO NOTHING;
+  SELECT tokens_used INTO v_current FROM public.organization_ai_usage_periods WHERE organization_id = p_organization_id AND period_start = p_period_start FOR UPDATE;
+  IF p_limit <> -1 AND v_current + p_tokens > p_limit THEN RAISE EXCEPTION 'AI_LIMIT_EXCEEDED'; END IF;
+  UPDATE public.organization_ai_usage_periods SET tokens_used = v_current + p_tokens, updated_at = now() WHERE organization_id = p_organization_id AND period_start = p_period_start;
+  RETURN v_current + p_tokens;
+END;
+$$;
+CREATE OR REPLACE FUNCTION public.settle_platform_ai_tokens(p_organization_id uuid, p_period_start date, p_reserved bigint, p_actual bigint)
+RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_used bigint;
+BEGIN
+  IF p_organization_id IS NULL OR p_period_start IS NULL OR p_reserved IS NULL OR p_reserved < 1 OR p_actual IS NULL OR p_actual < 0 THEN RAISE EXCEPTION 'Invalid platform AI settlement'; END IF;
+  UPDATE public.organization_ai_usage_periods SET tokens_used = GREATEST(0, tokens_used - p_reserved + p_actual), updated_at = now()
+    WHERE organization_id = p_organization_id AND period_start = p_period_start RETURNING tokens_used INTO v_used;
+  RETURN COALESCE(v_used, 0);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.reserve_platform_ai_tokens(uuid, date, bigint, bigint) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.settle_platform_ai_tokens(uuid, date, bigint, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.reserve_platform_ai_tokens(uuid, date, bigint, bigint) TO service_role;
+GRANT EXECUTE ON FUNCTION public.settle_platform_ai_tokens(uuid, date, bigint, bigint) TO service_role;

@@ -59,8 +59,8 @@ export const Agents = () => {
     queryKey: tenantKey(organizationId, 'agents', 'overview'),
     queryFn: async () => {
       const [team, workloads] = await Promise.all([
-        getTeamUsers().catch(() => []),
-        getAssignmentAgents().catch(() => []),
+        getTeamUsers({ strict: true }),
+        getAssignmentAgents(),
       ]);
 
       const workloadByUser = new Map<string, any>();

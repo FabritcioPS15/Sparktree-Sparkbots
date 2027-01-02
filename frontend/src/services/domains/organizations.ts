@@ -1,5 +1,40 @@
 import api from '../http';
 
+export interface BusinessModuleOption {
+  id: string;
+  label: string;
+}
+
+export interface OrganizationBusinessProfile {
+  business_type: 'individual' | 'company';
+  industry: string;
+  description: string;
+  template_id: string;
+  enabled_modules: string[];
+  setup_completed_at: string | null;
+}
+
+export const getOrganizationBusinessProfile = async (): Promise<{ profile: OrganizationBusinessProfile | null; catalog: BusinessModuleOption[] }> => {
+  const response = await api.get('/organizations/business-profile');
+  return response.data;
+};
+
+export const recommendBusinessModules = async (data: { businessType: string; industry: string; description: string }) => {
+  const response = await api.post('/organizations/business-profile/recommend', data);
+  return response.data as { templateId: string; enabledModules: string[]; reasons: Record<string, string>; source: 'ia' | 'plantilla' };
+};
+
+export const saveOrganizationBusinessProfile = async (data: {
+  businessType: 'individual' | 'company';
+  industry: string;
+  description: string;
+  templateId: string;
+  enabledModules: string[];
+}) => {
+  const response = await api.put('/organizations/business-profile', data);
+  return response.data;
+};
+
 export const getPublicOrganizationBranding = async () => {
   const response = await api.get('/auth/organizations/public');
   return response.data;

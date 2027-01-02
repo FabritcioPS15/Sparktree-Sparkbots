@@ -6,10 +6,10 @@ import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
 import { Loader } from '../../../components/ui/Loader';
 import { LIST_CELL, LIST_HEADER, LIST_SECONDARY } from '../../../components/ui/listStyles';
-import { getCrmClients } from '../../../services/api';
+import api, { getCrmClients } from '../../../services/api';
 import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
-import { ClientCsvMapping, ClientImportRow, getClientCsvHeaders, parseClientCsv, suggestClientCsvMapping } from '../utils/clientCsvImport';
+import { ClientCsvMapping, ClientImportRow, getClientCsvRows, parseClientRows, suggestClientCsvMapping } from '../utils/clientCsvImport';
 
 const CSV_FIELDS: { key: keyof ClientCsvMapping; label: string; required?: boolean }[] = [
   { key: 'name', label: 'Nombre', required: true },
@@ -41,7 +41,7 @@ export const ClientCsvImportModal = ({ open, onClose, onImport }: ClientCsvImpor
   const navigate = useNavigate();
   const { organizationId } = useAuth();
   const [rows, setRows] = useState<ClientImportRow[]>([]);
-  const [csvText, setCsvText] = useState('');
+  const [fileRows, setFileRows] = useState<string[][]>([]);
   const [headers, setHeaders] = useState<string[]>([]);
   const [mapping, setMapping] = useState<ClientCsvMapping>({ name: -1, email: -1, phone: -1, company: -1, status: -1, source: -1, notes: -1 });
   const [fileName, setFileName] = useState('');
@@ -72,7 +72,7 @@ export const ClientCsvImportModal = ({ open, onClose, onImport }: ClientCsvImpor
   const handleClose = () => {
     if (importing) return;
     setRows([]);
-    setCsvText('');
+    setFileRows([]);
     setHeaders([]);
     setMapping({ name: -1, email: -1, phone: -1, company: -1, status: -1, source: -1, notes: -1 });
     setFileName('');
@@ -87,12 +87,13 @@ export const ClientCsvImportModal = ({ open, onClose, onImport }: ClientCsvImpor
     event.target.value = '';
     setResult(null);
     setRows([]);
-    setCsvText('');
+    setFileRows([]);
     setHeaders([]);
     setFileError('');
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.csv')) {
-      setFileError('Selecciona un archivo con extensión .csv.');
+    const extension = file.name.split('.').pop()?.toLowerCase();
+    if (!['csv', 'xls', 'xlsx'].includes(extension || '')) {
+      setFileError('Selecciona un archivo CSV, Excel .xls o Excel .xlsx.');
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
@@ -104,17 +105,25 @@ export const ClientCsvImportModal = ({ open, onClose, onImport }: ClientCsvImpor
       return;
     }
     try {
-      const text = await file.text();
-      const fileHeaders = getClientCsvHeaders(text);
+      let importedRows: string[][];
+      if (extension === 'csv') {
+        importedRows = getClientCsvRows(await file.text());
+      } else {
+        const response = await api.post('/conversations/contacts/parse-excel', file, {
+          headers: { 'Content-Type': 'application/octet-stream' },
+        });
+        importedRows = Array.isArray(response.data?.rows) ? response.data.rows : [];
+      }
+      if (importedRows.length === 0) throw new Error('El archivo no contiene filas para importar.');
+      const fileHeaders = importedRows[0].map(value => String(value || ''));
       const suggestedMapping = suggestClientCsvMapping(fileHeaders);
       setFileName(file.name);
-      setCsvText(text);
+      setFileRows(importedRows);
       setHeaders(fileHeaders);
       setMapping(suggestedMapping);
-      setRows(parseClientCsv(text, clientsQuery.data, suggestedMapping));
-      setFileName(file.name);
-    } catch (error) {
-      setFileError(error instanceof Error ? error.message : 'No se pudo leer el archivo CSV.');
+      setRows(parseClientRows(importedRows, clientsQuery.data, suggestedMapping));
+    } catch (error: any) {
+      setFileError(error?.response?.data?.error || (error instanceof Error ? error.message : 'No se pudo leer el archivo.'));
     }
   };
 
@@ -122,7 +131,7 @@ export const ClientCsvImportModal = ({ open, onClose, onImport }: ClientCsvImpor
     const next = { ...mapping, [key]: value === '' ? -1 : Number(value) };
     setMapping(next);
     try {
-      setRows(parseClientCsv(csvText, clientsQuery.data || [], next));
+      setRows(parseClientRows(fileRows, clientsQuery.data || [], next));
       setFileError('');
     } catch (error) {
       setRows([]);
@@ -146,11 +155,24 @@ export const ClientCsvImportModal = ({ open, onClose, onImport }: ClientCsvImpor
   };
 
   const downloadTemplate = () => {
-    const blob = new Blob(['Nombre,Email,Telefono,Empresa,Estado,Origen,Notas\nAna Perez,ana@empresa.com,+51999111222,Empresa Demo,lead,referido,Contacto inicial\n'], { type: 'text/csv;charset=utf-8' });
+    const columns = [
+      { title: 'Nombre *', width: '230px', color: '#0e7490' },
+      { title: 'Email', width: '240px', color: '#2563eb' },
+      { title: 'Teléfono', width: '170px', color: '#059669' },
+      { title: 'Empresa', width: '220px', color: '#7c3aed' },
+      { title: 'Estado', width: '150px', color: '#d97706' },
+      { title: 'Origen', width: '170px', color: '#0891b2' },
+      { title: 'Notas', width: '330px', color: '#475569' },
+    ];
+    const rows = Array.from({ length: 28 }, (_, index) => `<tr>${columns.map(() => `<td class="entry ${index % 2 ? 'alternate' : ''}">&nbsp;</td>`).join('')}</tr>`).join('');
+    const html = `<!doctype html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><style>
+      body{font-family:Calibri,Arial,sans-serif;color:#172033}table{border-collapse:collapse;table-layout:fixed}td{mso-number-format:"\\@"} .title{background:#102a43;color:#fff;font-size:18pt;font-weight:bold;height:42px;padding:12px 16px}.subtitle{background:#eaf2f8;color:#334e68;font-size:11pt;height:32px;padding:8px 16px}.guide{background:#f8fafc;color:#526477;font-size:10pt;height:28px;padding:7px 12px}.header{color:#fff;font-weight:bold;font-size:11pt;height:34px;padding:8px 10px;border:1px solid #fff}.entry{height:27px;padding:5px 9px;border:1px solid #dbe4ee;background:#fff}.alternate{background:#f5f8fc}
+      </style></head><body><table><colgroup>${columns.map(column => `<col style="width:${column.width}">`).join('')}</colgroup><tr><td class="title" colspan="7">PLANTILLA DE CLIENTES · CRM</td></tr><tr><td class="subtitle" colspan="7">Completa una fila por cliente. El nombre es obligatorio; los demás campos son opcionales.</td></tr><tr><td class="guide" colspan="7">Estado permitido: lead, prospect, customer o churned · Puedes dejar vacías las filas que no uses.</td></tr><tr>${columns.map(column => `<td class="header" style="background:${column.color}">${column.title}</td>`).join('')}</tr>${rows}</table></body></html>`;
+    const blob = new Blob(['\uFEFF', html], { type: 'application/vnd.ms-excel;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'plantilla-clientes.csv';
+    link.download = 'plantilla-clientes.xls';
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -159,8 +181,8 @@ export const ClientCsvImportModal = ({ open, onClose, onImport }: ClientCsvImpor
     <Modal
       open={open}
       onClose={handleClose}
-      title="Importar clientes CRM desde CSV"
-      subtitle="Revisa los datos y duplicados antes de crear registros CRM."
+      title="Importar clientes al CRM"
+      subtitle="Carga un archivo CSV o Excel, revisa los datos y confirma los clientes antes de importarlos."
       size="full"
       loading={importing}
       icon={<div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-500/10 text-accent-600"><FileSpreadsheet className="h-5 w-5" /></div>}
@@ -176,14 +198,14 @@ export const ClientCsvImportModal = ({ open, onClose, onImport }: ClientCsvImpor
       <div className="space-y-4">
         <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/50 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm font-semibold text-slate-900 dark:text-white">Selecciona un archivo CSV</p>
-            <p className="mt-1 text-xs text-slate-500">Se reconocen Nombre, Email, Teléfono, Empresa, Estado, Origen y Notas. Máximo 10 MB y 10,000 filas.</p>
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">Selecciona un archivo CSV o Excel</p>
+            <p className="mt-1 text-xs text-slate-500">Formatos .csv, .xls y .xlsx. Se reconocen Nombre, Email, Teléfono, Empresa, Estado, Origen y Notas. Máximo 10 MB y 10,000 filas.</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={downloadTemplate} leftIcon={<Download className="h-4 w-4" />}>Plantilla</Button>
-          <label className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white transition-colors hover:bg-slate-800 focus-within:outline-none focus-within:ring-2 focus-within:ring-accent-500 focus-within:ring-offset-2 dark:bg-white dark:text-slate-900 ${importing || clientsQuery.isFetching ? 'pointer-events-none opacity-50' : ''}`}>
-              <Upload className="h-4 w-4" /> Elegir CSV
-              <input type="file" accept=".csv,text/csv" className="sr-only" onChange={handleFile} disabled={importing || clientsQuery.isFetching} />
+            <Button variant="outline" size="sm" onClick={downloadTemplate} leftIcon={<Download className="h-4 w-4" />}>Plantilla Excel</Button>
+            <label className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white transition-colors hover:bg-slate-800 focus-within:outline-none focus-within:ring-2 focus-within:ring-accent-500 focus-within:ring-offset-2 dark:bg-white dark:text-slate-900 ${importing || clientsQuery.isFetching ? 'pointer-events-none opacity-50' : ''}`}>
+              <Upload className="h-4 w-4" /> Elegir archivo
+              <input type="file" accept=".csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={handleFile} disabled={importing || clientsQuery.isFetching} />
             </label>
           </div>
         </div>

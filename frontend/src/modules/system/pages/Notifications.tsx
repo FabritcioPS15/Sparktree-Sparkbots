@@ -4,25 +4,28 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell, Inbox, CheckCheck, Trash2, MailOpen, Mail, ExternalLink,
-  ChevronLeft, ChevronRight, ListFilter, Info, AlertTriangle,
-  CheckCircle2, XCircle, Send, Users, Link2, Clock3, Settings2,
+  ListFilter, Info, AlertTriangle,
+  CheckCircle2, XCircle, Send, Users, Link2, Clock3,
 } from 'lucide-react';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
 import { PageContainer } from '../../../components/layout/PageContainer';
-
+import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageBody } from '../../../components/layout/PageBody';
+import { TableCard } from '../../../components/ui/TableCard';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { KebabMenu } from '../../../components/ui/KebabMenu';
-import { SearchBar } from '../../../components/ui/SearchBar';
+import { CollectionToolbar } from '../../../components/ui/CollectionToolbar';
+import { ResponsiveList, ResponsiveColumn } from '../../../components/ui/ResponsiveList';
+import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
+import { Badge } from '../../../components/ui/Badge';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Modal } from '../../../components/ui/Modal';
 import { Loader } from '../../../components/ui/Loader';
-import { LIST_CELL, LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useNotifications, type Notification, type NotificationKind } from '../../../contexts/NotificationContext';
 import { publishNotification } from '../../../services/api';
-import { NotificationPreferencesPanel } from '../components/NotificationPreferencesPanel';
 import { queryKeys } from '../../../services/queryKeys';
 
 const PAGE_SIZE = 10;
@@ -225,12 +228,13 @@ export const Notifications = () => {
   const queryClient = useQueryClient();
   const canManageNotifications = permissions.includes('notifications.manage');
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'recent' | 'all' | 'preferences'>('recent');
+  const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterType, setFilterType] = useState('all');
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterScope, setFilterScope] = useState('all');
+  const [filterOrder, setFilterOrder] = useState('newest');
   const [currentPage, setCurrentPage] = useState(1);
   const [deleteTarget, setDeleteTarget] = useState<Notification | 'all' | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
@@ -263,17 +267,10 @@ export const Notifications = () => {
   });
   const publishing = publishMutation.isLoading;
 
-  const recentThreshold = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const recentNotifications = useMemo(
-    () => notifications.filter((notification) => notification.timestamp.getTime() >= recentThreshold),
-    [notifications, recentThreshold],
-  );
-
-  const baseNotifications = activeTab === 'recent' ? recentNotifications : notifications;
   const categories = useMemo(() => [...new Set(notifications.map((notification) => notification.category))].sort(), [notifications]);
   const filteredNotifications = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
-    return baseNotifications.filter((notification) => {
+    return notifications.filter((notification) => {
       const matchesSearch = !query || `${notification.title} ${notification.message}`.toLowerCase().includes(query);
       const matchesStatus = filterStatus === 'all'
         || (filterStatus === 'unread' && !notification.read)
@@ -282,8 +279,10 @@ export const Notifications = () => {
       const matchesCategory = filterCategory === 'all' || notification.category === filterCategory;
       const matchesScope = filterScope === 'all' || notification.scope === filterScope;
       return matchesSearch && matchesStatus && matchesType && matchesCategory && matchesScope;
-    });
-  }, [baseNotifications, searchTerm, filterStatus, filterType, filterCategory, filterScope]);
+    }).sort((a, b) => filterOrder === 'oldest'
+      ? a.timestamp.getTime() - b.timestamp.getTime()
+      : b.timestamp.getTime() - a.timestamp.getTime());
+  }, [notifications, searchTerm, filterStatus, filterType, filterCategory, filterScope, filterOrder]);
 
   const totalPages = Math.max(1, Math.ceil(filteredNotifications.length / PAGE_SIZE));
   const pageNotifications = filteredNotifications.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -397,6 +396,7 @@ export const Notifications = () => {
     setFilterType('all');
     setFilterCategory('all');
     setFilterScope('all');
+    setFilterOrder('newest');
     setCurrentPage(1);
   };
 
@@ -437,14 +437,68 @@ export const Notifications = () => {
     ]} />
   );
 
+  const getTypeBadgeVariant = (type: NotificationKind): 'info' | 'success' | 'warning' | 'danger' =>
+    type === 'error' ? 'danger' : type;
+
+  const notificationColumns: ResponsiveColumn<Notification>[] = [
+    {
+      key: 'title',
+      header: 'Notificación',
+      mobilePriority: 'high',
+      render: (_value, notification) => (
+        <div className="flex items-start gap-3 min-w-0">
+          <span
+            aria-hidden="true"
+            className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${notification.read ? 'bg-transparent' : 'bg-accent-500'}`}
+          />
+          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${typeStyles[notification.type].icon}`}>
+            {renderTypeIcon(notification.type)}
+          </div>
+          <div className="min-w-0">
+            <div className={`${LIST_PRIMARY} truncate`}><EmojiText>{notification.title}</EmojiText></div>
+            <div className={`${LIST_SECONDARY} truncate`}><EmojiText>{notification.message}</EmojiText></div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'type',
+      header: 'Tipo',
+      mobilePriority: 'medium',
+      render: (_value, notification) => (
+        <Badge variant={getTypeBadgeVariant(notification.type)} size="xs">
+          {typeLabels[notification.type]}
+        </Badge>
+      ),
+    },
+    {
+      key: 'category',
+      header: 'Detalle',
+      mobilePriority: 'medium',
+      render: (_value, notification) => (
+        <div className="space-y-0.5">
+          <div className={LIST_SECONDARY}>{notification.read ? 'Leída' : 'No leída'} · {notification.category}</div>
+          <div className={LIST_SECONDARY}>{notification.scope === 'organization' ? 'Organización' : 'Para mí'}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'timestamp',
+      header: 'Fecha',
+      mobilePriority: 'low',
+      render: (_value, notification) => (
+        <span className={LIST_SECONDARY}>{formatTimestamp(notification.timestamp)}</span>
+      ),
+    },
+  ];
+
   return (
     <PageContainer>
-      <PageBody>
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">Notificaciones</h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">Mantente al día con la actividad y los avisos de tu equipo.</p>
-          </div>
+      <PageHeader
+        title="Notificaciones"
+        description="Mantente al día con la actividad y los avisos de tu equipo."
+        icon={Bell}
+        action={
           <div className="flex flex-wrap items-center gap-2.5">
             <CountBadge count={unreadCount} label="sin leer" />
             {canManageNotifications && (
@@ -469,190 +523,73 @@ export const Notifications = () => {
               Borrar historial
             </HeaderButton>
           </div>
-        </div>
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900/95">
-          <div className="border-b border-slate-200 px-4 pt-4 dark:border-slate-700 sm:px-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-              <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 dark:bg-slate-800 [&>button]:shrink-0" role="tablist" aria-label="Historial de notificaciones">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'recent'}
-                  onClick={() => { setActiveTab('recent'); resetPage(); }}
-                  className={`rounded-lg px-4 py-2 text-sm font-bold transition-all ${activeTab === 'recent' ? 'bg-white text-accent-600 shadow-sm dark:bg-slate-700 dark:text-accent-400' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'}`}
-                >
-                  Recientes <span className="ml-1 opacity-70">{recentNotifications.length}</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'all'}
-                  onClick={() => { setActiveTab('all'); resetPage(); }}
-                  className={`rounded-lg px-4 py-2 text-sm font-bold transition-all ${activeTab === 'all' ? 'bg-white text-accent-600 shadow-sm dark:bg-slate-700 dark:text-accent-400' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'}`}
-                >
-                  Todas <span className="ml-1 opacity-70">{notifications.length}</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'preferences'}
-                  onClick={() => setActiveTab('preferences')}
-                  className={`rounded-lg px-4 py-2 text-sm font-bold transition-all ${activeTab === 'preferences' ? 'bg-white text-accent-600 shadow-sm dark:bg-slate-700 dark:text-accent-400' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'}`}
-                >
-                  <span className="inline-flex items-center gap-1.5"><Settings2 className="h-3.5 w-3.5" /> Preferencias</span>
-                </button>
-              </div>
-              <p className={`${LIST_SECONDARY} pb-2`}>
-                {activeTab === 'preferences' ? 'Elige qué avisos quieres recibir' : activeTab === 'recent' ? 'Últimos 7 días' : 'Todo tu historial'}
-              </p>
-            </div>
-          </div>
-
-          {activeTab === 'preferences' ? (
-            <NotificationPreferencesPanel />
-          ) : (
-          <>
-          <div className="grid gap-3 border-b border-slate-200 p-4 dark:border-slate-700 sm:grid-cols-2 xl:grid-cols-4 [&>div:first-child]:sm:col-span-2 [&>div:first-child]:xl:col-span-4 sm:p-6">
-            <SearchBar
-              value={searchTerm}
-              onChange={(event) => { setSearchTerm(event.target.value); resetPage(); }}
-              onClear={() => { setSearchTerm(''); resetPage(); }}
-              placeholder="Buscar por título o mensaje..."
-            />
-            <Dropdown
-              value={filterStatus}
-              onChange={(value) => { setFilterStatus(value); resetPage(); }}
-              className="w-full"
-              options={[
+        }
+      />
+      <PageBody>
+        <TableCard>
+          <CollectionToolbar
+            search={searchTerm}
+            placeholder="Buscar notificaciones por título o mensaje"
+            onSearch={(value) => { setSearchTerm(value); resetPage(); }}
+            count={filteredNotifications.length}
+            orderInFiltersOnly
+            filters={[
+              { label: 'Estado', value: filterStatus, onChange: (value) => { setFilterStatus(value); resetPage(); }, options: [
                 { value: 'all', label: 'Todos los estados', icon: ListFilter },
                 { value: 'unread', label: 'No leídas', icon: Mail },
                 { value: 'read', label: 'Leídas', icon: MailOpen },
-              ]}
-            />
-            <Dropdown
-              value={filterType}
-              onChange={(value) => { setFilterType(value); resetPage(); }}
-              className="w-full"
-              options={[
+              ] },
+              { label: 'Tipo', value: filterType, onChange: (value) => { setFilterType(value); resetPage(); }, options: [
                 { value: 'all', label: 'Todos los tipos', icon: ListFilter },
                 { value: 'info', label: 'Información', icon: Info },
                 { value: 'success', label: 'Éxito', icon: CheckCircle2 },
                 { value: 'warning', label: 'Advertencia', icon: AlertTriangle },
                 { value: 'error', label: 'Error', icon: XCircle },
-              ]}
-            />
-            <Dropdown
-              value={filterCategory}
-              onChange={(value) => { setFilterCategory(value); resetPage(); }}
-              className="w-full"
-              options={[
+              ] },
+              { label: 'Categoría', value: filterCategory, onChange: (value) => { setFilterCategory(value); resetPage(); }, options: [
                 { value: 'all', label: 'Todas las categorías', icon: ListFilter },
                 ...categories.map((category) => ({ value: category, label: category, icon: Info })),
-              ]}
-            />
-            <Dropdown
-              value={filterScope}
-              onChange={(value) => { setFilterScope(value); resetPage(); }}
-              className="w-full"
-              options={[
+              ] },
+              { label: 'Alcance', value: filterScope, onChange: (value) => { setFilterScope(value); resetPage(); }, options: [
                 { value: 'all', label: 'Todos los alcances', icon: ListFilter },
                 { value: 'user', label: 'Para mí', icon: Mail },
                 { value: 'organization', label: 'Organización', icon: CheckCheck },
-              ]}
-            />
-          </div>
+              ] },
+            ]}
+            order={{ label: 'Ordenar por', value: filterOrder, onChange: (value) => { setFilterOrder(value); resetPage(); }, options: [
+              { value: 'newest', label: 'Más recientes primero' },
+              { value: 'oldest', label: 'Más antiguas primero' },
+            ] }}
+            actions={<ViewToggle value={viewMode} onChange={setViewMode} />}
+          />
 
-          {pageNotifications.length > 0 ? (
-            <>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {pageNotifications.map((notification) => (
-                  <div
-                    key={notification.id}
-                    className={`border-l-2 px-4 py-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-500 sm:px-6 ${!notification.read ? 'border-l-accent-500 bg-accent-500/[.04]' : 'border-l-transparent bg-white dark:bg-slate-900/50'}`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${typeStyles[notification.type].icon}`}>
-                        {renderTypeIcon(notification.type)}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start gap-2">
-                          <button type="button" onClick={() => handleNotificationClick(notification)} className={`${LIST_PRIMARY} min-w-0 flex-1 rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500`}><EmojiText>{notification.title}</EmojiText></button>
-                          {renderActions(notification)}
-                        </div>
-                        <p className={`${LIST_CELL} mt-2 max-w-3xl whitespace-pre-line break-words leading-relaxed`}><EmojiText>{notification.message}</EmojiText></p>
-                        <div className="mt-3 flex flex-wrap items-center gap-2">
-                          <span className={`rounded-full px-2 py-1 text-xs font-bold ${typeStyles[notification.type].badge}`}>
-                            {typeLabels[notification.type]}
-                          </span>
-                          <span className={`${LIST_SECONDARY}`}>{notification.read ? 'Leída' : 'No leída'} · {notification.category}</span>
-                        </div>
-                        <p className={`${LIST_SECONDARY} mt-3`}>{formatTimestamp(notification.timestamp)}</p>
-                        {notification.action && (
-                          <button
-                            type="button"
-                            onClick={(event) => { event.stopPropagation(); handleNotificationClick(notification); }}
-                            className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-accent-600 hover:text-accent-700 dark:text-accent-400"
-                          >
-                            {notification.action.label}
-                            <ExternalLink className="h-4 w-4" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <div className="flex min-h-72 flex-col items-center justify-center p-8 text-center">
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800">
-                <Inbox className="h-8 w-8 text-slate-400" />
-              </div>
-              <h3 className={LIST_PRIMARY}>{notifications.length === 0 ? 'Todavía no tienes notificaciones' : 'No hay coincidencias'}</h3>
-              <p className={`${LIST_SECONDARY} mt-2 max-w-sm`}>
-                {notifications.length === 0
-                  ? 'Cuando ocurra una alerta, la encontrarás aquí y permanecerá en tu historial.'
-                  : 'Prueba con otra búsqueda o cambia los filtros seleccionados.'}
-              </p>
-              {notifications.length > 0 && (
-                <HeaderButton className="mt-5" onClick={clearFilters}>Limpiar filtros</HeaderButton>
-              )}
-            </div>
-          )}
-
-          {filteredNotifications.length > 0 && (
-            <div className="flex flex-col gap-3 border-t border-slate-200 px-4 py-4 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-              <p className={`${LIST_SECONDARY}`}>
-                Mostrando {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filteredNotifications.length)} de {filteredNotifications.length}
-              </p>
-              <div className="flex items-center justify-between gap-3 sm:justify-end">
-                <span className={`${LIST_SECONDARY}`}>Página {currentPage} de {totalPages}</span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage((page) => page - 1)}
-                    disabled={currentPage === 1}
-                    className="rounded-lg p-2 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-slate-800"
-                    aria-label="Página anterior"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage((page) => page + 1)}
-                    disabled={currentPage === totalPages}
-                    className="rounded-lg p-2 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-slate-800"
-                    aria-label="Página siguiente"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
+          <ResponsiveList
+            data={pageNotifications}
+            view={viewMode}
+            columns={notificationColumns}
+            getId={(notification) => notification.id}
+            onRowClick={handleNotificationClick}
+            actions={(notification) => [{ element: renderActions(notification) }]}
+            pagination={{ currentPage, totalPages, onPageChange: setCurrentPage }}
+            emptyMessage={notifications.length === 0 ? 'Todavía no tienes notificaciones' : 'No hay coincidencias'}
+            emptyState={
+              <div className="flex min-h-72 flex-col items-center justify-center p-8 text-center">
+                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800">
+                  <Inbox className="h-8 w-8 text-slate-400" />
                 </div>
+                <h3 className={LIST_PRIMARY}>{notifications.length === 0 ? 'Todavía no tienes notificaciones' : 'No hay coincidencias'}</h3>
+                <p className={`${LIST_SECONDARY} mt-2 max-w-sm`}>
+                  {notifications.length === 0
+                    ? 'Cuando ocurra una alerta, la encontrarás aquí y permanecerá en tu historial.'
+                    : 'Prueba con otra búsqueda o cambia los filtros seleccionados.'}
+                </p>
+                {notifications.length > 0 && (
+                  <HeaderButton className="mt-5" onClick={clearFilters}>Limpiar filtros</HeaderButton>
+                )}
               </div>
-            </div>
-          )}
-          </>
-          )}
-        </div>
+            }
+          />
+        </TableCard>
       </PageBody>
 
       {canManageNotifications && (

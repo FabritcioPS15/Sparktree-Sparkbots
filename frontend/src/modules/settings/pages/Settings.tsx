@@ -29,7 +29,7 @@ const RolesPermissions = lazy(() => import('../../system/pages/RolesPermissions'
 const AuditLogs = lazy(() => import('../../system/pages/AuditLogs').then((m) => ({ default: m.AuditLogs })));
 
 type SectionId =
-  | 'profile' | 'workspace-nav' | 'workspace' | 'chat' | 'email' | 'billing' | 'users' | 'business-hours'
+  | 'profile' | 'workspace-nav' | 'workspace' | 'business-profile' | 'chat' | 'email' | 'billing' | 'users' | 'business-hours'
   | 'security-profile' | 'security-workspace' | 'ai' | 'knowledge' | 'integrations'
   | 'organizations' | 'roles-permissions' | 'audit-logs';
 
@@ -51,7 +51,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Espacio de trabajo',
     items: [
-      { id: 'workspace', label: 'Configuración del espacio', icon: Building2, permission: 'settings.manage' },
+      { id: 'workspace', label: 'Marca y dominio', icon: Building2, permission: 'settings.manage' },
+      { id: 'business-profile', label: 'Perfil y módulos del negocio', icon: Building2, permission: 'settings.manage' },
       { id: 'chat', label: 'Configuración de chat', icon: MessageSquare, permission: 'conversations.respond' },
       { id: 'email', label: 'Configuración de correo', icon: Mail, permission: 'settings.manage' },
       { id: 'business-hours', label: 'Horarios de atención', icon: Clock, permission: 'automations.read' },
@@ -69,7 +70,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'IA',
     items: [
-      { id: 'ai', label: 'Configuraciones de IA', icon: Brain, permission: 'ai.use' },
+      { id: 'ai', label: 'IA de la plataforma', icon: Brain, permission: 'platform.manage' },
       { id: 'knowledge', label: 'Fuentes de conocimiento', icon: BookOpen, permission: 'knowledge.read' },
     ],
   },
@@ -530,7 +531,7 @@ const SecurityWorkspaceSection = ({ organizationId }: { organizationId: string |
         </ul>
       </SectionCard>
 
-      <SectionCard title="Identidad del espacio" description="Identificador único usado por integraciones y webhooks.">
+      <SectionCard title="Identidad del espacio" description="Identificador único usado por las integraciones conectadas.">
         <code className="block px-4 py-3 rounded-xl bg-gray-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 break-all">
           {organizationId || 'Sin organización'}
         </code>
@@ -551,7 +552,7 @@ const AI_PROVIDER_LABELS: Record<string, string> = {
 const AISection = () => {
   const { organizationId } = useAuth();
   const providersQuery = useQuery({
-    queryKey: queryKeys.ai.providers(organizationId),
+    queryKey: queryKeys.ai.providers(),
     queryFn: () => getAIProviders(),
     staleTime: 60 * 1000,
   });
@@ -563,8 +564,8 @@ const AISection = () => {
   return (
     <div className="space-y-4">
       <SectionCard
-        title="Proveedores de IA"
-        description="Modelos que responden en bots y automatizaciones."
+        title="Proveedores de IA de la plataforma"
+        description="Configuración central que administra solo el superadministrador. Las organizaciones usan estos modelos sin ver ni copiar las credenciales."
         action={<Link to="/ai/providers" className={linkButtonClass}>Configurar proveedores <ArrowRight className="w-3.5 h-3.5" /></Link>}
       >
         {loading ? (
@@ -573,7 +574,7 @@ const AISection = () => {
           <div className="py-6 text-center space-y-2">
             <Brain className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600" />
             <p className={LIST_SECONDARY}>Aún no hay proveedores configurados.</p>
-            <p className={LIST_SECONDARY}>Agrega una API key para habilitar respuestas con IA.</p>
+            <p className={LIST_SECONDARY}>La plataforma agrega aquí sus credenciales; las empresas no administran claves globales.</p>
           </div>
         ) : (
           <div className="flex flex-wrap gap-2">
@@ -587,8 +588,8 @@ const AISection = () => {
         )}
       </SectionCard>
 
-      <SectionCard title="Asistentes y automatizaciones" description="Los bots del constructor usan el proveedor configurado.">
-        <Link to="/flow-manager" className={linkButtonClass}>Abrir constructor de bots <ArrowRight className="w-3.5 h-3.5" /></Link>
+      <SectionCard title="Asistentes y automatizaciones" description="Las automatizaciones usan el proveedor de IA configurado.">
+        <Link to="/flow-manager" className={linkButtonClass}>Abrir automatizaciones <ArrowRight className="w-3.5 h-3.5" /></Link>
       </SectionCard>
     </div>
   );
@@ -702,8 +703,8 @@ const IntegrationsSection = () => {
         </div>
       </SectionCard>
 
-      <SectionCard title="Correo y webhooks" description="Canales de salida y notificaciones del sistema.">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <SectionCard title="Correo" description="Bandeja y configuración de correo.">
+        <div className="grid grid-cols-1 gap-3">
           <Link to="/email" className="group flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-white/10 hover:border-accent-500/40 transition-all">
             <span className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
               <Mail className="w-4 h-4" />
@@ -711,16 +712,6 @@ const IntegrationsSection = () => {
             <span className="min-w-0 flex-1">
               <span className={`${LIST_PRIMARY} block`}>Correo</span>
               <span className={`${LIST_SECONDARY} block`}>Bandeja y firmas</span>
-            </span>
-            <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-accent-500 transition-colors shrink-0" />
-          </Link>
-          <Link to="/webhooks" className="group flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-white/10 hover:border-accent-500/40 transition-all">
-            <span className="w-10 h-10 rounded-xl bg-violet-500/10 text-violet-500 flex items-center justify-center shrink-0">
-              <PlugZap className="w-4 h-4" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className={`${LIST_PRIMARY} block`}>Webhooks</span>
-              <span className={`${LIST_SECONDARY} block`}>Eventos hacia otros sistemas</span>
             </span>
             <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-accent-500 transition-colors shrink-0" />
           </Link>
@@ -749,6 +740,7 @@ export const Settings = () => {
     switch (active) {
       case 'workspace-nav': return <NavigationPreferences />;
       case 'workspace': return <WorkspaceBranding organizationId={organizationId} />;
+        case 'business-profile': return <div className="space-y-4"><SectionCard title="Perfil y módulos del negocio" description="Ajusta el tipo de titular, rubro, descripción y los módulos visibles para toda la organización." action={<Link to="/business-setup" className={linkButtonClass}>Configurar negocio <ArrowRight className="h-3.5 w-3.5" /></Link>}><p className={LIST_SECONDARY}>La recomendación de IA usa la descripción para proponer una plantilla; un administrador confirma la selección y puede editarla después.</p></SectionCard><SectionCard title="Campos del negocio" description="Añade datos propios de tu actividad a clientes y citas, como placas, tratamientos o códigos internos." action={<Link to="/custom-fields" className={linkButtonClass}>Configurar campos <ArrowRight className="h-3.5 w-3.5" /></Link>}><p className={LIST_SECONDARY}>Los campos de clientes se pueden completar desde el perfil de cada contacto. Los campos de citas quedan disponibles para el siguiente paso de adaptación del calendario.</p></SectionCard></div>;
       case 'chat': return <ChatSection />;
       case 'email': return <EmailSection user={user} />;
       case 'business-hours': return <BusinessHoursSection />;
@@ -769,8 +761,8 @@ export const Settings = () => {
   return (
     <div className="h-full flex flex-col animate-in fade-in duration-500">
       <PageBody>
-        <div className="grid grid-cols-1 lg:grid-cols-[254px_minmax(0,1fr)] gap-4 lg:gap-6 items-start">
-          <aside className="hidden lg:block sticky top-0 bg-white dark:bg-dark-card/60 rounded-2xl border border-gray-100 dark:border-white/5 shadow-sm p-2">
+        <div className="grid grid-cols-1 items-start gap-4 pt-4 md:pt-5 lg:grid-cols-[254px_minmax(0,1fr)] lg:gap-0">
+          <aside className="hidden lg:block sticky top-4 bg-white dark:bg-dark-card/60 rounded-2xl border border-gray-100 dark:border-white/5 shadow-sm p-2">
             {navGroups.map((group) => (
               <div key={group.label} className="mb-1.5 last:mb-0">
                 <p className="px-3 pt-2 pb-1 text-[9px] font-black uppercase tracking-widest text-slate-400">{group.label}</p>
@@ -823,7 +815,7 @@ export const Settings = () => {
             </div>
           </div>
 
-          <section className="min-w-0 pb-6">
+          <section className="min-w-0 pb-6 lg:ml-5 lg:min-h-[calc(100dvh-7.5rem)] lg:border-l lg:border-slate-200 lg:pl-5 dark:lg:border-slate-700">
             {renderSection()}
           </section>
         </div>

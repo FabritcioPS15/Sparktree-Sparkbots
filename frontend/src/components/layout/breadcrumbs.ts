@@ -15,7 +15,6 @@ const KNOWN_ROUTES: { path: string; label: string; parent?: string }[] = [
   { path: '/my-day', label: 'Mi día' },
 
   // Clientes
-  { path: '/clients/potentials', label: 'Clientes potenciales', parent: '/clients' },
   { path: '/clients', label: 'Clientes' },
 
   // Principal
@@ -45,8 +44,8 @@ const KNOWN_ROUTES: { path: string; label: string; parent?: string }[] = [
   { path: '/campaigns', label: 'Campañas' },
 
   // IA & Automatización
-  { path: '/flow-manager', label: 'Constructor de Bots' },
-  { path: '/flows', label: 'Constructor de Bots' },
+  { path: '/flow-manager', label: 'Automatizaciones' },
+  { path: '/flows', label: 'Automatizaciones' },
   { path: '/message-templates', label: 'Plantillas de Mensajes' },
   { path: '/whatsapp-templates', label: 'Templates WhatsApp (Meta)' },
 
@@ -91,7 +90,8 @@ const KNOWN_ROUTES: { path: string; label: string; parent?: string }[] = [
   { path: '/superadmin', label: 'Super Admin' },
 
   // IA
-  { path: '/ai/providers', label: 'Proveedores LLM' },
+  { path: '/ai', label: 'IA de SparkTree' },
+  { path: '/ai/providers', label: 'Proveedores de IA' },
 ];
 
 const findEntry = (pathname: string) =>
@@ -103,7 +103,7 @@ const findEntryByPath = (path: string) =>
 /** Tabs de /settings (sección `?tab=`) → etiqueta visible. Mantener en sync con NAV_GROUPS en Settings.tsx */
 const SETTINGS_TABS: Record<string, string> = {
   profile: 'Configuración del perfil',
-  workspace: 'Configuración del espacio',
+  workspace: 'Marca y dominio',
   chat: 'Configuración de chat',
   email: 'Configuración de correo',
   'business-hours': 'Horarios de atención',

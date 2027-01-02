@@ -1,5 +1,6 @@
 import express from 'express';
 import { supabase } from '../../core/config/supabase';
+import { calculateLeadScore } from '../leads/leadScore';
 import { generateOrgText } from '../chat/aiAssistant.service';
 
 const router = express.Router();
@@ -59,10 +60,10 @@ router.get('/', async (req: any, res) => {
       supabase.from('top_flows_weekly').select('*').eq('organization_id', orgId).order('ejecuciones_semana', { ascending: false }).limit(10),
       supabase.from('daily_flow_summary').select('*').eq('organization_id', orgId).order('dia', { ascending: false }).limit(30),
       fetchAllPages(() => supabase.from('messages').select('id, contact_id, conversation_id, platform_type, direction, created_at, status, type').eq('organization_id', orgId).gte('created_at', thirtyDaysAgo.toISOString()).order('id', { ascending: true })),
-      fetchAllPages(() => supabase.from('conversations').select('id, platform_type, status').eq('organization_id', orgId).order('id', { ascending: true })),
+      fetchAllPages(() => supabase.from('conversations').select('id, contact_id, platform_type, status, last_message_at').eq('organization_id', orgId).order('id', { ascending: true })),
       fetchAllPages(() => supabase.from('flow_executions').select('id, flow_id, conversation_id, contact_id, platform_type, status, executed_at, completed_at').eq('organization_id', orgId).gte('executed_at', twelveWeeksAgo.toISOString()).order('id', { ascending: true })),
       fetchAllPages(() => supabase.from('contacts').select('id, platform_type').eq('organization_id', orgId).order('id', { ascending: true })),
-      fetchAllPages(() => supabase.from('contacts').select('platform_type, custom_attributes').eq('organization_id', orgId).order('id', { ascending: true })),
+      fetchAllPages(() => supabase.from('contacts').select('id, platform_type, phone_number, profile_name, custom_attributes, last_active_at').eq('organization_id', orgId).order('id', { ascending: true })),
     ]);
 
     const topFlows = topFlowsData.status === 'fulfilled' ? topFlowsData.value.data || [] : [];
@@ -217,6 +218,13 @@ router.get('/', async (req: any, res) => {
       counts[status] = (counts[status] || 0) + 1;
       return counts;
     }, { completed: 0, failed: 0, abandoned: 0, started: 0 });
+    const conversationsByContact = new Map<string, any[]>();
+    for (const conversation of allConversations) {
+      if (!conversation.contact_id) continue;
+      const contactConversations = conversationsByContact.get(conversation.contact_id) || [];
+      contactConversations.push(conversation);
+      conversationsByContact.set(conversation.contact_id, contactConversations);
+    }
     const leadScoreDistribution = contactScores.reduce((counts: { low: number; medium: number; high: number }, contact: any) => {
       const attrs = contact.custom_attributes || {};
       const tags = Array.isArray(attrs.tags) ? attrs.tags : [];
@@ -224,10 +232,7 @@ router.get('/', async (req: any, res) => {
         || attrs.potential === true
         || tags.some((tag: any) => typeof tag === 'string' && /potencial|potential/i.test(tag));
       if (!isLead) return counts;
-      const rawScore = attrs.score;
-      if (rawScore === null || rawScore === undefined || rawScore === '') return counts;
-      const score = Number(rawScore);
-      if (!Number.isFinite(score)) return counts;
+      const score = calculateLeadScore(contact, conversationsByContact.get(contact.id) || []).score;
       if (score >= 80) counts.high++;
       else if (score >= 60) counts.medium++;
       else counts.low++;

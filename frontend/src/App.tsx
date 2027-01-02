@@ -37,6 +37,8 @@ const Leads = lazy(() => import('./modules/crm/pages/Leads').then(module => ({ d
 const WhatsAppQR = lazy(() => import('./modules/inbox/pages/WhatsAppQR').then(module => ({ default: module.WhatsAppQR })));
 const Connections = lazy(() => import('./modules/inbox/pages/Connections').then(module => ({ default: module.Connections })));
 const Reports = lazy(() => import('./modules/reports/pages/Reports').then(module => ({ default: module.Reports })));
+const BusinessProfileSetup = lazy(() => import('./modules/onboarding/pages/BusinessProfileSetup').then(module => ({ default: module.BusinessProfileSetup })));
+const CustomFieldsSetup = lazy(() => import('./modules/onboarding/pages/CustomFieldsSetup').then(module => ({ default: module.CustomFieldsSetup })));
 const Organizations = lazy(() => import('./modules/crm/pages/Organizations').then(module => ({ default: module.Organizations })));
 const StaffManagement = lazy(() => import('./modules/hr/pages/StaffManagement').then(module => ({ default: module.StaffManagement })));
 const AuthExperience = lazy(() => import('./modules/auth/AuthExperience').then(module => ({ default: module.AuthExperience })));
@@ -65,6 +67,7 @@ const Notifications = lazy(() => import('./modules/system/pages/Notifications').
 const Webhooks = lazy(() => import('./modules/system/pages/Webhooks').then(module => ({ default: module.Webhooks })));
 const Plans = lazy(() => import('./modules/billing/pages/Plans').then(module => ({ default: module.Plans })));
 const AIProviderSettings = lazy(() => import('./modules/ai/pages/AIProviderSettings').then(module => ({ default: module.AIProviderSettings })));
+const OrganizationAISettings = lazy(() => import('./modules/ai/pages/OrganizationAISettings').then(module => ({ default: module.OrganizationAISettings })));
 const Payments = lazy(() => import('./modules/billing/pages/Payments').then(module => ({ default: module.Payments })));
 const Usage = lazy(() => import('./modules/billing/pages/Usage').then(module => ({ default: module.Usage })));
 const RolesPermissions = lazy(() => import('./modules/system/pages/RolesPermissions').then(module => ({ default: module.RolesPermissions })));
@@ -103,18 +106,20 @@ function AppContent() {
       <Route path="/survey/:token" element={<Suspense fallback={<PageLoader sectionName="Encuesta" isInitial />}><CsatSurvey /></Suspense>} />
       <Route path="/" element={<Suspense fallback={<PageLoader sectionName="Dashboard" />}><ProtectedRoute><Layout><Dashboard /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/clients" element={<Suspense fallback={<PageLoader sectionName="Clientes" />}><ProtectedRoute><Layout><Users /></Layout></ProtectedRoute></Suspense>} />
-      <Route path="/clients/potentials" element={<Suspense fallback={<PageLoader sectionName="Clientes potenciales" />}><ProtectedRoute><Layout><Users defaultTab="potentials" /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/clients/potentials" element={<LegacyRedirect to="/leads" />} />
       <Route path="/conversations" element={<Suspense fallback={<PageLoader sectionName="Conversaciones" />}><ProtectedRoute><Layout fullWidth noPadding noHeader><Conversations /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/conversations/:id" element={<Suspense fallback={<PageLoader sectionName="Conversación" />}><ProtectedRoute><Layout fullWidth noPadding noHeader><Conversations /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/my-day" element={<Suspense fallback={<PageLoader sectionName="Mi día" />}><ProtectedRoute><Layout><MyDay /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/catalogs" element={<Suspense fallback={<PageLoader sectionName="Catálogos" />}><ProtectedRoute><Layout><Catalogs /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/leads" element={<Suspense fallback={<PageLoader sectionName="Todos los leads" />}><ProtectedRoute><Layout><Leads /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/flows" element={<LegacyRedirect to="/flow-manager" />} />
-      <Route path="/flow-manager" element={<Suspense fallback={<PageLoader sectionName="Gestor de Flujos" />}><ProtectedRoute><Layout><FlowManager /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/flow-manager" element={<Suspense fallback={<PageLoader sectionName="Automatizaciones" />}><ProtectedRoute><Layout><FlowManager /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/analytics" element={<Suspense fallback={<PageLoader sectionName="Analíticas" />}><ProtectedRoute><Layout><Analytics /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/reports" element={<Suspense fallback={<PageLoader sectionName="Reportes" />}><ProtectedRoute><Layout><Reports /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/billing" element={<Suspense fallback={<PageLoader sectionName="Facturación" />}><ProtectedRoute><Layout><Billing /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/settings" element={<Suspense fallback={<PageLoader sectionName="Ajustes" />}><ProtectedRoute><Layout><Settings /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/business-setup" element={<Suspense fallback={<PageLoader sectionName="Perfil del negocio" />}><ProtectedRoute><Layout><BusinessProfileSetup /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/custom-fields" element={<Suspense fallback={<PageLoader sectionName="Campos del negocio" />}><ProtectedRoute><Layout><CustomFieldsSetup /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/whatsapp-qr" element={<Suspense fallback={<PageLoader sectionName="WhatsApp" />}><ProtectedRoute><Layout><WhatsAppQR /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/whatsapp" element={<Suspense fallback={<PageLoader sectionName="Líneas de WhatsApp" />}><ProtectedRoute><Layout><WhatsAppLines /></Layout></ProtectedRoute></Suspense>} />
       <Route path="/whatsapp-api" element={<Suspense fallback={<PageLoader sectionName="WhatsApp API" />}><ProtectedRoute><Layout><WhatsAppAPI /></Layout></ProtectedRoute></Suspense>} />
@@ -170,7 +175,8 @@ function AppContent() {
       <Route path="/superadmin/system-logs" element={<Suspense fallback={<PageLoader sectionName="Logs del Sistema" />}><ProtectedRoute><Layout><SystemLogs /></Layout></ProtectedRoute></Suspense>} />
       
       {/* AI / LLM */}
-      <Route path="/ai/providers" element={<Suspense fallback={<PageLoader sectionName="Proveedores LLM" />}><ProtectedRoute><Layout><AIProviderSettings /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/ai/providers" element={<Suspense fallback={<PageLoader sectionName="Proveedores de IA" />}><ProtectedRoute><Layout><AIProviderSettings /></Layout></ProtectedRoute></Suspense>} />
+      <Route path="/ai" element={<Suspense fallback={<PageLoader sectionName="IA de SparkTree" />}><ProtectedRoute><Layout><OrganizationAISettings /></Layout></ProtectedRoute></Suspense>} />
       
       <Route path="/multi-whatsapp" element={<Navigate to="/whatsapp" replace />} />
     </Routes>

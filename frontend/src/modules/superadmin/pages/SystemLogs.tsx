@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Info, ScrollText } from 'lucide-react';
+import { AlertTriangle, Info, RefreshCw, ScrollText } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
-import { Card } from '../../../components/ui/Card';
+import { TableCard } from '../../../components/ui/TableCard';
+import { CountBadge } from '../../../components/ui/CountBadge';
 import { DataTable } from '../../../components/ui/DataTable';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { Badge } from '../../../components/ui/Badge';
@@ -120,24 +121,25 @@ export const SystemLogs = () => {
 
   return (
     <PageContainer>
-      <PageHeader title="Logs del Sistema" description="Registro de auditoría de la organización" />
+      <PageHeader title="Logs del Sistema" description="Actividad y cambios registrados en la plataforma." action={<CountBadge count={total} label="Registros" />} />
       <PageBody>
-        <Card>
+        <TableCard>
           {loadError ? (
             <ErrorState message={loadError} onRetry={fetchLogs} />
           ) : logs.length === 0 && !loading ? (
             <EmptyState icon={ScrollText} title="Sin registros" description="No hay eventos de auditoría para mostrar." />
           ) : (
             <>
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
+              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <SearchBar
                     placeholder="Buscar logs..."
                     value={searchTerm}
                     onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                    className="max-w-xs"
+                    className="w-full sm:max-w-sm"
                   />
-                </div>
+                <button type="button" onClick={fetchLogs} disabled={logsQuery.isFetching} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700" aria-label="Actualizar registros">
+                  <RefreshCw className={`h-3.5 w-3.5 ${logsQuery.isFetching ? 'animate-spin' : ''}`} /> Actualizar
+                </button>
               </div>
               <DataTable
                 data={logs}
@@ -146,7 +148,7 @@ export const SystemLogs = () => {
               />
             </>
           )}
-        </Card>
+        </TableCard>
       </PageBody>
     </PageContainer>
   );

@@ -33,8 +33,7 @@ export const deleteAIProvider = async (provider: string) => {
 
 export const testAIProvider = async (provider: string) => {
   try {
-    // El backend valida contra la organización del header X-Organization-ID;
-    // el segmento tenantId de la ruta no se usa en el handler.
+    // El backend valida la configuración global de plataforma.
     const response = await api.post(`/ai/providers/current/${provider}/test`);
     return response.data;
   } catch (error) {

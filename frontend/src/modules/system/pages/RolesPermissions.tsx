@@ -14,7 +14,7 @@ import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { TableCard } from '../../../components/ui/TableCard';
 import { GridCard } from '../../../components/ui/GridCard';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
-import { LIST_SECONDARY } from '../../../components/ui/listStyles';
+import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { Dropdown } from '../../../components/ui/Dropdown';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { ErrorState } from '../../../components/ui/ErrorState';
@@ -121,7 +121,7 @@ export const RolesPermissions = ({ embedded = false }: { embedded?: boolean }) =
             {(m.full_name || m.name || m.email || '?').charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
-            <p className="font-bold text-slate-900 dark:text-white truncate">{m.full_name || m.name || 'Sin nombre'}</p>
+            <p className={`${LIST_PRIMARY} truncate`}>{m.full_name || m.name || 'Sin nombre'}</p>
             <p className={LIST_SECONDARY}>{m.email}</p>
           </div>
         </div>

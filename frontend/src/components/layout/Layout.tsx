@@ -26,12 +26,11 @@ interface LayoutProps {
 export const getSectionName = (pathname: string): string => {
   if (pathname === '/' || pathname === '/dashboard') return 'Resumen';
   if (pathname.startsWith('/my-day')) return 'Mi día';
-  if (pathname.startsWith('/clients/potentials')) return 'Clientes potenciales';
   if (pathname.startsWith('/clients')) return 'Clientes';
   if (pathname.startsWith('/conversations')) return 'Conversaciones';
   if (pathname.startsWith('/catalogs')) return 'Catálogos';
   if (pathname.startsWith('/leads')) return 'Leads';
-  if (pathname.startsWith('/flow-manager') || pathname.startsWith('/flows')) return 'Gestor de Flujos';
+  if (pathname.startsWith('/flow-manager') || pathname.startsWith('/flows')) return 'Automatizaciones';
   if (pathname.startsWith('/analytics')) return 'Analíticas';
   if (pathname.startsWith('/reports')) return 'Reportes';
   if (pathname.startsWith('/billing/plans')) return 'Planes';
@@ -75,7 +74,7 @@ export const getSectionName = (pathname: string): string => {
   if (pathname.startsWith('/superadmin/companies')) return 'Empresas';
   if (pathname.startsWith('/superadmin/business-metrics')) return 'Métricas';
   if (pathname.startsWith('/superadmin/system-logs')) return 'Logs del Sistema';
-  if (pathname.startsWith('/ai/providers')) return 'Proveedores LLM';
+  if (pathname.startsWith('/ai/providers')) return 'Proveedores de IA';
   return '';
 };
 

@@ -3,7 +3,7 @@ import { Button } from '../../../components/ui/Button';
 import { useState, useEffect, useDeferredValue } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { MessageSquare, UserCheck, Cpu, Eye, Trash2, UserPlus, User, UserX, ListFilter, MessageCircle, Camera, Music2, Send, FileSpreadsheet } from 'lucide-react';
+import { MessageSquare, UserCheck, Cpu, Eye, Trash2, UserPlus, User, UserX, ListFilter, MessageCircle, Camera, Music2, Send, FileSpreadsheet, Workflow } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
@@ -15,7 +15,7 @@ import { ClientCsvImportModal } from '../components/ClientCsvImportModal';
 import { ClientImportRow } from '../utils/clientCsvImport';
 import { localDealScope, addLocalDeal } from '../utils/localDeals';
 import { formatPhoneNumber } from '../../../utils/phone';
-import { CompactPageHeader, PageHeader } from '../../../components/layout/PageHeader';
+import { PageHeader } from '../../../components/layout/PageHeader';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
@@ -35,6 +35,7 @@ import { useNotifications } from '../../../contexts/NotificationContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { queryKeys, tenantKey } from '../../../services/queryKeys';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { Tooltip } from '../../../components/ui/Tooltip';
 
 // Extrae el teléfono real de un contacto (el phone_number puede venir truncado).
 const getUserPhone = (user: any): string => {
@@ -120,13 +121,14 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
   }, [searchParams]);
   const view = useCollectionView('clients');
   const [currentPage, setCurrentPage] = useState(1);
-  const [order, setOrder] = useState('recent');
+  const [order, setOrder] = useState<'recent' | 'oldest' | 'name_asc' | 'name_desc'>('recent');
   const [activeTab, setActiveTab] = useState<'clients' | 'potentials'>(defaultTab || 'clients');
 
   useEffect(() => {
     setActiveTab(location.pathname === '/clients/potentials' ? 'potentials' : 'clients');
   }, [location.pathname]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectionMode, setSelectionMode] = useState(false);
 
   // Filtros
   const [filterChannel, setFilterChannel] = useState('all');
@@ -172,13 +174,13 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
     queryKey: queryKeys.crm.clientsPage(organizationId, {
       offset: (Math.max(currentPage, 1) - 1) * itemsPerPage,
       search: deferredSearch,
-      sort: order === 'name' ? 'name' : 'recent',
+      sort: order,
     }),
     queryFn: () => getContactsPage({
       limit: itemsPerPage,
       offset: (Math.max(currentPage, 1) - 1) * itemsPerPage,
       search: deferredSearch || undefined,
-      sort: order === 'name' ? 'name' : 'recent',
+      sort: order,
     }),
     enabled: !!organizationId && serverPaging,
     staleTime: 30_000,
@@ -210,7 +212,7 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
   const conversationsQuery = useQuery({
     queryKey: queryKeys.conversations.list(organizationId, 'clients-directory'),
     queryFn: () => getConversations().catch(() => []),
-    enabled: !!organizationId && (!!chatPopupUser || !!profileUser),
+    enabled: !!organizationId && !!chatPopupUser,
     staleTime: 60_000,
   });
 
@@ -234,6 +236,7 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
 
   // V6 — invalidación de las tres cachés relacionadas con el directorio.
   const refreshClients = () => {
+    void queryClient.invalidateQueries({ queryKey: tenantKey(organizationId, 'crm') });
     void queryClient.invalidateQueries({ queryKey: queryKeys.crm.clients(organizationId) });
     void queryClient.invalidateQueries({
       queryKey: tenantKey(organizationId, 'crm', 'clients-page'),
@@ -284,6 +287,7 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
     }
 
     if (created > 0) {
+      void queryClient.invalidateQueries({ queryKey: tenantKey(organizationId, 'crm') });
       void queryClient.invalidateQueries({ queryKey: queryKeys.crm.clients(organizationId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.crm(organizationId) });
     }
@@ -439,6 +443,8 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
 
     try {
       await createCrmDeal({ ...dealData, client_id: clientId });
+      void queryClient.invalidateQueries({ queryKey: tenantKey(organizationId, 'crm') });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.crm(organizationId) });
       addNotification({ scope: 'user', category: 'general', type: 'success', title: 'Deal creado', message: `"${dealData.name}" fue agregado al pipeline.` });
     } catch {
       addLocalDeal(dealScope, {
@@ -515,8 +521,11 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
     let matchesState = true;
     if (filterState === 'human') {
       matchesState = user.bot_state === 'handoff' || user.bot_state === 'human';
-    } else if (filterState === 'bot') {
-      matchesState = user.bot_state === 'active' || user.bot_state === 'bot';
+    } else if (filterState === 'automation') {
+      const state = String(user.bot_state || '').toLowerCase();
+      matchesState = Boolean(user.custom_attributes?.active_flow_id || user.active_flow_id) ||
+        ['active', 'bot', 'main_menu'].includes(state) ||
+        /^(capture_|confirmation_|handoff_offer_)/.test(state);
     } else if (filterState === 'pending') {
       matchesState = user.bot_state === 'pending' || user.bot_state === 'waiting';
     } else if (filterState === 'inactive') {
@@ -526,9 +535,15 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
     return Boolean(matchesSearch && matchesChannel && matchesAgent && matchesState);
   });
 
-  const sortedUsers = serverPaging ? filteredUsers : filteredUsers.sort((a, b) => order === 'name'
-    ? String(a.profile_name || a.name || '').localeCompare(b.profile_name || b.name || '', 'es')
-    : String(b.last_active_at || b.created_at || '').localeCompare(a.last_active_at || a.created_at || ''));
+  const sortedUsers = serverPaging ? filteredUsers : filteredUsers.sort((a, b) => {
+    if (order === 'name_asc' || order === 'name_desc') {
+      const comparison = String(a.profile_name || a.name || '').localeCompare(b.profile_name || b.name || '', 'es');
+      return order === 'name_desc' ? -comparison : comparison;
+    }
+    const aTime = new Date(a.last_active_at || a.created_at || 0).getTime();
+    const bTime = new Date(b.last_active_at || b.created_at || 0).getTime();
+    return order === 'oldest' ? aTime - bTime : bTime - aTime;
+  });
   const totalPages = serverPaging
     ? Math.ceil(serverTotal / itemsPerPage)
     : Math.ceil(sortedUsers.length / itemsPerPage);
@@ -656,27 +671,39 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
       header: 'Cliente',
       mobilePriority: 'high',
       render: (_: any, user: any) => {
-        let realPhone = user.phone_number;
-        if (!realPhone || realPhone.length > 15) {
-          if (user.custom_attributes) {
-            const attrs = user.custom_attributes;
-            realPhone = attrs.real_phone_number || attrs.whatsapp_jid || attrs.whatsapp_number || attrs.phone || attrs.phoneNumber;
-          }
-        }
-        if (!realPhone) realPhone = user.phone_number;
-
-        const { prefix, number } = formatPhoneNumber(realPhone);
-        const displayNumber = number || realPhone;
+        const name = user.profile_name || user.name || user.custom_attributes?.name || 'Sin nombre';
 
         return (
-          <div className="flex items-center gap-3">
-            <div>
-              <p className={LIST_PRIMARY + ' break-words'}>{user.profile_name || user.name || 'Sin nombre'}</p>
-              <button type="button" onClick={event => { event.stopPropagation(); viewUserChat(user); }}
-                title="Ver conversación" className={LIST_SECONDARY + ' flex items-center gap-1 hover:underline'}>
-                <MessageSquare size={14} /> {prefix} {displayNumber || 'Ver chat'}
-              </button>
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-sm text-slate-600 dark:text-slate-300 shrink-0">
+              {name.charAt(0).toUpperCase()}
             </div>
+            <div className="min-w-0">
+              <p className={`${LIST_PRIMARY} truncate`}>{name}</p>
+            </div>
+          </div>
+        );
+      }
+    },
+    {
+      key: 'contact',
+      header: 'Contacto',
+      mobilePriority: 'high',
+      render: (_: any, user: any) => {
+        const channel = detectChannel(user);
+        const phone = getUserPhone(user);
+        const { prefix, number } = formatPhoneNumber(phone);
+        const formattedPhone = prefix ? `${prefix} ${number}` : number || phone;
+        const username = getClientUsername(user);
+        const email = user.email || user.custom_attributes?.email;
+        const primary = !isWhatsAppChannel(channel) && username
+          ? `@${String(username).replace(/^@/, '')}`
+          : formattedPhone;
+
+        return (
+          <div className="space-y-0.5 min-w-0">
+            <span className={`${LIST_SECONDARY} block truncate`}>{primary || 'Sin contacto'}</span>
+            {email && <span className={`${LIST_SECONDARY} block truncate`}>{email}</span>}
           </div>
         );
       }
@@ -684,19 +711,40 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
     {
       key: 'attendedBy',
       header: 'Estado',
-      mobilePriority: 'high',
+      mobilePriority: 'medium',
       render: (_: any, user: any) => {
         const botState = user.bot_state || user.status || 'active';
+        const activeFlowId = user.custom_attributes?.active_flow_id || user.active_flow_id;
+        const activeFlowName = user.custom_attributes?.active_flow_name || user.active_flow_name;
+
+        if (['handoff', 'human'].includes(botState)) {
+          return <div className="badge badge-warning"><UserCheck className="w-3.5 h-3.5" /><span>Humano</span></div>;
+        }
+        if (['pending', 'waiting'].includes(botState)) {
+          return <div className="badge badge-warning"><MessageCircle className="w-3.5 h-3.5" /><span>Espera</span></div>;
+        }
+        if (['inactive', 'closed'].includes(botState)) {
+          const isClosed = botState === 'closed';
+          return <div className={`badge badge-${isClosed ? 'danger' : 'neutral'}`}><UserX className="w-3.5 h-3.5" /><span>{isClosed ? 'Cerrado' : 'Inactivo'}</span></div>;
+        }
+
+        const isAutomation = Boolean(activeFlowId) || ['active', 'bot', 'main_menu'].includes(botState) ||
+          /^(capture_|confirmation_|handoff_offer_)/.test(botState);
+        if (isAutomation) {
+          const label = activeFlowName || 'Automatización activa';
+          return (
+            <Tooltip content={activeFlowName ? `Automatización actual: ${activeFlowName}` : 'Automatización activa; no hay un flujo específico disponible.'}>
+              <span tabIndex={0} aria-label={label} className="badge badge-success cursor-help focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500">
+                <Workflow className="w-3.5 h-3.5" />
+                <span>Automatización</span>
+              </span>
+            </Tooltip>
+          );
+        }
 
         const stateConfig: Record<string, { label: string; variant: 'success' | 'warning' | 'danger' | 'info' | 'neutral', icon: any }> = {
-          'handoff': { label: 'Humano', variant: 'warning', icon: UserCheck },
-          'human': { label: 'Humano', variant: 'warning', icon: UserCheck },
-          'pending': { label: 'Espera', variant: 'warning', icon: MessageCircle },
-          'waiting': { label: 'Espera', variant: 'warning', icon: MessageCircle },
           'active': { label: 'Activo', variant: 'success', icon: Cpu },
           'bot': { label: 'Bot', variant: 'success', icon: Cpu },
-          'inactive': { label: 'Inactivo', variant: 'neutral', icon: UserX },
-          'closed': { label: 'Cerrado', variant: 'danger', icon: UserX },
         };
 
         const config = stateConfig[botState] || stateConfig['active'];
@@ -751,46 +799,6 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
             <UserX className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
             Sin asignar
           </span>
-        );
-      }
-    },
-    {
-      key: 'serviceNumber',
-      header: 'Usuario',
-      mobilePriority: 'high',
-      render: (_: any, user: any) => {
-        const channel = detectChannel(user);
-
-        const displayName = user.profile_name || user.name || user.custom_attributes?.name || '';
-
-        if (displayName) {
-          return (
-            <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300 text-sm justify-center">
-              <span className="font-medium truncate max-w-[160px]">{displayName}</span>
-            </div>
-          );
-        }
-
-        if (isWhatsAppChannel(channel)) {
-          const rawPhone = user.phone_number || user.custom_attributes?.real_phone_number || '';
-          const { prefix, number } = formatPhoneNumber(rawPhone);
-          return (
-            <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300 text-sm justify-center">
-              {prefix && <span className="font-bold text-accent-500 text-sm shrink-0">{prefix}</span>}
-              <span className="font-medium truncate max-w-[160px]">{number || rawPhone || 'Sin número'}</span>
-            </div>
-          );
-        }
-
-        const username = getClientUsername(user);
-        const display = username
-          ? `@${String(username).replace(/^@/, '')}`
-          : 'Sin usuario';
-
-        return (
-          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300 text-sm justify-center">
-            <span className="font-medium truncate max-w-[160px]">{display}</span>
-          </div>
         );
       }
     },
@@ -889,59 +897,75 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
   return (
     <PageContainer>
       <PageBody className="pt-4">
-        <CompactPageHeader title={activeTab === 'potentials' ? 'Clientes potenciales' : 'Clientes'} action={
-          <div className="flex flex-wrap items-center gap-2">
-            {activeTab === 'clients' && canDeleteContacts && selectedIds.size > 0 && (
-              <HeaderButton
-                variant="ghost"
-                onClick={() => setConfirmBulkDelete(true)}
-                icon={<Trash2 className="w-4 h-4" />}
-                className="hover:!text-red-500 hover:!bg-red-50 dark:hover:!bg-red-500/10"
-              >
-                Eliminar ({selectedIds.size})
-              </HeaderButton>
-            )}
-            {activeTab === 'clients' && canCreateContacts && (
-              <>
-                <HeaderButton variant="ghost" onClick={() => setShowImportModal(true)} icon={<FileSpreadsheet className="w-4 h-4" />}>
-                  Importar al CRM
-                </HeaderButton>
-                <HeaderButton variant="primary" onClick={() => setShowCreateModal(true)} icon={<UserPlus className="w-4 h-4" />}>
-                  Nuevo Cliente
-                </HeaderButton>
-              </>
-            )}
-          </div>
-        }>
-          <span className="crm-title">{activeTab === 'potentials' ? 'Clientes potenciales' : 'Clientes'}</span>
-        </CompactPageHeader>
         {loading && <p role="status" className="crm-copy mb-3">Actualizando clientes…</p>}
         {loadError && <p role="alert" className="crm-copy mb-3">No se pudo actualizar el directorio. <button className="underline" onClick={fetchClients}>Reintentar</button></p>}
 
         {activeTab === 'clients' ? (
         <TableCard>
-          <CollectionToolbar view={view} count={serverPaging ? serverTotal : filteredUsers.length} search={searchTerm}
+          <CollectionToolbar count={serverPaging ? serverTotal : filteredUsers.length} search={searchTerm}
+            orderInFiltersOnly
             placeholder="Buscar por número, nombre o agente"
             onSearch={value => { setSearchTerm(value); setCurrentPage(1); }}
-            order={{ label: 'Ordenar por', value: order, onChange: value => { setOrder(value); setCurrentPage(1); },
-              options: [{ value: 'recent', label: 'Última actividad' }, { value: 'name', label: 'Nombre A–Z' }] }}
+            order={{ label: 'Ordenar por', value: order, onChange: value => { setOrder(value as typeof order); setCurrentPage(1); },
+              options: [
+                { value: 'recent', label: 'Actividad más reciente' },
+                { value: 'oldest', label: 'Actividad más antigua' },
+                { value: 'name_asc', label: 'Nombre A–Z' },
+                { value: 'name_desc', label: 'Nombre Z–A' },
+              ] }}
             filters={[
               { label: 'Estado', value: filterState, onChange: value => { setFilterState(value); setCurrentPage(1); }, options: [
                   { value: 'all', label: 'Todos los Estados', icon: ListFilter },
                   { value: 'human', label: 'Humano', icon: User },
-                  { value: 'bot', label: 'Bot', icon: Cpu },
+                  { value: 'automation', label: 'Automatización', icon: Cpu },
                   { value: 'pending', label: 'En Espera', icon: MessageCircle },
                   { value: 'inactive', label: 'Inactivo', icon: UserX },
                 ] },
               { label: 'Canal', value: filterChannel, onChange: value => { setFilterChannel(value); setCurrentPage(1); }, options: [
                   { value: 'all', label: 'Todos los Canales', icon: ListFilter },
-                  { value: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
-                  { value: 'instagram', label: 'Instagram', icon: Camera },
-                  { value: 'tiktok', label: 'TikTok', icon: Music2 },
-                  { value: 'telegram', label: 'Telegram', icon: Send },
-                  { value: 'messenger', label: 'Messenger', icon: MessageSquare },
+                  { value: 'whatsapp', label: 'WhatsApp', icon: FaWhatsapp },
+                  { value: 'instagram', label: 'Instagram', icon: FaInstagram },
+                  { value: 'tiktok', label: 'TikTok', icon: SiTiktok },
+                  { value: 'telegram', label: 'Telegram', icon: FaTelegram },
+                  { value: 'messenger', label: 'Messenger', icon: FaFacebookMessenger },
+                  { value: 'email', label: 'Correo', icon: Mail },
                 ] },
-            ]} />
+            ]}
+            actions={(
+              <div className="flex items-center gap-1.5">
+                {canCreateContacts && (
+                  <HeaderButton variant="primary" onClick={() => setShowCreateModal(true)} icon={<UserPlus className="w-4 h-4" />}>
+                    Nuevo cliente
+                  </HeaderButton>
+                )}
+                {(canCreateContacts || canDeleteContacts) && (
+                  <KebabMenu
+                    triggerClassName="h-11 w-11 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700"
+                    actions={[
+                      ...(canDeleteContacts ? [{
+                        label: selectionMode ? 'Cancelar selección' : 'Seleccionar clientes',
+                        icon: <UserCheck className="w-4 h-4" />,
+                        onClick: () => {
+                          if (selectionMode) setSelectedIds(new Set());
+                          setSelectionMode(!selectionMode);
+                        },
+                      }] : []),
+                      ...(canCreateContacts ? [{
+                        label: 'Importar al CRM',
+                        icon: <FileSpreadsheet className="w-4 h-4" />,
+                        onClick: () => setShowImportModal(true),
+                      }] : []),
+                      ...(canDeleteContacts && selectedIds.size > 0 ? [{
+                        label: `Eliminar ${selectedIds.size} seleccionados`,
+                        icon: <Trash2 className="w-4 h-4" />,
+                        variant: 'danger' as const,
+                        onClick: () => setConfirmBulkDelete(true),
+                      }] : []),
+                    ]}
+                  />
+                )}
+              </div>
+            )} />
           <ResponsiveList
             view={view.value}
             columns={responsiveColumns}
@@ -960,7 +984,7 @@ export const Clients = ({ defaultTab }: { defaultTab?: 'clients' | 'potentials' 
                     : canCreateContacts ? () => setShowCreateModal(true) : undefined}
                 />}
             onRowClick={user => setProfileUser(user)}
-            onRowSelect={canDeleteContacts ? (user, selected) => toggleSelect(user.id, selected) : undefined}
+            onRowSelect={canDeleteContacts && selectionMode ? (user, selected) => toggleSelect(user.id, selected) : undefined}
             selectedIds={selectedIds}
             getId={user => user.id}
             actions={user => [{ element: (

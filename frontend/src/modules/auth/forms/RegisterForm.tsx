@@ -139,7 +139,7 @@ export const RegisterForm = () => {
         message: 'Tu espacio de trabajo está listo.',
         dismissAfter: 4500,
       });
-      navigate('/');
+      navigate('/business-setup');
     } catch (err: any) {
       setErrors({
         form: err.response?.data?.error || 'No pudimos crear tu tienda. Inténtalo de nuevo en unos momentos.',

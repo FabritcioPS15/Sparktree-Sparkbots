@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Webhook, Copy, Check, MessageCircle, Store } from 'lucide-react';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger, FaTiktok } from 'react-icons/fa';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
-import { Card } from '../../../components/ui/Card';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
-import { EmptyState } from '../../../components/ui/EmptyState';
-import { LIST_SECONDARY } from '../../../components/ui/listStyles';
+import { LIST_CELL, LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
+import { ResponsiveList, type ResponsiveColumn } from '../../../components/ui/ResponsiveList';
+import { SearchBar } from '../../../components/ui/SearchBar';
+import { TableCard } from '../../../components/ui/TableCard';
+import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { useConnections, PlatformType } from '../../../contexts/ConnectionsContext';
 import { useNotifications } from '../../../contexts/NotificationContext';
 
@@ -39,6 +41,11 @@ export const Webhooks = () => {
   const { connections, loading } = useConnections();
   const { addNotification } = useNotifications();
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+
+  const filteredEndpoints = useMemo(() => ENDPOINTS.filter(endpoint =>
+    `${endpoint.label} ${endpoint.description} ${endpoint.path}`.toLowerCase().includes(searchTerm.trim().toLowerCase())
+  ), [searchTerm]);
 
   const getStatus = (platform: string): string => {
     if (platform === 'mercadolibre') return 'info';
@@ -48,6 +55,8 @@ export const Webhooks = () => {
     if (conn.status === 'connecting') return 'connecting';
     return 'disconnected';
   };
+
+  const getEndpointUrl = (path: string) => `${API_BASE}${path}`;
 
   const copyUrl = async (id: string, url: string) => {
     try {
@@ -59,6 +68,16 @@ export const Webhooks = () => {
     }
   };
 
+  const columns: ResponsiveColumn<WebhookEndpoint>[] = [
+    { key: 'label', header: 'Canal', mobilePriority: 'high', render: (_value, endpoint) => {
+      const Icon = endpoint.icon;
+      return <div className="flex min-w-0 items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><Icon className="h-4 w-4" /></span><div className="min-w-0"><p className={`${LIST_PRIMARY} truncate`}>{endpoint.label}</p><p className={LIST_SECONDARY}>{endpoint.description}</p></div></div>;
+    } },
+    { key: 'path', header: 'Endpoint', mobilePriority: 'high', render: (_value, endpoint) => <code className={`${LIST_CELL} block max-w-[440px] truncate rounded-md bg-slate-50 px-2 py-1 text-slate-600 dark:bg-slate-800 dark:text-slate-300`} title={getEndpointUrl(endpoint.path)}>{getEndpointUrl(endpoint.path)}</code> },
+    { key: 'method', header: 'Método', mobilePriority: 'medium', render: value => <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{value}</span> },
+    { key: 'platform', header: 'Estado', mobilePriority: 'medium', render: (_value, endpoint) => <StatusBadge status={getStatus(endpoint.platform)} /> },
+  ];
+
   return (
     <PageContainer>
       <PageHeader
@@ -67,53 +86,23 @@ export const Webhooks = () => {
         icon={Webhook}
       />
       <PageBody>
-        <Card>
-          <p className={`${LIST_SECONDARY} mb-4`}>
+        <TableCard>
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className={`${LIST_SECONDARY} max-w-2xl`}>
             Configura estas URLs en el panel de cada plataforma (Meta, Telegram, TikTok, Mercado Libre).
             Los mensajes recibidos se procesan automáticamente y aparecen en la bandeja de entrada.
-          </p>
-          {loading ? (
-            <div className="space-y-3">
-              {[1, 2, 3].map(i => <div key={i} className="h-16 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" />)}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {ENDPOINTS.map((ep) => {
-                const Icon = ep.icon;
-                const status = getStatus(ep.platform);
-                const url = `${API_BASE}/api${ep.path}`;
-                return (
-                  <div key={ep.platform} className="flex flex-col sm:flex-row sm:items-center gap-3 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/60 bg-white dark:bg-slate-800/40">
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 shrink-0">
-                        <Icon className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-bold text-slate-900 dark:text-white">{ep.label}</p>
-                          <StatusBadge status={status} />
-                        </div>
-                        <p className={LIST_SECONDARY}>{ep.description}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 sm:ml-auto">
-                      <code className="text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/60 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 truncate max-w-[280px]">
-                        {url}
-                      </code>
-                      <button
-                        onClick={() => copyUrl(ep.platform, url)}
-                        className="p-2 rounded-lg text-slate-400 hover:text-accent-500 hover:bg-accent-500/10 transition-colors shrink-0"
-                        title="Copiar URL"
-                      >
-                        {copiedId === ep.platform ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Card>
+            </p>
+            <SearchBar value={searchTerm} onChange={event => setSearchTerm(event.target.value)} placeholder="Buscar un canal…" className="w-full sm:max-w-xs" />
+          </div>
+          <ResponsiveList
+            data={filteredEndpoints}
+            columns={columns}
+            loading={loading}
+            emptyMessage="No hay endpoints que coincidan con la búsqueda."
+            getId={endpoint => endpoint.platform}
+            actions={endpoint => [{ element: <KebabMenu actions={[{ label: copiedId === endpoint.platform ? 'URL copiada' : 'Copiar URL', icon: copiedId === endpoint.platform ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />, onClick: () => copyUrl(endpoint.platform, getEndpointUrl(endpoint.path)) }]} /> }]}
+          />
+        </TableCard>
 
         <div className="mt-4 flex items-start gap-3 p-4 rounded-xl bg-accent-500/5 border border-accent-500/10">
           <MessageCircle className="w-4 h-4 text-accent-500 mt-0.5 shrink-0" />

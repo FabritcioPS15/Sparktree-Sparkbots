@@ -23,6 +23,24 @@ CREATE TABLE IF NOT EXISTS ai_provider_configs (
 CREATE INDEX idx_ai_provider_configs_tenant_id ON ai_provider_configs(tenant_id);
 CREATE INDEX idx_ai_provider_configs_provider ON ai_provider_configs(provider);
 CREATE INDEX idx_ai_provider_configs_is_active ON ai_provider_configs(is_active);
+ALTER TABLE ai_provider_configs ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON ai_provider_configs FROM anon, authenticated;
+
+-- Platform-wide providers managed only by super_admin.
+CREATE TABLE IF NOT EXISTS platform_ai_provider_configs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  provider VARCHAR(50) NOT NULL CHECK (provider IN ('openai', 'anthropic', 'llama', 'local')),
+  api_key TEXT NOT NULL,
+  default_model VARCHAR(255) NOT NULL,
+  base_url TEXT,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(provider)
+);
+
+ALTER TABLE platform_ai_provider_configs ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON platform_ai_provider_configs FROM anon, authenticated;
 
 -- AI conversations
 CREATE TABLE IF NOT EXISTS ai_conversations (

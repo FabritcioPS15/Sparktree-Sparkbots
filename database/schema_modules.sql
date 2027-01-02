@@ -165,6 +165,39 @@ CREATE TABLE IF NOT EXISTS public.ai_provider_configs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_ai_provider_configs_org_id ON public.ai_provider_configs(organization_id);
+ALTER TABLE public.ai_provider_configs ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.ai_provider_configs FROM anon, authenticated;
+
+-- 4b. Proveedores globales de IA; solo super_admin configura estas credenciales.
+CREATE TABLE IF NOT EXISTS public.platform_ai_provider_configs (
+  id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+  provider varchar(50) NOT NULL CHECK (provider IN ('openai', 'anthropic', 'llama', 'local')),
+  api_key text NOT NULL,
+  default_model varchar(255) NOT NULL,
+  base_url text,
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (provider)
+);
+
+ALTER TABLE public.platform_ai_provider_configs ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.platform_ai_provider_configs FROM anon, authenticated;
+
+-- Perfiles de canales vinculados manualmente a una persona del CRM.
+CREATE TABLE IF NOT EXISTS public.crm_contact_identity_links (
+  organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  contact_id uuid NOT NULL REFERENCES public.contacts(id) ON DELETE CASCADE,
+  primary_contact_id uuid NOT NULL REFERENCES public.contacts(id) ON DELETE CASCADE,
+  linked_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, contact_id),
+  CONSTRAINT crm_contact_identity_links_not_self CHECK (contact_id <> primary_contact_id)
+);
+CREATE INDEX IF NOT EXISTS idx_crm_contact_identity_links_primary
+  ON public.crm_contact_identity_links (organization_id, primary_contact_id);
+ALTER TABLE public.crm_contact_identity_links ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.crm_contact_identity_links FROM anon, authenticated;
 
 -- 5. Seed inicial de planes (si la tabla estaba vacía)
 INSERT INTO public.plans (name, type, price, currency, cycle, features, limits)

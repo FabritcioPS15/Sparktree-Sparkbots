@@ -26,6 +26,7 @@ const TYPE_LABELS: Record<string, string> = {
 
 interface Props {
   contactId?: string | null;
+  contactIds?: string[];
   clientId?: string | null;
   conversationId?: string | null;
   dealId?: string | null;
@@ -34,20 +35,33 @@ interface Props {
 }
 
 /** Línea de tiempo de actividades históricas vinculadas a una entidad del CRM. */
-export const EntityActivityTimeline = ({ contactId, clientId, conversationId, dealId, taskId, limit = 20 }: Props) => {
+export const EntityActivityTimeline = ({ contactId, contactIds, clientId, conversationId, dealId, taskId, limit = 20 }: Props) => {
   const { organizationId } = useAuth();
-  const filters = { contact_id: contactId, client_id: clientId, conversation_id: conversationId, deal_id: dealId, task_id: taskId, limit };
-  const hasFilter = Boolean(contactId || clientId || conversationId || dealId || taskId);
+  const uniqueContactIds = [...new Set((contactIds || (contactId ? [contactId] : [])).filter(Boolean))];
+  const filters = { contact_ids: uniqueContactIds, client_id: clientId, conversation_id: conversationId, deal_id: dealId, task_id: taskId, limit };
+  const hasFilter = Boolean(uniqueContactIds.length || clientId || conversationId || dealId || taskId);
 
   const query = useQuery({
     queryKey: queryKeys.activities.list(organizationId, filters),
-    queryFn: () => getActivities(filters),
+    queryFn: async () => {
+      if (uniqueContactIds.length <= 1) return getActivities({ contact_id: uniqueContactIds[0], client_id: clientId, conversation_id: conversationId, deal_id: dealId, task_id: taskId, limit });
+      const pages = await Promise.all(uniqueContactIds.map(id => getActivities({ contact_id: id, limit })));
+      const activities = new Map<string, any>();
+      pages.flatMap(page => page.activities || []).forEach((activity: any) => activities.set(activity.id, activity));
+      const sorted = [...activities.values()].sort((a: any, b: any) => new Date(b.occurred_at || 0).getTime() - new Date(a.occurred_at || 0).getTime());
+      return { activities: sorted.slice(0, limit), total: pages.reduce((sum, page) => sum + (page.total || 0), 0) };
+    },
     enabled: hasFilter,
   });
 
   if (!hasFilter) return null;
   if (query.isLoading) return <p className="text-sm text-gray-500 py-4">Cargando actividad…</p>;
-  if (query.isError) return <p className="text-sm text-red-500 py-4">No se pudo cargar la actividad.</p>;
+  if (query.isError) return (
+    <div role="alert" className="py-4 text-center">
+      <p className="text-sm text-red-500">No se pudo cargar la actividad.</p>
+      <button type="button" onClick={() => { void query.refetch(); }} className="mt-2 text-xs font-semibold underline">Reintentar</button>
+    </div>
+  );
 
   const activities = query.data?.activities || [];
   if (activities.length === 0) {

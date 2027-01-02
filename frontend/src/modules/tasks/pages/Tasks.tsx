@@ -17,7 +17,6 @@ import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { CountBadge } from '../../../components/ui/CountBadge';
-import { SearchBar } from '../../../components/ui/SearchBar';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { ErrorState } from '../../../components/ui/ErrorState';
 import { PageLoader } from '../../../components/layout/PageLoader';
@@ -36,6 +35,7 @@ import { getCrmClients, getCrmDeals } from '../../../services/domains/crm';
 import { getContacts, getConversations } from '../../../services/domains/conversations';
 import { EntityActivityTimeline } from '../components/EntityActivityTimeline';
 import { InternalNotesPanel } from '../../notes/components/InternalNotesPanel';
+import { CollectionToolbar } from '../../../components/ui/CollectionToolbar';
 
 const TASK_TYPES = [
   { value: 'general', label: 'General' },
@@ -100,6 +100,7 @@ export const Tasks = () => {
   const [statusFilter, setStatusFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [assigneeFilter, setAssigneeFilter] = useState('');
+  const [sort, setSort] = useState('due_at');
   const [page, setPage] = useState(1);
   const limit = 20;
 
@@ -122,8 +123,8 @@ export const Tasks = () => {
     overdue: scope === 'overdue' || undefined,
     page,
     limit,
-    sort: 'due_at',
-  }), [search, statusFilter, priorityFilter, assigneeFilter, scope, page]);
+    sort,
+  }), [search, statusFilter, priorityFilter, assigneeFilter, scope, page, sort]);
 
   const tasksQuery = useQuery({
     queryKey: scope === 'mine'
@@ -141,11 +142,6 @@ export const Tasks = () => {
     staleTime: 60_000,
   });
   const team: any[] = Array.isArray(teamQuery.data) ? teamQuery.data : [];
-  const memberOptions = useMemo(() => [
-    { value: '', label: 'Todos' },
-    ...team.map((m: any) => ({ value: m.id, label: m.name || m.full_name || m.email || 'Miembro' })),
-  ], [team]);
-
   // Selectores del formulario (solo se cargan datos reales)
   const lookupsQuery = useQuery({
     queryKey: queryKeys.tasks.list(organizationId, 'lookups'),
@@ -348,12 +344,42 @@ export const Tasks = () => {
 
   const kanbanGroups = ['pending', 'in_progress', 'completed', 'cancelled'];
 
-  const scopeTabs = [
-    { key: 'all', label: 'Todas' },
-    { key: 'mine', label: 'Mis tareas' },
-    { key: 'unassigned', label: 'Sin asignar' },
-    { key: 'overdue', label: 'Vencidas' },
+  const taskFilters = [
+    {
+      label: 'Mostrar', value: scope,
+      options: [
+        { value: 'all', label: 'Todas las tareas' },
+        { value: 'mine', label: 'Mis tareas' },
+        { value: 'unassigned', label: 'Sin asignar' },
+        { value: 'overdue', label: 'Vencidas' },
+      ],
+      onChange: (value: string) => { setScope(value as typeof scope); setPage(1); },
+    },
+    {
+      label: 'Estado', value: statusFilter || 'all',
+      options: [{ value: 'all', label: 'Todos los estados' }, ...STATUS_OPTIONS],
+      onChange: (value: string) => { setStatusFilter(value === 'all' ? '' : value); setPage(1); },
+    },
+    {
+      label: 'Prioridad', value: priorityFilter || 'all',
+      options: [{ value: 'all', label: 'Todas las prioridades' }, ...PRIORITIES],
+      onChange: (value: string) => { setPriorityFilter(value === 'all' ? '' : value); setPage(1); },
+    },
+    ...(canAssign ? [{
+      label: 'Responsable', value: assigneeFilter || 'all',
+      options: [{ value: 'all', label: 'Todos los responsables' }, ...team.map((m: any) => ({ value: m.id, label: m.name || m.full_name || m.email || 'Miembro' }))],
+      onChange: (value: string) => { setAssigneeFilter(value === 'all' ? '' : value); setPage(1); },
+    }] : []),
   ];
+  const taskOrder = {
+    label: 'Ordenar por', value: sort,
+    options: [
+      { value: 'due_at', label: 'Fecha límite: próximas' },
+      { value: 'created_at', label: 'Más recientes' },
+      { value: 'updated_at', label: 'Última actualización' },
+    ],
+    onChange: (value: string) => { setSort(value); setPage(1); },
+  };
 
   const handleSubmit = () => {
     if (saving) return;
@@ -400,29 +426,14 @@ export const Tasks = () => {
         }
       />
       <PageBody>
-        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="flex min-w-0 items-center gap-2 overflow-x-auto pb-1">
-          {scopeTabs.map(tab => (
-            <button
-              key={tab.key}
-              type="button"
-              aria-pressed={scope === tab.key}
-              onClick={() => { setScope(tab.key as any); setPage(1); }}
-              className={`shrink-0 px-3 py-1.5 rounded-lg text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${scope === tab.key
-                ? 'bg-accent-500 text-black'
-                : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'}`}
-            >
-              {tab.label}
-            </button>
-          ))}
-          </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-1">
-            <SearchBar value={search} onChange={(e: any) => { setSearch(e.target.value); setPage(1); }} placeholder="Buscar tareas…" className="w-full lg:min-w-48" />
-            <Dropdown value={statusFilter} onChange={(v: string) => { setStatusFilter(v); setPage(1); }} options={[{ value: '', label: 'Todos los estados' }, ...STATUS_OPTIONS]} placeholder="Estado" />
-            <Dropdown value={priorityFilter} onChange={(v: string) => { setPriorityFilter(v); setPage(1); }} options={[{ value: '', label: 'Todas las prioridades' }, ...PRIORITIES]} placeholder="Prioridad" />
-            <Dropdown value={assigneeFilter} onChange={(v: string) => { setAssigneeFilter(v); setPage(1); }} options={memberOptions} placeholder="Responsable" />
-          </div>
-        </div>
+        <CollectionToolbar
+          search={search}
+          placeholder="Buscar tareas…"
+          onSearch={value => { setSearch(value); setPage(1); }}
+          filters={taskFilters}
+          order={taskOrder}
+          count={total}
+        />
 
         {tasksQuery.isLoading ? (
           <PageLoader sectionName="Tareas" />
@@ -469,9 +480,17 @@ export const Tasks = () => {
         ) : tasks.length === 0 ? (
           <EmptyState
             title="No hay tareas"
-            description={scope === 'mine' ? 'No tienes tareas asignadas ni creadas.' : 'Crea la primera tarea del equipo.'}
-            actionLabel={canManage ? 'Nueva tarea' : undefined}
-            onAction={canManage ? openCreate : undefined}
+            description={scope === 'mine'
+              ? 'No tienes tareas asignadas ni creadas.'
+              : scope === 'unassigned'
+                ? 'Todas las tareas pendientes tienen responsable.'
+                : scope === 'overdue'
+                  ? 'No hay tareas pendientes con fecha límite vencida.'
+                  : search || statusFilter || priorityFilter || assigneeFilter
+                    ? 'No hay tareas que coincidan con los filtros seleccionados.'
+                    : 'Crea la primera tarea del equipo.'}
+            actionLabel={canManage && scope === 'all' && !search && !statusFilter && !priorityFilter && !assigneeFilter ? 'Nueva tarea' : undefined}
+            onAction={canManage && scope === 'all' && !search && !statusFilter && !priorityFilter && !assigneeFilter ? openCreate : undefined}
           />
         ) : (
           <DataTable

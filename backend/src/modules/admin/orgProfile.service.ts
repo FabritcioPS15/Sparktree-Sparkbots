@@ -24,6 +24,21 @@ async function safeCount(table: string, organizationId: string, filter?: (q: any
   }
 }
 
+async function safeGlobalCount(table: string, filter?: (q: any) => any): Promise<number> {
+  try {
+    let query = supabase.from(table).select('*', { count: 'exact', head: true });
+    if (filter) query = filter(query);
+    const { count, error } = await query;
+    if (error) {
+      if (isMissingRelation(error)) return 0;
+      throw error;
+    }
+    return count || 0;
+  } catch {
+    return 0;
+  }
+}
+
 export const orgProfileService = {
   /**
    * Perfil 360 de una organización para el superadmin: datos base, plan y
@@ -115,7 +130,7 @@ export const orgProfileService = {
       safeCount('departments', organizationId),
       safeCount('platform_connections', organizationId),
       safeCount('whatsapp_connections', organizationId),
-      safeCount('ai_provider_configs', organizationId, (q) => q.eq('is_active', true)),
+      safeGlobalCount('platform_ai_provider_configs', (q) => q.eq('is_active', true)),
       safeCount('reminders', organizationId),
     ]);
 

@@ -82,7 +82,7 @@ export const getContactsPage = async (params: {
   limit: number;
   offset: number;
   search?: string;
-  sort?: 'recent' | 'name';
+  sort?: 'recent' | 'oldest' | 'name_asc' | 'name_desc';
 }) => {
   const response = await api.get('/conversations/contacts/paged', { params });
   return {
@@ -101,8 +101,18 @@ export const assignAgentToConversation = async (conversationId: string, userId: 
   }
 };
 
-export const getConversations = async (options?: { all?: boolean; limit?: number; offset?: number }) => {
+export const getConversations = async (options?: { all?: boolean; limit?: number; offset?: number; contactId?: string; contactIds?: string[] }) => {
   try {
+    if (options?.contactId || options?.contactIds?.length) {
+      const response = await api.get('/conversations', {
+        params: {
+          ...(options.contactId ? { contactId: options.contactId } : { contactIds: options.contactIds?.join(',') }),
+          limit: options.limit || 200,
+          offset: options.offset || 0,
+        },
+      });
+      return Array.isArray(response.data) ? response.data : [];
+    }
     if (!options?.all && options?.limit === undefined) {
       const response = await api.get('/conversations');
       return response.data;

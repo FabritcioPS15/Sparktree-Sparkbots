@@ -100,6 +100,136 @@ async function getDealsWithClients(orgId: string, includeCompany = false) {
   };
 }
 
+async function getPrimaryContactId(orgId: string, contactId: string): Promise<string> {
+  const { data, error } = await supabase
+    .from('crm_contact_identity_links')
+    .select('primary_contact_id')
+    .eq('organization_id', orgId)
+    .eq('contact_id', contactId)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.primary_contact_id || contactId;
+}
+
+// Perfiles de canal vinculados manualmente a una sola persona del CRM.
+router.get('/contacts/:contactId/identities', async (req, res) => {
+  try {
+    const orgId = (req as any).organizationId;
+    const { contactId } = req.params;
+    if (!orgId) return res.status(404).json({ error: 'Organization not found' });
+
+    const { data: contact, error: contactError } = await supabase
+      .from('contacts')
+      .select('id')
+      .eq('id', contactId)
+      .eq('organization_id', orgId)
+      .maybeSingle();
+    if (contactError) throw contactError;
+    if (!contact) return res.status(404).json({ error: 'Contacto no encontrado en esta organización.' });
+
+    const primaryContactId = await getPrimaryContactId(orgId, contactId);
+    const { data: links, error: linksError } = await supabase
+      .from('crm_contact_identity_links')
+      .select('contact_id')
+      .eq('organization_id', orgId)
+      .eq('primary_contact_id', primaryContactId);
+    if (linksError) throw linksError;
+
+    const contactIds = [...new Set([primaryContactId, ...(links || []).map((link: any) => link.contact_id)])];
+    const { data: contacts, error: contactsError } = await supabase
+      .from('contacts')
+      .select('id, profile_name, phone_number, platform_type, profile_picture, custom_attributes, bot_state, last_active_at')
+      .eq('organization_id', orgId)
+      .in('id', contactIds);
+    if (contactsError) throw contactsError;
+
+    res.json({
+      primaryContactId,
+      contacts: (contacts || []).map((row: any) => ({ ...row, isPrimary: row.id === primaryContactId })),
+    });
+  } catch (error: any) {
+    console.error('[CRM] Failed to load linked channel profiles:', error);
+    res.status(500).json({ error: 'No se pudieron cargar los perfiles vinculados. Revisa que la migración 023 esté aplicada.' });
+  }
+});
+
+router.post('/contacts/:contactId/identities', async (req, res) => {
+  try {
+    const orgId = (req as any).organizationId;
+    const actorId = (req as any).userId;
+    const { contactId } = req.params;
+    const linkedContactId = req.body?.linkedContactId;
+    if (!orgId) return res.status(404).json({ error: 'Organization not found' });
+    if (typeof linkedContactId !== 'string' || !linkedContactId || linkedContactId === contactId) {
+      return res.status(400).json({ error: 'Selecciona otro perfil para vincular.' });
+    }
+
+    const { data: contacts, error: contactsError } = await supabase
+      .from('contacts')
+      .select('id')
+      .eq('organization_id', orgId)
+      .in('id', [contactId, linkedContactId]);
+    if (contactsError) throw contactsError;
+    if ((contacts || []).length !== 2) return res.status(404).json({ error: 'Uno de los perfiles no pertenece a esta organización.' });
+
+    const primaryContactId = await getPrimaryContactId(orgId, contactId);
+    const targetPrimaryContactId = await getPrimaryContactId(orgId, linkedContactId);
+    if (primaryContactId === targetPrimaryContactId) {
+      return res.status(409).json({ error: 'Estos perfiles ya pertenecen a la misma persona.' });
+    }
+
+    const { data: targetLinks, error: targetLinksError } = await supabase
+      .from('crm_contact_identity_links')
+      .select('contact_id')
+      .eq('organization_id', orgId)
+      .eq('primary_contact_id', targetPrimaryContactId);
+    if (targetLinksError) throw targetLinksError;
+
+    const targetGroupIds = [...new Set([targetPrimaryContactId, ...(targetLinks || []).map((link: any) => link.contact_id)])];
+    const { error: upsertError } = await supabase
+      .from('crm_contact_identity_links')
+      .upsert(targetGroupIds.map((id) => ({
+        organization_id: orgId,
+        contact_id: id,
+        primary_contact_id: primaryContactId,
+        linked_by: actorId || null,
+      })), { onConflict: 'organization_id,contact_id' });
+    if (upsertError) throw upsertError;
+
+    res.json({ success: true, primaryContactId });
+  } catch (error: any) {
+    console.error('[CRM] Failed to link channel profiles:', error);
+    res.status(500).json({ error: 'No se pudieron vincular los perfiles. Revisa que la migración 023 esté aplicada.' });
+  }
+});
+
+router.delete('/contacts/:contactId/identities/:linkedContactId', async (req, res) => {
+  try {
+    const orgId = (req as any).organizationId;
+    const { contactId, linkedContactId } = req.params;
+    if (!orgId) return res.status(404).json({ error: 'Organization not found' });
+
+    const primaryContactId = await getPrimaryContactId(orgId, contactId);
+    if (linkedContactId === primaryContactId) {
+      return res.status(400).json({ error: 'El perfil principal no se puede desvincular desde aquí.' });
+    }
+    const { data, error } = await supabase
+      .from('crm_contact_identity_links')
+      .delete()
+      .eq('organization_id', orgId)
+      .eq('primary_contact_id', primaryContactId)
+      .eq('contact_id', linkedContactId)
+      .select('contact_id')
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(404).json({ error: 'El perfil no estaba vinculado a esta persona.' });
+    res.json({ success: true });
+  } catch (error: any) {
+    console.error('[CRM] Failed to unlink channel profile:', error);
+    res.status(500).json({ error: 'No se pudo desvincular el perfil. Revisa que la migración 023 esté aplicada.' });
+  }
+});
+
 // GET /api/crm/clients - Get CRM clients (bounded cap to prevent unbounded scans)
 router.get('/clients', async (req, res) => {
   try {
@@ -411,48 +541,66 @@ router.get('/dashboard', async (req, res) => {
     const orgId = (req as any).organizationId;
     if (!orgId) return res.status(404).json({ error: 'Organization not found' });
 
-    // Get total clients
-    const { data: clients, error: clientsError } = await supabase
-      .from('crm_clients')
-      .select('id, status')
-      .eq('organization_id', orgId);
+    // Leer por páginas para que el límite de filas de PostgREST no deje
+    // incompletos los totales de organizaciones con más de 1.000 registros.
+    const fetchAll = async (table: 'crm_clients' | 'crm_deals' | 'campaigns' | 'reminders', columns: string) => {
+      const rows: any[] = [];
+      const pageSize = 1000;
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await supabase.from(table)
+          .select(columns)
+          .eq('organization_id', orgId)
+          .order('id', { ascending: true })
+          .range(offset, offset + pageSize - 1);
+        if (error) throw error;
+        rows.push(...(data || []));
+        if (!data || data.length < pageSize) break;
+      }
+      return rows;
+    };
+    const [clients, deals] = await Promise.all([
+      fetchAll('crm_clients', 'id, status, source'),
+      fetchAll('crm_deals', 'id, stage, value, client_id'),
+    ]);
 
-    if (clientsError) {
-      console.error('Error fetching clients:', clientsError);
-      return res.status(500).json({ error: 'Failed to fetch metrics' });
-    }
-
-    // Get total deals
-    const { data: deals, error: dealsError } = await supabase
-      .from('crm_deals')
-      .select('id, stage, value, client_id')
-      .eq('organization_id', orgId);
-
-    if (dealsError) {
-      console.error('Error fetching deals:', dealsError);
-      return res.status(500).json({ error: 'Failed to fetch metrics' });
-    }
+    const countAudienceRows = async (
+      parentTable: 'campaigns' | 'reminders',
+      audienceTable: 'campaign_contacts' | 'reminder_contacts',
+      foreignKey: 'campaign_id' | 'reminder_id',
+    ) => {
+      const parents = await fetchAll(parentTable, 'id');
+      const ids = parents.map((row: any) => row.id).filter(Boolean);
+      let total = 0;
+      for (let offset = 0; offset < ids.length; offset += 500) {
+        const chunk = ids.slice(offset, offset + 500);
+        const { count, error } = await supabase.from(audienceTable)
+          .select('id', { count: 'exact', head: true })
+          .in(foreignKey, chunk);
+        if (error) throw error;
+        total += count || 0;
+      }
+      return total;
+    };
+    const [channelContacts, campaignRecipients, reminderRecipients] = await Promise.all([
+      supabase.from('contacts').select('id', { count: 'exact', head: true }).eq('organization_id', orgId),
+      countAudienceRows('campaigns', 'campaign_contacts', 'campaign_id'),
+      countAudienceRows('reminders', 'reminder_contacts', 'reminder_id'),
+    ]);
+    if (channelContacts.error) throw channelContacts.error;
 
     // Calculate metrics
-    const totalDeals = deals?.length || 0;
+    const totalDeals = deals.length;
 
-    // "Clientes potenciales": oportunidades abiertas (deals sin cerrar), sin duplicar con
-    // los clientes ya registrados en la tabla crm_clients (evita doble conteo).
-    const registeredClientIds = new Set((clients || []).map((c: any) => c.id));
-    const potentialClientIds = new Set<string>();
-    (deals || [])
-      .filter((d: any) => d.stage !== 'closed_won' && d.stage !== 'closed_lost')
-      .forEach((d: any) => {
-        if (d.client_id && !registeredClientIds.has(d.client_id)) potentialClientIds.add(d.client_id);
-      });
-    const totalClients = (clients?.length || 0) + potentialClientIds.size;
+    // Los totales de clientes salen del estado CRM del registro; las oportunidades
+    // se contabilizan aparte para no sumar dos veces al mismo cliente.
+    const totalClients = clients.length;
     
     // Count clients by status
     const clientsByStatus = {
-      lead: (clients || []).filter((c: any) => c.status === 'lead').length,
-      prospect: (clients || []).filter((c: any) => c.status === 'prospect').length,
-      customer: (clients || []).filter((c: any) => c.status === 'customer').length,
-      churned: (clients || []).filter((c: any) => c.status === 'churned').length
+      lead: clients.filter((c: any) => c.status === 'lead').length,
+      prospect: clients.filter((c: any) => c.status === 'prospect').length,
+      customer: clients.filter((c: any) => c.status === 'customer').length,
+      churned: clients.filter((c: any) => c.status === 'churned').length
     };
 
     // Count deals by stage (mismas 4 etapas normalizadas del pipeline)
@@ -462,31 +610,44 @@ router.get('/dashboard', async (req, res) => {
       return stage;
     };
     const dealsByStage = {
-      prospecting: (deals || []).filter((d: any) => normalizeStage(d.stage) === 'prospecting').length,
-      qualification: (deals || []).filter((d: any) => normalizeStage(d.stage) === 'qualification').length,
-      negotiation: (deals || []).filter((d: any) => normalizeStage(d.stage) === 'negotiation').length,
-      closed: (deals || []).filter((d: any) => normalizeStage(d.stage) === 'closed').length
+      prospecting: deals.filter((d: any) => normalizeStage(d.stage) === 'prospecting').length,
+      qualification: deals.filter((d: any) => normalizeStage(d.stage) === 'qualification').length,
+      negotiation: deals.filter((d: any) => normalizeStage(d.stage) === 'negotiation').length,
+      closed: deals.filter((d: any) => normalizeStage(d.stage) === 'closed').length
     };
 
     // Mantener totalValue por compatibilidad; pipelineValue solo incluye deals abiertos.
-    const totalValue = (deals || []).reduce((sum: number, deal: any) => sum + (deal.value || 0), 0);
-    const pipelineValue = (deals || [])
+    const totalValue = deals.reduce((sum: number, deal: any) => sum + (Number(deal.value) || 0), 0);
+    const pipelineValue = deals
       .filter((deal: any) => deal.stage !== 'closed_won' && deal.stage !== 'closed_lost')
-      .reduce((sum: number, deal: any) => sum + (deal.value || 0), 0);
-    const wonValue = (deals || []).filter((d: any) => d.stage === 'closed_won').reduce((sum: number, deal: any) => sum + (deal.value || 0), 0);
-    const lostValue = (deals || []).filter((d: any) => d.stage === 'closed_lost').reduce((sum: number, deal: any) => sum + (deal.value || 0), 0);
+      .reduce((sum: number, deal: any) => sum + (Number(deal.value) || 0), 0);
+    const wonValue = deals.filter((d: any) => d.stage === 'closed_won').reduce((sum: number, deal: any) => sum + (Number(deal.value) || 0), 0);
+    const lostValue = deals.filter((d: any) => d.stage === 'closed_lost').reduce((sum: number, deal: any) => sum + (Number(deal.value) || 0), 0);
+    const activeClientBase = clientsByStatus.lead + clientsByStatus.prospect + clientsByStatus.customer;
 
     res.json({
       totalClients,
       totalDeals,
-      potentialClients: potentialClientIds.size,
+      openDeals: deals.filter((deal: any) => deal.stage !== 'closed_won' && deal.stage !== 'closed_lost').length,
+      closedDeals: deals.filter((deal: any) => deal.stage === 'closed_won' || deal.stage === 'closed_lost').length,
+      wonDeals: deals.filter((deal: any) => deal.stage === 'closed_won').length,
+      potentialClients: clientsByStatus.lead + clientsByStatus.prospect,
+      contactSources: {
+        crmManual: clients.filter((client: any) => !client.source || client.source === 'manual').length,
+        crmOtherSources: clients.filter((client: any) => Boolean(client.source) && client.source !== 'manual').length,
+        channelContacts: channelContacts.count || 0,
+        campaignRecipients,
+        reminderRecipients,
+      },
       clientsByStatus,
       dealsByStage,
       totalValue,
       pipelineValue,
       wonValue,
       lostValue,
-      conversionRate: totalClients > 0 ? Math.round((clientsByStatus.customer / totalClients) * 100) : 0
+      // Conversión de cartera activa: clientes / (leads + prospectos + clientes).
+      // Los clientes perdidos no forman parte de la base activa.
+      conversionRate: activeClientBase > 0 ? Math.round((clientsByStatus.customer / activeClientBase) * 100) : 0
     });
   } catch (err) {
     console.error('Detailed Error:', err);

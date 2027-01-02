@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Brain, BrainCircuit, Check, X, Eye, EyeOff, Trash2, RefreshCw, AlertTriangle, Settings2, Server, Sparkles, Bot } from 'lucide-react';
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
+import { Brain, BrainCircuit, Check, X, Eye, EyeOff, Trash2, RefreshCw, AlertTriangle, Settings2, Server, Bot, Pencil } from 'lucide-react';
 import { Loader } from '../../../components/ui/Loader';
-import { SiAnthropic } from 'react-icons/si';
+import { SiAnthropic, SiOpenai, SiMeta } from 'react-icons/si';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageBody } from '../../../components/layout/PageBody';
 import { PageContainer } from '../../../components/layout/PageContainer';
@@ -15,6 +15,12 @@ import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { Can } from '../../../components/auth/Can';
+import { LIST_HEADER, LIST_PRIMARY } from '../../../components/ui/listStyles';
+import { TableCard } from '../../../components/ui/TableCard';
+import { SearchBar } from '../../../components/ui/SearchBar';
+import { Modal } from '../../../components/ui/Modal';
+import { StatusBadge } from '../../../components/ui/StatusBadge';
+import { getPlatformOrganizationAiAccess, updatePlatformOrganizationAiAccess, type OrganizationAiAccessRow } from '../../../services/domains/aiAccess';
 
 type LLMProvider = 'openai' | 'anthropic' | 'llama' | 'local';
 
@@ -61,7 +67,7 @@ const providerMeta: Record<LLMProvider, {
 }> = {
   openai: {
     name: 'OpenAI',
-    icon: Sparkles,
+    icon: SiOpenai,
     gradient: 'from-emerald-500 to-teal-600',
     shadow: 'shadow-emerald-500/20',
     models: ['gpt-4o', 'gpt-4-turbo', 'gpt-4', 'gpt-3.5-turbo'],
@@ -75,7 +81,7 @@ const providerMeta: Record<LLMProvider, {
   },
   llama: {
     name: 'Llama (Meta)',
-    icon: Bot,
+    icon: SiMeta,
     gradient: 'from-purple-500 to-violet-600',
     shadow: 'shadow-purple-500/20',
     models: ALL_LLAMA_MODELS,
@@ -90,7 +96,7 @@ const providerMeta: Record<LLMProvider, {
 };
 
 // Limpieza única: versiones anteriores guardaban las API keys en localStorage.
-// Las credenciales ahora viven cifradas en el backend; purgamos la copia local.
+// Las credenciales viven en el backend global; purgamos cualquier copia local histórica.
 try { localStorage.removeItem('sparkbot_ai_providers'); } catch {}
 
 const defaultModelFor = (p: LLMProvider) =>
@@ -98,6 +104,7 @@ const defaultModelFor = (p: LLMProvider) =>
 
 const defaultBaseUrlFor = (p: LLMProvider) =>
   p === 'openai' ? 'https://api.openai.com/v1' : p === 'anthropic' ? 'https://api.anthropic.com/v1' : p === 'local' ? 'http://localhost:11434/v1' : 'https://api.groq.com/openai/v1';
+const formatTokens = (tokens: number) => new Intl.NumberFormat('es-PE').format(tokens);
 
 const initialProvider = (provider: LLMProvider): ProviderState => ({
   provider,
@@ -126,13 +133,26 @@ export const AIProviderSettings = () => {
   const [assistantPromptSaved, setAssistantPromptSaved] = useState('');
   const [savingPrompt, setSavingPrompt] = useState(false);
   const [promptMessage, setPromptMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [editingOrganization, setEditingOrganization] = useState<OrganizationAiAccessRow | null>(null);
+  const [organizationSearch, setOrganizationSearch] = useState('');
+  const [organizationAiEnabled, setOrganizationAiEnabled] = useState(false);
+  const [organizationTokenLimit, setOrganizationTokenLimit] = useState('');
   const { can } = usePermissions();
   const canConfigure = can('ai.configure');
   const queryClient = useQueryClient();
   const { organizationId } = useAuth();
+  const orgAccessQueryKey = ['platform', 'ai', 'organization-access'] as const;
+  const organizationAccessQuery = useQuery({ queryKey: orgAccessQueryKey, queryFn: getPlatformOrganizationAiAccess, staleTime: 30_000 });
+  const [organizationAccessPage, setOrganizationAccessPage] = useState(1);
+  const organizationAccessRows = (organizationAccessQuery.data || []).filter(org => org.name.toLowerCase().includes(organizationSearch.trim().toLowerCase()));
+  const saveOrganizationAiAccess = useMutation({
+    mutationFn: () => updatePlatformOrganizationAiAccess(editingOrganization!.id, { platformEnabled: organizationAiEnabled, monthlyTokenLimit: organizationTokenLimit.trim() === '' ? null : Number(organizationTokenLimit) }),
+    onSuccess: async () => { setEditingOrganization(null); await queryClient.invalidateQueries({ queryKey: orgAccessQueryKey }); },
+    onError: (error: any) => setGlobalError(error?.response?.data?.error || 'No se pudo guardar el acceso a IA de esta organización.'),
+  });
 
   const providersQuery = useQuery({
-    queryKey: queryKeys.ai.providers(organizationId),
+    queryKey: queryKeys.ai.providers(),
     queryFn: () => getAIProviders(),
     staleTime: 60 * 1000,
   });
@@ -159,7 +179,7 @@ export const AIProviderSettings = () => {
   }, [providersQuery.data, providersQuery.isError, editing]);
 
   const refreshProviders = () =>
-    queryClient.invalidateQueries({ queryKey: queryKeys.ai.providers(organizationId) });
+    queryClient.invalidateQueries({ queryKey: queryKeys.ai.providers() });
 
   const promptQuery = useQuery({
     queryKey: queryKeys.aiAssistant.prompt(organizationId),
@@ -274,7 +294,7 @@ export const AIProviderSettings = () => {
     <PageContainer>
       <PageHeader
         title="Proveedores de" highlight="Inteligencia Artificial"
-        description="Conecta proveedores LLM para potenciar tus flujos con IA generativa."
+        description="Configuración global de proveedores de IA. Estas credenciales las administra superadministración y se usan en todas las organizaciones."
         icon={Brain}
         action={
           <div className="flex items-center gap-3">
@@ -305,15 +325,15 @@ export const AIProviderSettings = () => {
           <div className="p-4 bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 rounded-xl flex items-start gap-3">
             <Settings2 className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
             <div>
-              <p className="text-xs font-bold text-slate-900 dark:text-white mb-1">Configuración de Proveedores LLM</p>
+              <p className="text-xs font-bold text-slate-900 dark:text-white mb-1">Configuración global de proveedores de IA</p>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Conecta OpenAI, Anthropic, Llama o tu propia IA local (Ollama, LM Studio, llama.cpp) para potenciar tus flujos. Las credenciales se cifran y son exclusivas de tu organización.
+                Configura los proveedores habilitados para el sistema. Las empresas usan este servicio sin acceder a las claves ni tener que configurar sus propios proveedores.
               </p>
             </div>
           </div>
 
           {/* Provider cards */}
-          <div id="provider-cards" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div id="provider-cards" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             {(Object.entries(providerMeta) as [LLMProvider, typeof providerMeta['openai']][]).map(([key, meta]) => {
               const prov = providers[key];
               const isEditing = editing === key;
@@ -331,7 +351,7 @@ export const AIProviderSettings = () => {
                       <Icon className="w-6 h-6 text-white" />
                     </div>
                     <div className="flex-1">
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white">{meta.name}</h3>
+                      <h3 className={LIST_PRIMARY}>{meta.name}</h3>
                       <div className="flex items-center gap-2 mt-1">
                         {prov.configured ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] font-semibold rounded-md">
@@ -359,11 +379,11 @@ export const AIProviderSettings = () => {
                       <>
                         <div className="grid grid-cols-2 gap-3">
                           <div className="p-3 bg-slate-50 dark:bg-slate-800/30 rounded-xl border border-slate-100 dark:border-slate-700/30">
-                            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Modelo</p>
+                            <p className={`${LIST_HEADER} mb-1`}>Modelo</p>
                             <p className="text-sm font-bold text-slate-900 dark:text-white">{prov.defaultModel}</p>
                           </div>
                           <div className="p-3 bg-slate-50 dark:bg-slate-800/30 rounded-xl border border-slate-100 dark:border-slate-700/30">
-                            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">{isLocal ? 'Servidor' : 'API Key'}</p>
+                            <p className={`${LIST_HEADER} mb-1`}>{isLocal ? 'Servidor' : 'API Key'}</p>
                             <p className="text-sm font-bold text-slate-900 dark:text-white font-mono truncate">
                               {isLocal ? (prov.baseUrl || 'localhost') : (prov.apiKey || '••••••••••••••••••••')}
                             </p>
@@ -498,6 +518,33 @@ export const AIProviderSettings = () => {
             })}
           </div>
 
+          <TableCard>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className={LIST_PRIMARY}>Acceso y cuota por organización</h3>
+                <p className={`${LIST_SECONDARY} mt-1`}>Habilita la IA de SparkTree y establece el máximo mensual de tokens. Vacío usa la cuota del plan; −1 no establece límite.</p>
+              </div>
+              <div className="relative w-full sm:w-64">
+                <SearchBar value={organizationSearch} onChange={(event) => { setOrganizationSearch(event.target.value); setOrganizationAccessPage(1); }} placeholder="Buscar organización..." />
+              </div>
+            </div>
+            {organizationAccessQuery.isLoading ? <div className="h-24 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" /> : organizationAccessQuery.isError ? <p className="text-sm text-amber-700 dark:text-amber-300">No se pudo cargar la lista de organizaciones.</p> : organizationAccessRows.length === 0 ? <p className="rounded-xl border border-dashed border-slate-200 p-5 text-sm text-slate-500 dark:border-slate-700">No hay organizaciones que coincidan.</p> : <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+              <table className="w-full min-w-[700px] text-left">
+                <thead className="bg-slate-50 dark:bg-slate-800/60"><tr><th className={`px-4 py-3 ${LIST_HEADER}`}>Organización</th><th className={`px-4 py-3 ${LIST_HEADER}`}>Plan</th><th className={`px-4 py-3 ${LIST_HEADER}`}>Uso este mes</th><th className={`px-4 py-3 ${LIST_HEADER}`}>IA SparkTree</th><th className="px-4 py-3" /></tr></thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                  {organizationAccessRows.slice((organizationAccessPage - 1) * 10, organizationAccessPage * 10).map(org => <tr key={org.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                    <td className={`px-4 py-3 ${LIST_PRIMARY}`}>{org.name}</td><td className="px-4 py-3 text-sm capitalize text-slate-600 dark:text-slate-300">{org.plan}</td><td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-300">{formatTokens(org.tokensUsed)} / {org.monthlyTokenLimit === -1 ? '∞' : formatTokens(org.monthlyTokenLimit)}</td><td className="px-4 py-3"><StatusBadge status={org.platformEnabled ? 'active' : 'inactive'} /></td><td className="px-4 py-3 text-right"><button type="button" className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700" onClick={() => { setEditingOrganization(org); setOrganizationAiEnabled(org.platformEnabled); setOrganizationTokenLimit(org.monthlyTokenLimitOverride === null ? '' : String(org.monthlyTokenLimitOverride)); setGlobalError(''); }}><Pencil className="h-3.5 w-3.5" /> Editar</button></td>
+                  </tr>)}
+                </tbody>
+              </table>
+              {organizationAccessRows.length > 10 && <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2 text-xs text-slate-500 dark:border-slate-700"><span>{organizationAccessRows.length} organizaciones</span><div className="flex gap-2"><button type="button" disabled={organizationAccessPage <= 1} onClick={() => setOrganizationAccessPage(page => page - 1)} className="rounded-md border px-2 py-1 disabled:opacity-40">Anterior</button><span className="py-1">{organizationAccessPage} / {Math.ceil(organizationAccessRows.length / 10)}</span><button type="button" disabled={organizationAccessPage >= Math.ceil(organizationAccessRows.length / 10)} onClick={() => setOrganizationAccessPage(page => page + 1)} className="rounded-md border px-2 py-1 disabled:opacity-40">Siguiente</button></div></div>}
+            </div>}
+          </TableCard>
+
+          <Modal open={Boolean(editingOrganization)} onClose={() => !saveOrganizationAiAccess.isLoading && setEditingOrganization(null)} title={`IA de ${editingOrganization?.name || 'organización'}`} subtitle="Controla el acceso a la cuota compartida de SparkTree." size="md" loading={saveOrganizationAiAccess.isLoading} footer={<><button type="button" onClick={() => setEditingOrganization(null)} disabled={saveOrganizationAiAccess.isLoading} className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300">Cancelar</button><HeaderButton disabled={saveOrganizationAiAccess.isLoading || (organizationTokenLimit.trim() !== '' && (!Number.isInteger(Number(organizationTokenLimit)) || Number(organizationTokenLimit) < -1))} onClick={() => saveOrganizationAiAccess.mutate()}>{saveOrganizationAiAccess.isLoading ? 'Guardando…' : 'Guardar acceso'}</HeaderButton></>}>
+            <div className="space-y-4"><label className="flex items-start gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700"><input className="mt-1 accent-violet-600" type="checkbox" checked={organizationAiEnabled} onChange={event => setOrganizationAiEnabled(event.target.checked)} /><span><span className="block text-sm font-semibold text-slate-900 dark:text-white">Habilitar IA de SparkTree</span><span className="mt-1 block text-xs text-slate-500">La empresa podrá seleccionar la IA compartida. El consumo se registra contra su cuota.</span></span></label><div><label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Límite mensual de tokens</label><input type="number" min={-1} step={1} value={organizationTokenLimit} onChange={event => setOrganizationTokenLimit(event.target.value)} placeholder="Usar límite del plan" className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white" /><p className="mt-1.5 text-xs text-slate-500">Deja vacío para usar el límite incluido en su plan. Usa −1 para ilimitado.</p></div></div>
+          </Modal>
+
           {/* Asistente IA en conversaciones (H7) */}
           <div className="rounded-2xl border border-violet-200/70 dark:border-violet-500/20 bg-violet-50/40 dark:bg-violet-500/5 p-5 space-y-3">
             <div className="flex items-center gap-2">
@@ -542,7 +589,7 @@ export const AIProviderSettings = () => {
           </div>
 
           <p className="text-[10px] text-slate-400 text-center">
-            Las credenciales se almacenan de forma segura y solo se usan para tu organización.
+            Las credenciales se guardan en la plataforma y se comparten con las organizaciones mediante el backend; nunca se muestran a sus usuarios.
           </p>
         </div>
       </PageBody>

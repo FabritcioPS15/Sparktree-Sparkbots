@@ -15,11 +15,12 @@ export interface KebabAction {
 interface KebabMenuProps {
   actions: KebabAction[];
   className?: string;
+  triggerClassName?: string;
   align?: 'left' | 'right';
 }
 
 
-export const KebabMenu = ({ actions, className, align = 'right' }: KebabMenuProps) => {
+export const KebabMenu = ({ actions, className, triggerClassName, align = 'right' }: KebabMenuProps) => {
   const { id: menuId, open, setOpen, triggerRef, panelRef, close } = usePopupMenu(align);
 
   return (
@@ -30,7 +31,7 @@ export const KebabMenu = ({ actions, className, align = 'right' }: KebabMenuProp
         onKeyDown={event => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true); } }}
         aria-expanded={open} aria-label="Acciones" aria-haspopup="menu" type="button"
         onClick={(e) => { e.stopPropagation(); setOpen((p) => !p); }}
-        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-all"
+        className={cn('p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-all', triggerClassName)}
       >
         <MoreVertical className="w-4 h-4" />
       </button>

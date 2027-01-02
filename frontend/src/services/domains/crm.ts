@@ -20,7 +20,12 @@ export const getLeads = async () => {
   }
 };
 
-export const updateLead = async (id: string, data: { name?: string; phone?: string; email?: string }) => {
+export const getLeadSummary = async () => {
+  const response = await api.get('/leads/summary');
+  return response.data as { active: number; converted: number; lost: number; total: number; conversionRate: number };
+};
+
+export const updateLead = async (id: string, data: { name?: string; phone?: string; email?: string; company?: string; budget?: string; timeline?: string; status?: 'new' | 'contacted' | 'qualified' | 'converted' | 'lost' }) => {
   try {
     const response = await api.patch(`/leads/${id}`, data);
     return response.data;
@@ -28,6 +33,16 @@ export const updateLead = async (id: string, data: { name?: string; phone?: stri
     console.error('Error updating lead:', error);
     throw error;
   }
+};
+
+export const convertLeadToCrmClient = async (id: string, data: {
+  clientId?: string;
+  createOpportunity?: boolean;
+  opportunityName?: string;
+  opportunityValue?: number;
+}) => {
+  const response = await api.post(`/leads/${id}/convert`, data);
+  return response.data;
 };
 
 // CRM endpoints
@@ -129,4 +144,19 @@ export const getCrmDashboard = async () => {
     console.error('Error fetching CRM dashboard:', error);
     throw error;
   }
+};
+
+export const getContactIdentities = async (contactId: string) => {
+  const response = await api.get(`/crm/contacts/${contactId}/identities`);
+  return response.data;
+};
+
+export const linkContactIdentity = async (contactId: string, linkedContactId: string) => {
+  const response = await api.post(`/crm/contacts/${contactId}/identities`, { linkedContactId });
+  return response.data;
+};
+
+export const unlinkContactIdentity = async (contactId: string, linkedContactId: string) => {
+  const response = await api.delete(`/crm/contacts/${contactId}/identities/${linkedContactId}`);
+  return response.data;
 };

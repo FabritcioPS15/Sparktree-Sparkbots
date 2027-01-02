@@ -33,7 +33,7 @@ export const DashboardHero = () => {
         </button>
         <button className="px-4 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-black font-semibold text-sm rounded-xl hover:opacity-90 transition-opacity shadow-md flex items-center gap-2">
           <Play className="w-4 h-4" />
-          Crear Flujo
+          Crear automatización
         </button>
       </div>
     </motion.div>

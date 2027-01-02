@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, X } from 'lucide-react';
 import type { RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { Tooltip } from '../../../components/ui/Tooltip';
 
 interface DashboardTutorialProps {
   userId?: string;
@@ -11,12 +12,12 @@ interface DashboardTutorialProps {
 const steps: Array<{ target?: string; title: string; description: string }> = [
   {
     title: 'Este es tu centro de trabajo',
-    description: 'En el dashboard tienes una vista rápida de clientes, ventas, mensajes y actividad. Puedes repetir este recorrido cuando quieras.',
+    description: 'En el dashboard tienes una vista rápida de clientes, leads, mensajes y resultados de venta. Puedes repetir este recorrido cuando quieras.',
   },
   {
     target: '[data-tour="dashboard-kpis"]',
     title: 'Tus indicadores principales',
-    description: 'Aquí ves el volumen de clientes, oportunidades, mensajes y el valor estimado del pipeline. Las cifras cambian con la actividad de tu equipo.',
+    description: 'Aquí ves clientes, leads activos, mensajes, oportunidades abiertas y ventas ganadas. El valor del pipeline es una estimación de negocios abiertos.',
   },
   {
     target: '[data-tour="dashboard-chart"]',
@@ -52,6 +53,7 @@ export const DashboardTutorial = ({ userId = 'guest', triggerRef }: DashboardTut
   const [open, setOpen] = useState(() => localStorage.getItem(storageKey) !== 'completed');
   const [stepIndex, setStepIndex] = useState(0);
   const [spotlight, setSpotlight] = useState<SpotlightRect | null>(null);
+  const [dialogHeight, setDialogHeight] = useState(240);
   const nextRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
 
@@ -69,7 +71,7 @@ export const DashboardTutorial = ({ userId = 'guest', triggerRef }: DashboardTut
         return;
       }
       const rect = element.getBoundingClientRect();
-      setSpotlight({ top: rect.top - 6, left: rect.left - 6, width: rect.width + 12, height: rect.height + 12 });
+      setSpotlight({ top: rect.top - 4, left: rect.left - 4, width: rect.width + 8, height: rect.height + 8 });
     };
 
     const element = currentStep.target
@@ -85,6 +87,14 @@ export const DashboardTutorial = ({ userId = 'guest', triggerRef }: DashboardTut
       window.removeEventListener('scroll', measure, true);
     };
   }, [currentStep, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const measure = () => setDialogHeight(dialogRef.current?.getBoundingClientRect().height || 240);
+    const frame = window.requestAnimationFrame(measure);
+    window.addEventListener('resize', measure);
+    return () => { window.cancelAnimationFrame(frame); window.removeEventListener('resize', measure); };
+  }, [open, stepIndex]);
 
   useEffect(() => {
     if (!open) return;
@@ -129,22 +139,30 @@ export const DashboardTutorial = ({ userId = 'guest', triggerRef }: DashboardTut
 
   if (!open) {
     return (
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={start}
-        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-      >
-        <BookOpen className="h-4 w-4" />
-        Tutorial
-      </button>
+      <Tooltip content="Tutorial">
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={start}
+          aria-label="Abrir tutorial"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+        >
+          <BookOpen className="h-4 w-4" />
+        </button>
+      </Tooltip>
     );
   }
 
   const isIntro = !currentStep.target;
-  const cardTop = spotlight
-    ? Math.min(Math.max(spotlight.top > 250 ? spotlight.top - 222 : spotlight.top + spotlight.height + 14, 16), Math.max(16, window.innerHeight - 238))
-    : Math.max(24, (typeof window === 'undefined' ? 0 : window.innerHeight - 250) / 2);
+  const viewportWidth = typeof window === 'undefined' ? 1024 : window.innerWidth;
+  const viewportHeight = typeof window === 'undefined' ? 768 : window.innerHeight;
+  const dialogWidth = Math.min(352, Math.max(0, viewportWidth - 32));
+  const anchorCenter = spotlight ? spotlight.left + spotlight.width / 2 : viewportWidth / 2;
+  const cardLeft = Math.min(Math.max(anchorCenter - dialogWidth / 2, 16), Math.max(16, viewportWidth - dialogWidth - 16));
+  const preferredTop = spotlight
+    ? (spotlight.top > dialogHeight + 24 ? spotlight.top - dialogHeight - 14 : spotlight.top + spotlight.height + 14)
+    : (viewportHeight - dialogHeight) / 2;
+  const cardTop = Math.min(Math.max(preferredTop, 16), Math.max(16, viewportHeight - dialogHeight - 16));
 
   return createPortal((
     <>
@@ -162,8 +180,8 @@ export const DashboardTutorial = ({ userId = 'guest', triggerRef }: DashboardTut
         aria-modal="true"
         aria-labelledby="dashboard-tutorial-title"
         aria-describedby="dashboard-tutorial-description"
-        className="fixed z-[92] w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
-        style={{ top: cardTop, left: isIntro ? '50%' : `clamp(16px, ${spotlight ? spotlight.left + spotlight.width / 2 : 50}px, calc(100vw - 16px))`, transform: isIntro ? 'translateX(-50%)' : 'translateX(-50%)' }}
+        className="fixed z-[92] max-h-[calc(100dvh-2rem)] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+        style={{ top: cardTop, left: cardLeft }}
       >
         <div className="flex items-start justify-between gap-3">
           <div>

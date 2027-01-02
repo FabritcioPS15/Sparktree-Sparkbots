@@ -1,4 +1,5 @@
 import express from 'express';
+import * as XLSX from 'xlsx';
 import { supabase } from '../../core/config/supabase';
 import { multiWhatsAppService } from '../integrations/multiWhatsAppService';
 import { whatsappCloudService } from '../integrations/platform/whatsappCloudService';
@@ -16,6 +17,29 @@ import {
 } from './conversationMessenger.service';
 
 const router = express.Router();
+
+async function addActiveFlowNames(contacts: any[], organizationId: string) {
+  const flowIds = [...new Set(contacts
+    .map(contact => contact?.custom_attributes?.active_flow_id)
+    .filter((id): id is string => typeof id === 'string' && id.length > 0))];
+  if (!flowIds.length) return contacts;
+
+  const { data, error } = await supabase
+    .from('flows')
+    .select('id, name')
+    .eq('organization_id', organizationId)
+    .in('id', flowIds);
+  if (error) throw error;
+
+  const names = new Map((data || []).map((flow: any) => [flow.id, flow.name]));
+  return contacts.map(contact => {
+    const flowId = contact?.custom_attributes?.active_flow_id;
+    const flowName = flowId ? names.get(flowId) : null;
+    return flowName
+      ? { ...contact, custom_attributes: { ...contact.custom_attributes, active_flow_name: flowName } }
+      : contact;
+  });
+}
 
 // Gate explícito del catálogo de permisos: todos los roles actuales tienen
 // conversations.read, así que esto documenta el contrato sin cambiar acceso.
@@ -76,6 +100,10 @@ router.get('/', async (req, res) => {
         ? (pageParam - 1) * limit
         : 0;
     const search = sanitizeSearchTerm(req.query.search);
+    const requestedContactId = typeof req.query.contactId === 'string' ? req.query.contactId : '';
+    const requestedContactIds = typeof req.query.contactIds === 'string'
+      ? req.query.contactIds.split(',').filter(Boolean).slice(0, 100)
+      : [];
 
     // Server-side search: resolve matching contacts first, then filter
     // conversations by contact_id. Keeps the tenant filter on both queries.
@@ -108,6 +136,12 @@ router.get('/', async (req, res) => {
 
     if (contactIdFilter) {
       convQuery = convQuery.in('contact_id', contactIdFilter);
+    }
+    if (requestedContactId) {
+      convQuery = convQuery.eq('contact_id', requestedContactId);
+    }
+    if (requestedContactIds.length > 0) {
+      convQuery = convQuery.in('contact_id', requestedContactIds);
     }
 
     const { data: conversations, error } = await convQuery;
@@ -920,6 +954,30 @@ router.delete('/:id', requirePermission('conversations.assign'), async (req, res
 
 // GET /api/contacts - Get all contacts with platform info
 // Query params: limit (max 500), offset | page, search (name/phone).
+router.post('/contacts/parse-excel', express.raw({ type: 'application/octet-stream', limit: '10mb' }), async (req, res) => {
+  try {
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return res.status(400).json({ error: 'El archivo Excel está vacío o no se pudo leer.' });
+    }
+    const workbook = XLSX.read(req.body, { type: 'buffer', cellDates: false });
+    const firstSheetName = workbook.SheetNames[0];
+    if (!firstSheetName) return res.status(400).json({ error: 'El archivo no contiene hojas para importar.' });
+
+    const worksheet = workbook.Sheets[firstSheetName];
+    const matrix = XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: false, defval: '' }) as string[][];
+    const normalize = (value: unknown) => String(value || '').trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+    const headerIndex = matrix.slice(0, 12).findIndex(row => row.some(cell => ['nombre', 'name', 'cliente', 'contacto', 'razonsocial'].includes(normalize(cell))));
+    if (headerIndex < 0) return res.status(400).json({ error: 'No encontramos encabezados de clientes en la primera hoja. Usa “Nombre” o “Name”.' });
+
+    const rows = matrix.slice(headerIndex).map(row => row.map(cell => String(cell ?? '').trim()));
+    if (rows.length > 10_001) return res.status(400).json({ error: 'El archivo supera el límite de 10,000 filas. Divídelo en partes más pequeñas.' });
+    res.json({ rows });
+  } catch (error) {
+    console.error('[Contacts] Error parsing client Excel:', error);
+    res.status(400).json({ error: 'No se pudo leer el Excel. Comprueba que sea un archivo .xls o .xlsx válido.' });
+  }
+});
+
 router.get('/contacts', async (req, res) => {
   try {
     const orgId = (req as any).organizationId;
@@ -958,7 +1016,7 @@ router.get('/contacts', async (req, res) => {
       console.log('[Contacts API] First contact:', contacts[0]);
     }
 
-    res.json(contacts || []);
+    res.json(await addActiveFlowNames(contacts || [], orgId));
   } catch (error) {
     if (sendQuotaError(res, error)) return;
     console.error('Error fetching contacts:', error);
@@ -986,7 +1044,9 @@ router.get('/contacts/paged', async (req, res) => {
         ? (pageParam - 1) * limit
         : 0;
     const search = sanitizeSearchTerm(req.query.search);
-    const sort = req.query.sort === 'name' ? 'name' : 'recent';
+    const sort = ['oldest', 'name_asc', 'name_desc'].includes(String(req.query.sort))
+      ? String(req.query.sort)
+      : 'recent';
 
     let query = supabase
       .from('contacts')
@@ -997,11 +1057,16 @@ router.get('/contacts/paged', async (req, res) => {
       query = query.or(`profile_name.ilike.%${search}%,phone_number.ilike.%${search}%`);
     }
 
-    query = sort === 'name'
-      ? query.order('profile_name', { ascending: true, nullsFirst: false })
-      : query
-          .order('last_active_at', { ascending: false, nullsFirst: false })
-          .order('created_at', { ascending: false });
+    if (sort === 'name_asc') {
+      query = query.order('profile_name', { ascending: true, nullsFirst: false });
+    } else if (sort === 'name_desc') {
+      query = query.order('profile_name', { ascending: false, nullsFirst: false });
+    } else {
+      const ascending = sort === 'oldest';
+      query = query
+        .order('last_active_at', { ascending, nullsFirst: false })
+        .order('created_at', { ascending, nullsFirst: false });
+    }
 
     const { data: contacts, count, error } = await query.range(offset, offset + limit - 1);
 
@@ -1010,7 +1075,7 @@ router.get('/contacts/paged', async (req, res) => {
       return res.status(500).json({ error: 'Failed to fetch contacts' });
     }
 
-    res.json({ items: contacts || [], total: count ?? 0 });
+    res.json({ items: await addActiveFlowNames(contacts || [], orgId), total: count ?? 0 });
   } catch (error) {
     if (sendQuotaError(res, error)) return;
     console.error('Error fetching paged contacts:', error);

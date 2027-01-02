@@ -115,22 +115,25 @@ async function openAutoPause(
 async function pausedSecondsFor(
   orgId: string, convId: string, slaId: string,
   ctx: Ctx, now: Date,
-): Promise<number> {
+): Promise<{ total: number; closed: number }> {
   const { data: pauses, error } = await supabase.from('sla_pauses')
     .select('started_at, ended_at')
     .eq('conversation_id', convId)
     .eq('organization_id', orgId)
     .lte('started_at', now.toISOString())
     .or(`conversation_sla_id.is.null,conversation_sla_id.eq.${slaId}`);
-  if (error || !pauses?.length) return 0;
+  if (error || !pauses?.length) return { total: 0, closed: 0 };
   let total = 0;
+  let closed = 0;
   for (const p of pauses) {
     const start = new Date(p.started_at);
     const end = p.ended_at ? new Date(p.ended_at) : now;
     if (end <= start) continue;
-    total += elapsedBusinessSeconds(ctx.schedule, start, end, ctx.businessMode);
+    const duration = elapsedBusinessSeconds(ctx.schedule, start, end, ctx.businessMode);
+    total += duration;
+    if (p.ended_at) closed += duration;
   }
-  return total;
+  return { total, closed };
 }
 
 async function firstHumanResponseAt(orgId: string, convId: string, afterIso: string): Promise<Date | null> {
@@ -270,7 +273,9 @@ export async function refreshConversationSla(orgId: string, conversationId: stri
   }
 
   // ---- segundos de pausa acumulados ----
-  const pausedSec = await pausedSecondsFor(orgId, conversationId, row.id, ctx, now);
+  const pauseTotals = await pausedSecondsFor(orgId, conversationId, row.id, ctx, now);
+  const pausedSec = pauseTotals.total;
+  const closedPausedSec = pauseTotals.closed;
 
   // ---- evaluación de métricas ----
   const businessSeconds = (from: Date, to: Date) =>
@@ -346,7 +351,9 @@ export async function refreshConversationSla(orgId: string, conversationId: stri
     resolved_at: resolvedAt?.toISOString() || null,
     paused_at: pausedAt?.toISOString() || null,
     paused_reason: pausedReason || null,
-    paused_seconds: Math.round(pausedSec),
+    // This column stores closed pauses only; an active pause is calculated
+    // separately from paused_at / sla_pauses when rendering the current state.
+    paused_seconds: Math.round(closedPausedSec),
     updated_at: now.toISOString(),
   };
   const { error: upErr } = await supabase.from('conversation_sla')
@@ -569,7 +576,7 @@ export async function onConversationStatusChange(
         const row = sla as ConversationSlaRow;
         const ctx = await loadCtx(orgId, row.policy_id);
         const now = new Date();
-        const pausedSec = await pausedSecondsFor(orgId, convId, row.id, ctx, now);
+        const pausedSec = (await pausedSecondsFor(orgId, convId, row.id, ctx, now)).total;
         const start = new Date(row.cycle_started_at);
         const mode = ctx.businessMode;
         const firstRespSec = row.first_response_at
@@ -714,21 +721,59 @@ export async function getSlaStates(orgId: string, conversationIds?: string[]): P
 
   const schedule = await getOrgSchedule(orgId).catch(() => null);
   const now = new Date();
+  const rows = data as any[];
+  const convIds = [...new Set(rows.map(row => row.conversation_id).filter(Boolean))];
+  const [{ data: pauses, error: pauseError }, { data: messages, error: messageError }] = await Promise.all([
+    supabase.from('sla_pauses')
+      .select('conversation_id, conversation_sla_id, started_at, ended_at')
+      .eq('organization_id', orgId)
+      .in('conversation_id', convIds),
+    supabase.from('messages')
+      .select('conversation_id, direction, sender_type, created_at')
+      .eq('organization_id', orgId)
+      .in('conversation_id', convIds)
+      .order('created_at', { ascending: false })
+      .limit(10_000),
+  ]);
+  if (pauseError && !missing(pauseError)) throw pauseError;
+  if (messageError && !missing(messageError)) throw messageError;
+
+  const pausesByConversation = new Map<string, any[]>();
+  for (const pause of pauses || []) {
+    const list = pausesByConversation.get(pause.conversation_id) || [];
+    list.push(pause);
+    pausesByConversation.set(pause.conversation_id, list);
+  }
+  const messagesByConversation = new Map<string, { lastInbound: Date | null; lastHumanOutbound: Date | null }>();
+  for (const message of messages || []) {
+    const current = messagesByConversation.get(message.conversation_id) || { lastInbound: null, lastHumanOutbound: null };
+    const timestamp = new Date(message.created_at);
+    if (!Number.isFinite(timestamp.getTime())) continue;
+    if (message.direction === 'inbound' && !current.lastInbound) current.lastInbound = timestamp;
+    if (isHumanOutbound(message) && !current.lastHumanOutbound) current.lastHumanOutbound = timestamp;
+    messagesByConversation.set(message.conversation_id, current);
+  }
+
   const views: SlaConversationView[] = [];
 
-  for (const row of data as any[]) {
+  for (const row of rows) {
     const policy = row.sla_policies;
     const businessMode = policy?.business_hours_mode !== 'calendar';
     const sched = schedule || { timezone: 'UTC', intervals: [], exceptions: [] };
     const cycleStart = new Date(row.cycle_started_at);
-    const pausedSec = row.paused_at
-      ? elapsedBusinessSeconds(sched, new Date(row.paused_at), now, businessMode)
-        + (row.paused_seconds || 0)
-      : (row.paused_seconds || 0);
-    // Nota: paused_seconds ya acumula pausas cerradas; pausada actual se suma.
-
-    const elapsedSince = (from: Date) =>
-      Math.max(0, elapsedBusinessSeconds(sched, from, now, businessMode) - pausedSec);
+    const relevantPauses = (pausesByConversation.get(row.conversation_id) || [])
+      .filter(pause => !pause.conversation_sla_id || pause.conversation_sla_id === row.id);
+    const pausedSecondsSince = (from: Date) => relevantPauses.reduce((total, pause) => {
+      const start = new Date(pause.started_at);
+      const end = pause.ended_at ? new Date(pause.ended_at) : now;
+      if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return total;
+      const clippedStart = start > from ? start : from;
+      const clippedEnd = end < now ? end : now;
+      if (clippedEnd <= clippedStart) return total;
+      return total + elapsedBusinessSeconds(sched, clippedStart, clippedEnd, businessMode);
+    }, 0);
+    const elapsedSince = (from: Date) => Math.max(0,
+      elapsedBusinessSeconds(sched, from, now, businessMode) - pausedSecondsSince(from));
 
     const mkMetric = (target: number | null | undefined, elapsed: number, done: boolean) => ({
       targetSeconds: target ?? null,
@@ -739,6 +784,15 @@ export async function getSlaStates(orgId: string, conversationIds?: string[]): P
     });
 
     const firstDone = Boolean(row.first_response_at);
+    const firstResponseAt = row.first_response_at ? new Date(row.first_response_at) : null;
+    const latestMessages = messagesByConversation.get(row.conversation_id);
+    const lastInbound = latestMessages?.lastInbound || null;
+    const lastHumanOutbound = latestMessages?.lastHumanOutbound || null;
+    const nextResponseTarget = policy?.next_response_target_seconds ?? null;
+    const nextResponsePending = nextResponseTarget != null
+      && Boolean(firstResponseAt && lastInbound && lastInbound > firstResponseAt
+        && (!lastHumanOutbound || lastHumanOutbound <= lastInbound));
+    const nextResponseElapsed = nextResponsePending && lastInbound ? elapsedSince(lastInbound) : 0;
     views.push({
       conversationId: row.conversation_id,
       slaId: row.id,
@@ -746,7 +800,13 @@ export async function getSlaStates(orgId: string, conversationIds?: string[]): P
       status: row.status as SlaStatus,
       policyName: policy?.name || null,
       firstResponse: mkMetric(policy?.first_response_target_seconds, elapsedSince(cycleStart), firstDone),
-      nextResponse: null, // se calcula bajo demanda en detalle
+      nextResponse: nextResponsePending ? {
+        targetSeconds: nextResponseTarget,
+        elapsedSeconds: Math.round(nextResponseElapsed),
+        remainingSeconds: Math.max(0, Math.round(nextResponseTarget! - nextResponseElapsed)),
+        breached: nextResponseElapsed > nextResponseTarget!,
+        pending: true,
+      } : null,
       resolution: mkMetric(
         policy?.resolution_target_seconds,
         elapsedSince(cycleStart),
@@ -787,11 +847,13 @@ export async function evaluateAllSla(limit = 200): Promise<{ scanned: number; er
   const { data: open, error } = await supabase.from('conversation_sla')
     .select('organization_id, conversation_id')
     .in('status', ['active', 'warning', 'breached', 'paused'])
+    .order('updated_at', { ascending: true })
     .limit(limit);
   if (error && !missing(error)) {
     console.error('[SLA] evaluateAll open query failed:', error.message);
     return { scanned, errors: errors + 1 };
   }
+  if (error && missing(error)) return { scanned, errors };
 
   const seen = new Set<string>();
   for (const row of open || []) {
@@ -807,26 +869,59 @@ export async function evaluateAllSla(limit = 200): Promise<{ scanned: number; er
     }
   }
 
-  // 2) Conversaciones abiertas sin ciclo SLA (candidatas a nueva política)
-  const { data: convs } = await supabase.from('conversations')
-    .select('id, organization_id, status, priority, platform_type, department_id, assigned_to, created_at')
-    .eq('status', 'open')
-    .order('last_message_at', { ascending: false })
-    .limit(limit);
-  for (const conv of convs || []) {
-    const key = `${conv.organization_id}:${conv.id}`;
-    if (seen.has(key)) continue;
-    try {
-      const sla = await ensureCycle(conv.organization_id, conv);
-      if (sla) {
-        seen.add(key);
-        scanned++;
-        await refreshConversationSla(conv.organization_id, conv.id);
-      }
-    } catch (e: any) {
+  // 2) Conversaciones abiertas sin ciclo SLA. Se revisan páginas en orden
+  // estable, saltando las que ya tienen ciclo para no volver a escanear siempre
+  // las primeras 200 conversaciones y dejar las antiguas sin SLA.
+  const pageSize = 500;
+  let offset = 0;
+  let createdCycles = 0;
+  while (createdCycles < limit) {
+    const { data: convs, error: convError } = await supabase.from('conversations')
+      .select('id, organization_id, status, priority, platform_type, department_id, assigned_to, created_at')
+      .eq('status', 'open')
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (convError) {
       errors++;
-      console.error(`[SLA] ensureCycle ${conv.id} failed:`, e?.message || e);
+      console.error('[SLA] evaluateAll candidate query failed:', convError.message);
+      break;
     }
+    if (!convs?.length) break;
+
+    const candidateIds = convs.map((conv: any) => conv.id);
+    const { data: existingCycles, error: existingError } = await supabase.from('conversation_sla')
+      .select('organization_id, conversation_id')
+      .in('conversation_id', candidateIds);
+    if (existingError) {
+      if (!missing(existingError)) {
+        errors++;
+        console.error('[SLA] evaluateAll candidate cycle query failed:', existingError.message);
+      }
+      break;
+    }
+    const existingKeys = new Set((existingCycles || []).map((row: any) => `${row.organization_id}:${row.conversation_id}`));
+
+    for (const conv of convs) {
+      const key = `${conv.organization_id}:${conv.id}`;
+      if (seen.has(key) || existingKeys.has(key)) continue;
+      try {
+        const sla = await ensureCycle(conv.organization_id, conv);
+        if (sla) {
+          seen.add(key);
+          createdCycles++;
+          scanned++;
+          await refreshConversationSla(conv.organization_id, conv.id);
+        }
+      } catch (e: any) {
+        errors++;
+        console.error(`[SLA] ensureCycle ${conv.id} failed:`, e?.message || e);
+      }
+      if (createdCycles >= limit) break;
+    }
+
+    if (convs.length < pageSize || createdCycles >= limit) break;
+    offset += pageSize;
   }
 
   return { scanned, errors };

@@ -46,7 +46,7 @@ export const CompactPageHeader = ({ title, children, action }: {
 export const PageHeader = ({ title, highlight, description, icon: Icon, action, meta }: PageHeaderProps) => {
   return (
     <div className="-mx-4 md:-mx-6 mb-5">
-      <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-[#0a0a0a] px-6 md:px-10 py-4 md:py-5 overflow-hidden border-b border-slate-100 dark:border-slate-800/40 shadow-sm">
+      <div data-tour="module-heading" className="relative flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-[#0a0a0a] px-6 md:px-10 py-4 md:py-5 overflow-hidden border-b border-slate-100 dark:border-slate-800/40 shadow-sm">
         
         {/* Diamond pattern background */}
         <BannerPattern className="absolute inset-0 pointer-events-none" />
@@ -96,7 +96,7 @@ export const PageHeader = ({ title, highlight, description, icon: Icon, action, 
         </div>
 
         {action && (
-          <div className="relative z-10 flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto md:shrink-0 md:justify-end [&>div]:max-w-full [&>div]:flex-wrap">
+          <div data-tour="module-actions" className="relative z-10 flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto md:shrink-0 md:justify-end [&>div]:max-w-full [&>div]:flex-wrap">
             {action}
           </div>
         )}

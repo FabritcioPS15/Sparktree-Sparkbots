@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Tooltip } from '../../../components/ui/Tooltip';
 
 const steps = [
   { target: '[data-tour="conversations-header"]', title: 'Tu bandeja de conversaciones', text: 'Aquí revisas los mensajes entrantes y ves cuántos chats esperan respuesta.' },
-  { target: '[data-tour="conversation-actions"]', title: 'Atajos de trabajo', text: 'Inicia un chat, selecciona una conexión o consulta y administra los bots y flujos activos.' },
+  { target: '[data-tour="conversation-actions"]', title: 'Atajos de trabajo', text: 'Inicia un chat, selecciona una conexión o consulta y administra las automatizaciones activas.' },
   { target: '[data-tour="conversation-search"]', title: 'Encuentra un chat', text: 'Busca conversaciones por nombre o contenido para llegar rápido al contacto que necesitas.' },
   { target: '[data-tour="conversation-list"]', title: 'Elige una conversación', text: 'La lista muestra tus chats. Selecciona uno para abrir el historial y responder.' },
   { target: '[data-tour="conversation-composer"]', title: 'Escribe y responde', text: 'Desde el panel de chat redactas mensajes, adjuntas contenido y envías tu respuesta.' },
@@ -27,7 +28,7 @@ export const ConversationsTutorial = ({ userId = 'guest' }: { userId?: string })
   }, [open, step]);
 
   return <>
-    {!open && <button type="button" onClick={() => { setStep(0); setOpen(true); }} className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"><BookOpen className="h-4 w-4" />Tutorial</button>}
+    {!open && <Tooltip content="Tutorial"><button type="button" aria-label="Abrir tutorial" onClick={() => { setStep(0); setOpen(true); }} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"><BookOpen className="h-4 w-4" /></button></Tooltip>}
     {open && <div className="fixed inset-0 z-[90] bg-slate-950/55" role="presentation">
       {spotlight && <div aria-hidden="true" className="pointer-events-none fixed z-[91] rounded-xl border-2 border-accent-400 shadow-[0_0_0_9999px_rgba(2,6,23,.65)] transition-all" style={{ top: spotlight.top - 5, left: spotlight.left - 5, width: spotlight.width + 10, height: spotlight.height + 10 }} />}
       <section role="dialog" aria-modal="true" aria-labelledby="conversations-tour-title" className="fixed z-[92] left-1/2 top-1/2 w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">

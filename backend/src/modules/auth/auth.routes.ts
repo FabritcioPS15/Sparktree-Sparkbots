@@ -356,12 +356,14 @@ router.post('/dev-login', authRateLimit, async (req, res) => {
       ? req.body.email.trim().toLowerCase()
       : 'dev@sparktree.local';
     const requestedRole = req.body?.role ? normalizeRole(req.body.role) : 'admin';
+    const isIndividualDemo = email === 'persona@demo.local';
+    const devOrganizationName = isIndividualDemo ? 'Demo · Ana Cosmetóloga' : 'Sparktree Dev';
 
     // Organización de desarrollo (find-or-create)
     let { data: devOrg, error: devOrgError } = await supabase
       .from('organizations')
       .select('id')
-      .eq('name', 'Sparktree Dev')
+      .eq('name', devOrganizationName)
       .maybeSingle();
     if (devOrgError) {
       console.error('[Auth DevLogin] Error fetching dev organization:', devOrgError);
@@ -370,7 +372,7 @@ router.post('/dev-login', authRateLimit, async (req, res) => {
     if (!devOrg) {
       const { data: newOrg, error: orgError } = await supabase
         .from('organizations')
-        .insert({ name: 'Sparktree Dev', plan: 'pro' })
+        .insert({ name: devOrganizationName, plan: 'pro' })
         .select('id')
         .single();
       if (orgError || !newOrg) {
@@ -399,8 +401,8 @@ router.post('/dev-login', authRateLimit, async (req, res) => {
         .insert({
           email,
           password_hash,
-          full_name: 'Dev User',
-          name: 'Dev User',
+          full_name: isIndividualDemo ? 'Ana Demo' : 'Dev User',
+          name: isIndividualDemo ? 'Ana Demo' : 'Dev User',
           organization_id: devOrgId,
           role: requestedRole,
         })
@@ -411,6 +413,24 @@ router.post('/dev-login', authRateLimit, async (req, res) => {
         return res.status(500).json({ error: 'Failed to create dev user' });
       }
       user = newUser;
+
+      // Perfil vertical de ejemplo para enseñar el recorrido de una persona
+      // natural. La cuenta sigue siendo utilizable si la migración 024 aún no
+      // existe; el perfil se podrá cargar al aplicar esa migración.
+      if (isIndividualDemo) {
+        const { error: profileError } = await supabase.from('organization_business_profiles').upsert({
+          organization_id: devOrgId,
+          business_type: 'individual',
+          industry: 'beauty',
+          description: 'Cosmetóloga independiente que agenda citas, registra los servicios realizados y recuerda a sus clientas cuándo les corresponde su próxima sesión.',
+          template_id: 'beauty',
+          enabled_modules: ['/conversations', '/clients', '/crm', '/reports', '/calendar', '/reminders', '/campaigns'],
+          setup_completed_at: new Date().toISOString(),
+        }, { onConflict: 'organization_id' });
+        if (profileError && !/schema cache|does not exist|could not find the table/i.test(profileError.message || '')) {
+          console.warn('[Auth DevLogin] Could not initialize individual demo profile:', profileError.message);
+        }
+      }
     }
 
     // Misma resolución de organización que /login

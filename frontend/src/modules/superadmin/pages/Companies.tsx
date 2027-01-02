@@ -9,7 +9,7 @@ import {
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
-import { Card } from '../../../components/ui/Card';
+import { TableCard } from '../../../components/ui/TableCard';
 import { Button } from '../../../components/ui/Button';
 import { ResponsiveList, ResponsiveColumn } from '../../../components/ui/ResponsiveList';
 import { SearchBar } from '../../../components/ui/SearchBar';
@@ -293,7 +293,7 @@ export const Companies = () => {
           </div>
         </div>
 
-        <Card>
+        <TableCard>
           {/* Filters */}
           <div className="flex flex-col lg:flex-row gap-4 mb-4">
             <SearchBar
@@ -338,7 +338,7 @@ export const Companies = () => {
             ]}
             pagination={{ currentPage, totalPages: Math.ceil(filtered.length / 10), onPageChange: setCurrentPage }}
           />
-        </Card>
+        </TableCard>
       </PageBody>
 
       {/* Company Detail Modal */}

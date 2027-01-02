@@ -1,15 +1,17 @@
 import { EmojiText } from '../../../components/ui/EmojiText';
 import { useState, useEffect, useMemo } from 'react';
+import { Navigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   RefreshCw, Plus, Trash2, CheckCircle2, Clock, XCircle, AlertTriangle,
-  Copy, Cloud, ExternalLink, Eye, FileText, Pencil, Key, Smartphone,
+  Copy, ExternalLink, Eye, FileText, Pencil, Key, Smartphone,
   ChevronDown, Globe, MessageSquare, X, AlertCircle, Shield,
   Megaphone, Wrench, ShieldCheck, ListFilter
 } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
+import { PageLoader } from '../../../components/layout/PageLoader';
 import { Modal } from '../../../components/ui/Modal';
 import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { Loader } from '../../../components/ui/Loader';
@@ -32,6 +34,7 @@ import api, {
 import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { WhatsAppCloudIcon } from '../../../components/ui/WhatsAppCloudIcon';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -453,7 +456,7 @@ const TemplateFormModal = ({
       onClose={onClose}
       size="xl"
       title={isEditing ? `Editar Template: ${editingTemplate?.name}` : 'Nuevo Template de WhatsApp'}
-      icon={<Cloud className="w-5 h-5 text-emerald-500" />}
+      icon={<WhatsAppCloudIcon className="h-5 w-5" />}
       footer={
         <div className="flex items-center justify-between gap-2">
           <button onClick={onClose} disabled={saving} className="px-4 h-10 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5 transition-all">
@@ -474,7 +477,7 @@ const TemplateFormModal = ({
               {validation.valid ? 'Válido' : `${errorCount} error(es)`}
             </button>
             <button onClick={handleSubmit} disabled={saving} className="flex items-center gap-2 px-5 h-10 rounded-xl text-sm font-bold bg-emerald-500 text-white hover:bg-emerald-600 transition-all disabled:opacity-40">
-              {saving ? <Loader size="xs" /> : <Cloud className="w-4 h-4" />}
+              {saving ? <Loader size="xs" /> : <WhatsAppCloudIcon className="h-4 w-4" />}
               {isEditing ? 'Guardar en Meta' : 'Enviar a Meta'}
             </button>
           </div>
@@ -1032,7 +1035,7 @@ export const WhatsAppTemplates = () => {
     queryFn: async () => {
       const resp = await api.get('/platform/connections');
       return ((resp.data || []) as any[])
-        .filter((c) => c.platform_type === 'whatsapp')
+        .filter((c) => c.platform_type === 'whatsapp' && c.status === 'connected')
         .map((c) => ({
           id: c.id,
           display_name: c.display_name,
@@ -1194,51 +1197,15 @@ export const WhatsAppTemplates = () => {
     },
   ];
 
-  if (!loadingConnections && cloudConnections.length === 0) {
-    return (
-      <PageContainer>
-        <PageHeader title="Templates oficiales de WhatsApp" description="Templates aprobados por Meta para la API oficial de WhatsApp — distintos de las plantillas de mensajes internas" icon={Cloud} />
-        <PageBody>
-          <div className="flex flex-col items-center justify-center py-20 text-center">
-            <div className="relative mb-6">
-              <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#25D366]/20 to-[#128C7E]/20 flex items-center justify-center">
-                <Cloud className="w-10 h-10 text-[#25D366]" />
-              </div>
-              <div className="absolute -top-1 -right-1 w-6 h-6 bg-amber-400 rounded-full flex items-center justify-center">
-                <AlertTriangle className="w-3 h-3 text-white" />
-              </div>
-            </div>
-            <h2 className="text-xl font-black text-slate-900 dark:text-white mb-2">Necesitas conectar WhatsApp Cloud API</h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mb-8 leading-relaxed">
-              Los templates de Meta solo están disponibles para cuentas de <strong>WhatsApp Business Cloud API</strong>. Conecta tu cuenta para ver, crear y gestionar templates aprobados por Meta.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-3">
-            {canManageIntegrations && (
-              <button onClick={() => setShowCredentialsModal(true)} className="flex items-center gap-2 px-6 h-11 bg-[#25D366] text-white text-sm font-bold rounded-xl hover:bg-[#128C7E] transition-all shadow-lg shadow-[#25D366]/25">
-                <Key className="w-4 h-4" /> Conectar Cloud API
-              </button>
-            )}
-              <a href="https://business.facebook.com/wa/manage/message-templates/" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-6 h-11 border-2 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-bold rounded-xl hover:border-slate-400 transition-all">
-                <ExternalLink className="w-4 h-4" /> Meta Business Manager
-              </a>
-            </div>
-          </div>
-        </PageBody>
-        <CloudApiCredentialsModal
-          open={showCredentialsModal}
-          onClose={() => setShowCredentialsModal(false)}
-          onConnected={(id) => handleConnected(id)}
-        />
-      </PageContainer>
-    );
-  }
+  if (loadingConnections) return <PageLoader sectionName="Templates WhatsApp" />;
+  if (cloudConnections.length === 0) return <Navigate to="/whatsapp-api" replace />;
 
   return (
     <PageContainer>
       <PageHeader
         title="Templates oficiales de WhatsApp"
         description="Templates aprobados por Meta (WhatsApp Cloud API) — para plantillas de texto internas ve a Plantillas de Mensajes"
-        icon={Cloud}
+        icon={WhatsAppCloudIcon}
         action={
           <div className="flex flex-wrap items-center justify-end gap-2">
             <div className="flex items-center gap-1.5 h-10 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 min-w-0">
@@ -1336,7 +1303,7 @@ export const WhatsAppTemplates = () => {
           <div className="flex items-center justify-center py-20">
             <div className="text-center">
               <div className="w-12 h-12 rounded-2xl bg-[#25D366]/10 flex items-center justify-center mx-auto mb-3">
-                <Cloud className="w-6 h-6 text-[#25D366] animate-pulse" />
+                <WhatsAppCloudIcon className="h-6 w-6 animate-pulse" />
               </div>
               <p className="text-sm font-bold text-slate-500">Cargando templates de Meta...</p>
             </div>

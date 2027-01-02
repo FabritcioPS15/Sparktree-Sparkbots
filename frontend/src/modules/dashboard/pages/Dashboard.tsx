@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Users, MessageSquare, Activity, Box, Zap, ChevronRight, UserPlus, Share2, AlertCircle, LayoutDashboard, Play, ShoppingCart, FileText, Target, Wallet, Calendar, Gift, BellRing } from 'lucide-react';
-import { getAnalytics, getDashboardAnalytics, getCrmDashboard, getOrders, getQuotes, getPromotions, getCalendarEvents, getReminders } from '../../../services/api';
+import { Users, MessageSquare, Activity, Box, Zap, ChevronRight, UserPlus, Share2, AlertCircle, LayoutDashboard, Play, ShoppingCart, FileText, Target, Wallet, Calendar, Gift, BellRing, CheckCircle2 } from 'lucide-react';
+import { getAnalytics, getDashboardAnalytics, getCrmDashboard, getLeadSummary, getOrders, getQuotes, getPromotions, getCalendarEvents, getReminders } from '../../../services/api';
 import { PageContainer } from '../../../components/layout/PageContainer';
 import { PageBody } from '../../../components/layout/PageBody';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -13,7 +13,6 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { queryKeys } from '../../../services/queryKeys';
 import { getOrganizationInvitations, getOrganizationMembers } from '../../../services/api';
-import { HeaderButton } from '../../../components/ui/HeaderButton';
 import { FaWhatsapp, FaTelegram, FaInstagram, FaFacebookMessenger } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 
@@ -23,14 +22,13 @@ import { ActivityTimeline } from '../components/ActivityTimeline';
 import { MainChart } from '../components/MainChart';
 import { DashboardCard } from '../components/DashboardCard';
 import { WorkspaceSetupChecklist } from '../components/WorkspaceSetupChecklist';
-import { DashboardTutorial } from '../components/DashboardTutorial';
 
 const formatCurrency = (value: number) =>
   value.toLocaleString('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 0 });
 
 export const Dashboard = () => {
   const navigate = useNavigate();
-  const { user, organizationId } = useAuth();
+  const { organizationId } = useAuth();
   const { can } = usePermissions();
   const { connections } = useConnections();
   const canInviteTeam = can('team.manage') && can('team.read');
@@ -55,14 +53,22 @@ export const Dashboard = () => {
   // Métricas CRM
   const crmQuery = useQuery({
     queryKey: queryKeys.dashboard.crm(organizationId),
-    queryFn: () => getCrmDashboard().catch(() => null),
+    queryFn: getCrmDashboard,
+    enabled: can('crm.read') && !!organizationId,
+    staleTime: 60_000,
+  });
+  const leadSummaryQuery = useQuery({
+    queryKey: queryKeys.crm.leadSummary(organizationId),
+    queryFn: getLeadSummary,
+    enabled: can('leads.read') && !!organizationId,
     staleTime: 60_000,
   });
   const crm = {
     totalClients: crmQuery.data?.totalClients || 0,
     totalDeals: crmQuery.data?.totalDeals || 0,
-    totalValue: crmQuery.data?.totalValue || 0,
-    pipelineValue: crmQuery.data?.pipelineValue ?? crmQuery.data?.totalValue ?? 0,
+    openDeals: crmQuery.data?.openDeals || 0,
+    pipelineValue: crmQuery.data?.pipelineValue || 0,
+    wonDeals: crmQuery.data?.wonDeals || 0,
     wonValue: crmQuery.data?.wonValue || 0,
   };
 
@@ -131,7 +137,7 @@ export const Dashboard = () => {
     setShowCustomRange(range === 'custom');
   };
 
-  const loading = analyticsQuery.isLoading || crmQuery.isLoading || modulesQuery.isLoading || rangeQuery.isLoading;
+  const loading = analyticsQuery.isLoading || crmQuery.isLoading || leadSummaryQuery.isLoading || modulesQuery.isLoading || rangeQuery.isLoading;
   if (loading) return <PageLoader sectionName="Dashboard" />;
   if (rangeQuery.isError) return (
     <PageContainer>
@@ -169,29 +175,26 @@ export const Dashboard = () => {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                <DashboardTutorial userId={user?.id} />
-                <HeaderButton
-                  variant="ghost"
-                  className="!text-slate-200 hover:!bg-white/10 hover:!text-white"
+                <button
+                  type="button"
                   onClick={() => navigate('/analytics')}
-                  icon={<Activity className="h-4 w-4" />}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
                 >
-                  Ver analíticas
-                </HeaderButton>
-                <HeaderButton
-                  variant="primary"
-                  className="border border-white/15"
+                  <Activity className="h-4 w-4" /> Ver analíticas
+                </button>
+                <button
+                  type="button"
                   onClick={() => navigate('/flow-manager')}
-                  icon={<Play className="h-4 w-4" />}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/15 bg-accent-500 px-3 text-sm font-semibold text-black transition-colors hover:bg-accent-600"
                 >
-                  Crear flujo
-                </HeaderButton>
+                  <Play className="h-4 w-4" /> Crear automatización
+                </button>
               </div>
             </div>
           </section>
 
           {/* KPIs Grid */}
-          <div data-tour="dashboard-kpis" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div data-tour="dashboard-kpis" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5 gap-5">
             <MetricCard
               title="Clientes"
               value={dashboardStats.totalContacts.toLocaleString()}
@@ -200,10 +203,10 @@ export const Dashboard = () => {
               delay={0.1}
             />
             <MetricCard
-              title="Oportunidades"
-              value={crm.totalDeals.toLocaleString()}
+              title="Leads activos"
+              value={can('leads.read') ? (leadSummaryQuery.isError ? '—' : (leadSummaryQuery.data?.active || 0).toLocaleString()) : '—'}
+              description={can('leads.read') ? (leadSummaryQuery.isError ? 'No se pudieron cargar los datos.' : `${leadSummaryQuery.data?.converted || 0} convertidos · ${leadSummaryQuery.data?.conversionRate || 0}% de conversión histórica.`) : 'Sin permiso para ver Leads.'}
               icon={<Target className="w-5 h-5" />}
-              sparkline={[crm.totalDeals]}
               delay={0.2}
             />
             <MetricCard
@@ -216,12 +219,32 @@ export const Dashboard = () => {
             />
             <MetricCard
               title="Valor del pipeline"
-              value={formatCurrency(crm.pipelineValue)}
+              value={can('crm.read') ? (crmQuery.isError ? '—' : formatCurrency(crm.pipelineValue)) : '—'}
+              description={can('crm.read') ? (crmQuery.isError ? 'No se pudieron cargar los datos.' : `${crm.openDeals} oportunidades abiertas; suma estimada, sin gasto en mensajes.`) : 'Sin permiso para ver el pipeline.'}
               icon={<Wallet className="w-5 h-5" />}
-              sparkline={[crm.totalValue]}
               delay={0.4}
             />
+            <MetricCard
+              title="Ventas ganadas"
+              value={can('crm.read') ? (crmQuery.isError ? '—' : formatCurrency(crm.wonValue)) : '—'}
+              description={can('crm.read') ? (crmQuery.isError ? 'No se pudieron cargar los datos.' : `${crm.wonDeals} oportunidades marcadas como ganadas.`) : 'Sin permiso para ver el CRM.'}
+              icon={<CheckCircle2 className="w-5 h-5" />}
+              delay={0.5}
+            />
           </div>
+
+          {can('crm.read') && crmQuery.isError && (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-200">
+              <span>No se pudieron cargar las métricas del pipeline. Los guiones indican datos no disponibles, no un valor de cero.</span>
+              <button type="button" onClick={() => { void crmQuery.refetch(); }} className="font-semibold underline underline-offset-2">Reintentar</button>
+            </div>
+          )}
+          {can('leads.read') && leadSummaryQuery.isError && (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-200">
+              <span>No se pudo cargar el resumen de Leads. La cifra no disponible no se muestra como cero.</span>
+              <button type="button" onClick={() => { void leadSummaryQuery.refetch(); }} className="font-semibold underline underline-offset-2">Reintentar</button>
+            </div>
+          )}
 
           <WorkspaceSetupChecklist
             connectedChannels={connectedChannels}
