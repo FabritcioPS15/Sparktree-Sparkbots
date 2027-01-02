@@ -19,7 +19,6 @@ import { adminService } from '../../../services/adminService';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { ViewToggle, ViewMode } from '../../../components/ui/ViewToggle';
 import { LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
-import { KebabMenu } from '../../../components/ui/KebabMenu';
 import { SystemUser, Organization, CreateUserDTO, UserRole } from '../../../types/admin';
 import { tenantKey } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';

@@ -15,7 +15,7 @@ import { queryKeys } from '../../../services/queryKeys';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { Can } from '../../../components/auth/Can';
-import { LIST_HEADER, LIST_PRIMARY } from '../../../components/ui/listStyles';
+import { LIST_HEADER, LIST_PRIMARY, LIST_SECONDARY } from '../../../components/ui/listStyles';
 import { TableCard } from '../../../components/ui/TableCard';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { Modal } from '../../../components/ui/Modal';

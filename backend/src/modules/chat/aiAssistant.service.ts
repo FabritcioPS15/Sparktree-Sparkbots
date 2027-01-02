@@ -5,7 +5,7 @@ import { OpenAIProvider } from '../../ai/providers/openai.provider';
 import { AnthropicProvider } from '../../ai/providers/anthropic.provider';
 import { LLMMessage, LLMProvider } from '../../ai/types/ai.types';
 import { sendConversationText, loadConversationForSend, SendMessageError } from './conversationMessenger.service';
-import { aiAccessService, AiUsageLimitError, type AiProviderSource } from '../ai/aiAccess.service';
+import { aiAccessService, AiProviderAccessError, AiUsageLimitError, type AiProviderSource } from '../ai/aiAccess.service';
 
 /**
  * H7 — Asistente de IA para conversaciones del Inbox.
@@ -35,9 +35,6 @@ interface ProviderBundle {
   source: AiProviderSource;
 }
 
-const providerCache = new Map<string, { bundle: ProviderBundle | null; at: number }>();
-const CACHE_TTL_MS = 5 * 60 * 1000;
-
 const orgContextCache = new Map<string, { ctx: OrgAssistantContext; at: number }>();
 const ORG_CTX_TTL_MS = 60 * 1000;
 
@@ -48,14 +45,12 @@ export function clearAiAssistantCache() {
 }
 
 export function clearGlobalAiProviderCache() {
-  providerCache.clear();
+  // Kept as a compatibility hook for provider administration routes.
 }
 
 async function getProviderForOrg(orgId: string, requestedProvider?: string): Promise<ProviderBundle | null> {
-  const cacheKey = `${orgId}:${requestedProvider || 'default'}`;
-  const cached = providerCache.get(cacheKey);
-  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.bundle;
-
+  // Resolve fresh configuration for every call. Provider/source changes and
+  // superadmin quota switches must take effect immediately across instances.
   let bundle: ProviderBundle | null = null;
   const resolved = await aiAccessService.resolveProvider(orgId, requestedProvider);
   if (resolved) {
@@ -68,7 +63,6 @@ async function getProviderForOrg(orgId: string, requestedProvider?: string): Pro
       bundle = null;
     }
   }
-  providerCache.set(cacheKey, { bundle, at: Date.now() });
   return bundle;
 }
 
@@ -192,6 +186,7 @@ async function complete(orgId: string, system: string, messages: LLMMessage[], m
       try { reserved = await aiAccessService.reservePlatformTokens(orgId, reserveEstimate); }
       catch (error) {
         if (error instanceof AiUsageLimitError) throw new SendMessageError(402, error.message);
+        if (error instanceof AiProviderAccessError) throw new SendMessageError(403, error.message);
         throw error;
       }
     }
@@ -240,7 +235,11 @@ export async function generateOrgText(
     try {
       if (bundle.source === 'platform') {
         try { reserved = await aiAccessService.reservePlatformTokens(orgId, reserveEstimate); }
-        catch (error) { if (error instanceof AiUsageLimitError) throw new SendMessageError(402, error.message); throw error; }
+        catch (error) {
+          if (error instanceof AiUsageLimitError) throw new SendMessageError(402, error.message);
+          if (error instanceof AiProviderAccessError) throw new SendMessageError(403, error.message);
+          throw error;
+        }
       }
       const response = await bundle.provider.generateCompletion({ provider: bundle.providerName as LLMProvider, model: selectedModel, messages: requestMessages, temperature, maxTokens });
       if (reserved) {

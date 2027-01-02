@@ -13,6 +13,10 @@ export class AiUsageLimitError extends Error {
   status = 402;
   constructor(public readonly limit: number) { super('Se alcanzó el límite mensual de IA de SparkTree.'); }
 }
+export class AiProviderAccessError extends Error {
+  status = 403;
+  constructor() { super('La IA de SparkTree no está habilitada para esta organización.'); }
+}
 
 export const aiAccessService = {
   async getSettings(organizationId: string) {
@@ -134,7 +138,9 @@ export const aiAccessService = {
 
   async reservePlatformTokens(organizationId: string, tokens: number) {
     const settings = await this.getSettings(organizationId);
+    if (settings.provider_source !== 'platform' || !settings.platform_ai_enabled) throw new AiProviderAccessError();
     const limit = await this.getEffectiveLimit(organizationId, settings);
+    if (limit === 0) throw new AiUsageLimitError(limit);
     const { error } = await supabase.rpc('reserve_platform_ai_tokens', { p_organization_id: organizationId, p_period_start: monthStart(), p_tokens: Math.max(1, Math.ceil(tokens)), p_limit: limit });
     if (error) {
       if (error.message?.includes('AI_LIMIT_EXCEEDED')) throw new AiUsageLimitError(limit);
